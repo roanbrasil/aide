@@ -1,0 +1,23 @@
+{
+  "name": "@aide-ide/core",
+  "version": "0.1.0",
+  "description": "Core project model, JSON Schemas, bidirectional graph sync, eval/policy/flow/hook/deploy engines, and Plugin API for AIDE",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./schemas/*": "./schemas/*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test dist/core.test.js"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "yaml": "^2.6.1"
+  }
+}

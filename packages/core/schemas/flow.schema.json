@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/flow.schema.json",
+  "title": "AIDE Automation Flow (n8n-style)",
+  "type": "object",
+  "required": ["apiVersion", "id", "name", "trigger", "nodes", "edges"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["webhook", "cron", "git_event", "slack_message", "ticket_change", "eval_failed", "manual"] },
+        "config": { "type": "object" }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "enum": ["trigger", "action", "condition", "loop", "agent", "human_approval", "error_handler"] },
+          "label": { "type": "string" },
+          "action": { "type": "string" },
+          "expression": { "type": "string" },
+          "itemsPath": { "type": "string" },
+          "config": { "type": "object" },
+          "position": {
+            "type": "object",
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "condition": { "type": "string" },
+          "onError": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

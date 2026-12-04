@@ -1,0 +1,43 @@
+apiVersion: aide/v1
+id: claim-escalation
+name: Eval Regression Escalation Flow
+description: n8n-style automation flow triggered when eval regressions exceed threshold
+trigger:
+  type: eval_failed
+  config:
+    suite: claims
+nodes:
+  - id: trigger_eval
+    type: trigger
+    label: Eval Failed
+    position: { x: 25, y: 90 }
+  - id: check_failures
+    type: condition
+    label: Failures > 0?
+    expression: "failed > 0"
+    position: { x: 215, y: 90 }
+  - id: loop_cases
+    type: loop
+    label: Collect Cases
+    itemsPath: failedCases
+    position: { x: 405, y: 90 }
+  - id: open_jira
+    type: action
+    label: Open Jira Ticket
+    action: jira.create_ticket
+    position: { x: 595, y: 50 }
+  - id: notify_slack
+    type: action
+    label: Notify Slack
+    action: slack.notify
+    position: { x: 595, y: 145 }
+edges:
+  - from: trigger_eval
+    to: check_failures
+  - from: check_failures
+    to: loop_cases
+    condition: "true"
+  - from: loop_cases
+    to: open_jira
+  - from: loop_cases
+    to: notify_slack

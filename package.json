@@ -1,0 +1,31 @@
+{
+  "name": "aide-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AIDE — Artificial Intelligent Development Environment for Forward Deployed Engineers (Community Edition)",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/studio",
+    "packages/vscode-extension"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@aide-ide/core && npm run build --workspace=@aide-ide/studio && npm run build --workspace=@aide-ide/cli && npm run build --workspace=@aide-ide/vscode",
+    "test": "npm run test --workspace=@aide-ide/core",
+    "studio": "node packages/cli/dist/index.js studio --project examples/insurance-claims-agent",
+    "demo:validate": "node packages/cli/dist/index.js validate --project examples/insurance-claims-agent",
+    "demo:eval": "node packages/cli/dist/index.js eval run --suite claims --project examples/insurance-claims-agent",
+    "demo:policy": "node packages/cli/dist/index.js policy check --project examples/insurance-claims-agent",
+    "demo:flow": "node packages/cli/dist/index.js flow run claim-escalation --project examples/insurance-claims-agent",
+    "demo:deploy": "node packages/cli/dist/index.js deploy pack --target client-vpc --project examples/insurance-claims-agent",
+    "clean": "rm -rf packages/*/dist"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,0 +1,28 @@
+apiVersion: aide/v1
+id: claim-record
+name: Insurance Claim Record Contract
+version: "1.2.0"
+owner: Claims Data Governance
+piiFields:
+  - claimant_ssn
+  - claimant_email
+  - policy_holder_name
+schema:
+  type: object
+  required:
+    - claim_id
+    - policy_id
+    - status
+  properties:
+    claim_id:
+      type: string
+    policy_id:
+      type: string
+    status:
+      type: string
+      enum:
+        - approved_for_review
+        - escalated
+        - rejected
+    deductible:
+      type: number

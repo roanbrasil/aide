@@ -1,0 +1,38 @@
+{
+  "name": "@aide-ide/vscode",
+  "displayName": "AIDE — Artificial Intelligent Development Environment",
+  "version": "0.1.0",
+  "description": "VS Code extension for Forward Deployed Engineers: Visual Agent Canvas, n8n Flows, Evals, Guardrails, and Air-Gapped Deployments",
+  "publisher": "aide-ide",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Machine Learning", "Linters", "Visualization", "Other"],
+  "activationEvents": ["workspaceContains:aide.yaml"],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "contributes": {
+    "commands": [
+      { "command": "aide.openStudio", "title": "AIDE: Open Visual Studio" },
+      { "command": "aide.runEvals", "title": "AIDE: Run Eval Suite" },
+      { "command": "aide.checkPolicies", "title": "AIDE: Check Guardrails & Policies" }
+    ],
+    "jsonValidation": [
+      { "fileMatch": "aide.yaml", "url": "../core/schemas/aide.schema.json" },
+      { "fileMatch": "discovery/*.yaml", "url": "../core/schemas/discovery.schema.json" },
+      { "fileMatch": "contracts/*.yaml", "url": "../core/schemas/contract.schema.json" },
+      { "fileMatch": "evals/*.yaml", "url": "../core/schemas/eval.schema.json" },
+      { "fileMatch": "policies/*.yaml", "url": "../core/schemas/policy.schema.json" },
+      { "fileMatch": "flows/*.yaml", "url": "../core/schemas/flow.schema.json" },
+      { "fileMatch": "hooks/*.yaml", "url": "../core/schemas/hook.schema.json" },
+      { "fileMatch": "deploy/*.yaml", "url": "../core/schemas/deploy.schema.json" }
+    ]
+  },
+  "dependencies": {
+    "@aide-ide/core": "0.1.0",
+    "@aide-ide/studio": "0.1.0"
+  }
+}

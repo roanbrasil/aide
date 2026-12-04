@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/policy.schema.json",
+  "title": "AIDE Guardrail & Policy Specification",
+  "type": "object",
+  "required": ["apiVersion", "id", "name", "rules"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "severity"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "enum": ["pii_guard", "tool_allowlist", "eval_coverage", "network_isolation", "contract_enforcement", "forbidden_pattern"] },
+          "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+          "description": { "type": "string" },
+          "allowedTools": { "type": "array", "items": { "type": "string" } },
+          "patterns": { "type": "array", "items": { "type": "string" } },
+          "minCoverage": { "type": "number", "minimum": 0, "maximum": 1 },
+          "contract": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+apiVersion: aide/v1
+hooks:
+  - id: eval-fail-jira
+    name: Open Jira ticket on eval failure
+    on: eval.failed
+    action:
+      type: jira.create_ticket
+      connector: jira
+      params:
+        project: FDE
+  - id: eval-fail-slack
+    name: Alert FDE channel on eval failure
+    on: eval.failed
+    action:
+      type: slack.notify
+      connector: slack
+      params:
+        channel: "#fde-claims-alerts"
+  - id: commit-run-evals
+    name: Run regression evals on git commit
+    on: git.commit
+    action:
+      type: aide.run_evals
+  - id: deploy-close-jira
+    name: Close delivery ticket when deployment is approved
+    on: deploy.approved
+    action:
+      type: jira.close_ticket
+      connector: jira
+      params:
+        ticketId: FDE-142

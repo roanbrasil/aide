@@ -1,0 +1,147 @@
+# AIDE — Artificial Intelligent Development Environment (Community Edition)
+
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/ci.yml)
+[![Edition](https://img.shields.io/badge/Edition-Community-f5b700.svg)](#)
+
+**The IDE for Forward Deployed Engineers (FDEs) and AI Engineers: from client discovery to production in one place.**
+
+Today's agentic IDEs solve writing code. **AIDE** solves everything else required to ship an AI agent inside a real client environment: mapping client systems, proving the agent works with evals, hardening it with testable guardrails and data contracts, and packaging it for air-gapped or VPC deployment.
+
+Think of AIDE as the combination of three surfaces over one Git-versioned project model:
+1. **Code Editor** (VS Code extension + Studio editor with inline policy & eval coverage diagnostics, JSON Schema validation, and integrated terminal)
+2. **Visual Canvas** (Agent Graph synced bidirectionally with Python/TypeScript code + n8n-style automation flows with step-by-step I/O inspection)
+3. **Headless CLI** (`aide eval run`, `aide policy check`, `aide deploy pack` — runs in CI and headless air-gapped client environments)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Surfaces["Three Surfaces Over One Project"]
+    CLI["CLI (aide)<br/>CI & headless client VPC"]
+    Canvas["Visual Canvas<br/>Agent Graph + n8n Flows"]
+    Editor["Code Editor / VS Code<br/>Python, TypeScript & YAML Specs"]
+  end
+
+  Model["Single Git-Versioned Project Model<br/>aide.yaml · agents/ · flows/ · discovery/ · contracts/ · evals/ · policies/ · hooks/ · deploy/"]
+  Hooks["Hooks & Connectors (MCP)<br/>Git · Jira · Slack · CI · OpenTelemetry"]
+
+  CLI --> Model
+  Canvas <--> Model
+  Editor <--> Model
+  Model --> Hooks
+
+  subgraph Lifecycle["6 FDE Lifecycle Modules (Plugin API)"]
+    direction LR
+    M1["1 Discover"] --> M2["2 Build"] --> M3["3 Evaluate"] --> M4["4 Harden"] --> M5["5 Deploy"] --> M6["6 Operate"]
+  end
+
+  Hooks --> Lifecycle
+```
+
+---
+
+## Five Non-Negotiable Principles
+
+1. **Single Git-Versioned Source of Truth**: CLI, visual canvas, and code editor read and write the exact same text files in git. Zero state lives only in the UI.
+2. **100% CLI Parity**: Every UI action has a headless CLI equivalent for CI pipelines and restricted client environments.
+3. **Lossless Bidirectional Canvas ↔ Code Sync**: Edit a node on the visual canvas and `agents/*.py` or `agents/*.ts` updates while preserving your comments and logic. Edit the code and the canvas updates immediately.
+4. **Plugin-First Architecture**: Native lifecycle modules (`discover`, `build`, `evaluate`, `harden`, `deploy`, `operate`), evaluators, and connectors all register via the exact same public `PluginRegistry` API.
+5. **Air-Gapped & Closed-Network Ready**: Zero external telemetry or required cloud calls. Supports local models, private client VPC endpoints, or explicitly allowlisted APIs.
+
+---
+
+## Project Model
+
+Every AIDE project follows a clean, JSON-Schema-validated directory layout:
+
+```text
+my-fde-agent/
+├── aide.yaml          # Manifest: agents, models, tools, connectors, plugins, network mode
+├── agents/            # Agent source code (Python & TypeScript) synced with the Canvas
+├── flows/             # n8n-style automation flows (YAML, one per file)
+├── discovery/         # Living map of client systems, datasets, and IAM permissions
+├── contracts/         # Data contracts & JSON Schemas
+├── evals/             # Eval suites (YAML) + regression datasets (JSONL)
+├── policies/          # Guardrails & safety policies (YAML)
+├── hooks/             # Event -> Action rules (eval.failed -> Jira, commit -> evals)
+├── deploy/            # Deployment targets & generated air-gap bundles
+└── .aide/runs/        # Execution results & traces (gitignored)
+```
+
+JSON Schemas for every file type live in [`packages/core/schemas/`](packages/core/schemas/).
+
+---
+
+## Quickstart
+
+### Prerequisites
+- **Node.js 20+** and **npm 10+**
+
+### Install & Build
+
+```bash
+git clone https://github.com/your-org/aide.git
+cd aide
+npm install
+npm run build
+npm test
+```
+
+### Launch AIDE Studio (with the Reference Insurance Claims Project)
+
+```bash
+npm run studio
+```
+
+Open `http://127.0.0.1:4310` in your browser. You will immediately see:
+- **Evaluate Phase**: `42 of 50 passed`, with **8 failures** lighting up the **`Lookup Policy`** node on the canvas.
+- Click the glowing **`Lookup Policy`** node to jump straight to its handler line in `agents/claims_agent.py`.
+- Click **Open Jira Ticket** to execute the `eval.failed` hook.
+- Click **+ Add Node** on the canvas and watch `agents/claims_agent.py` update in real time.
+- Switch to **Automation Flow (n8n)** and click **Run Flow Step-by-Step** to inspect each node's input and output.
+
+### Try the Headless CLI
+
+```bash
+# Validate all YAML specs against JSON Schemas
+npm run demo:validate
+
+# Run the 50-case regression eval suite (exits non-zero on failure for CI)
+npm run demo:eval
+
+# Run guardrails, PII checks, tool allowlists, and eval coverage diagnostics
+npm run demo:policy
+
+# Execute an n8n-style escalation flow step-by-step
+npm run demo:flow
+
+# Check release gates & package an air-gap deployment bundle
+npm run demo:deploy
+
+# Scaffold a brand new AIDE project
+node packages/cli/dist/index.js init ./my-client-agent
+```
+
+---
+
+## Workspace Packages
+
+| Package | Description |
+| :--- | :--- |
+| [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync, Eval runner, Policy engine, n8n Flow engine, Hook engine, Deploy packager, and public Plugin API |
+| [`@aide-ide/cli`](packages/cli) | Headless `aide` CLI for CI/CD and air-gapped client environments |
+| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive 6-phase Visual IDE (Agent Graph Canvas, n8n Flow Canvas, Code Editor, Integrated Terminal) |
+| [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, CLI commands, and embedded AIDE Studio webview |
+| [`examples/insurance-claims-agent`](examples/insurance-claims-agent) | Complete FDE reference project with 12 discovered client systems, 50-case eval dataset, PII guardrails, Jira/Slack hooks, and VPC deploy target |
+
+---
+
+## Community Edition & Contributing
+
+AIDE Community Edition is open-source under the **Apache 2.0 License**. Contributions of new plugins, connectors (MCP, ServiceNow, Linear, PagerDuty), evaluators, and language parsers are very welcome!
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md) to get started.

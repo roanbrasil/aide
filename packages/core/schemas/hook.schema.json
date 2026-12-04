@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/hook.schema.json",
+  "title": "AIDE Lifecycle Hooks",
+  "type": "object",
+  "required": ["apiVersion", "hooks"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "hooks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "on", "action"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "on": { "type": "string", "enum": ["eval.failed", "eval.passed", "policy.violated", "git.commit", "deploy.requested", "deploy.approved", "incident.opened"] },
+          "when": { "type": "object" },
+          "action": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string", "enum": ["jira.create_ticket", "jira.close_ticket", "slack.notify", "aide.run_evals", "webhook.post", "log"] },
+              "connector": { "type": "string" },
+              "params": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

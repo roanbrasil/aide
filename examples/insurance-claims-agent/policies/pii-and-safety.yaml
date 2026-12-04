@@ -1,0 +1,25 @@
+apiVersion: aide/v1
+id: pii-and-safety
+name: Client PII & Air-Gap Safety Policies
+description: Enforces zero hardcoded PII, approved MCP tools only, eval coverage, and closed network mode
+rules:
+  - id: no-hardcoded-pii
+    type: pii_guard
+    severity: error
+    description: Block SSNs, CPFs, or API keys in agent source code
+  - id: approved-mcp-tools
+    type: tool_allowlist
+    severity: error
+    allowedTools:
+      - policy_core_lookup
+  - id: require-eval-coverage
+    type: eval_coverage
+    severity: warning
+    minCoverage: 1
+  - id: closed-vpc-network
+    type: network_isolation
+    severity: error
+  - id: claim-record-contract
+    type: contract_enforcement
+    severity: error
+    contract: claim-record

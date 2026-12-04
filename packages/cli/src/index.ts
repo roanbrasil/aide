@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+import path from "node:path";
+import {
+  loadAideProject,
+  validateAideProject,
+  runEvalSuite,
+  runPolicyChecks,
+  runFlow,
+  triggerHooks,
+  packDeployBundle,
+  type HookEventName,
+} from "@aide-ide/core";
+import { startStudioServer } from "@aide-ide/studio";
+import { initAideProject } from "./commands/init.js";
+
+function parseArgs(argv: string[]) {
+  const positionals: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token.startsWith("--")) {
+      const key = token.slice(2);
+      const next = argv[i + 1];
+      if (next && !next.startsWith("--")) {
+        flags[key] = next;
+        i++;
+      } else {
+        flags[key] = true;
+      }
+    } else {
+      positionals.push(token);
+    }
+  }
+  return { positionals, flags };
+}
+
+function printHelp(): void {
+  console.log(`AIDE — Artificial Intelligent Development Environment (Community Edition)
+
+Usage:
+  aide init [dir]                        Scaffold a new AIDE project
+  aide validate [--project <dir>]        Validate all YAML files against JSON Schemas
+  aide discover list [--project <dir>]   List client systems, datasets, and permissions
+  aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
+  aide eval run [--suite <id>] [--json]  Run an eval suite and record traces in .aide/runs/
+  aide policy check [--json]             Check guardrails, PII, contracts & eval coverage
+  aide flow run <flowId>                 Execute an n8n-style automation flow step-by-step
+  aide hooks trigger <event>             Trigger matching event -> action hooks
+  aide deploy pack [--target <id>]       Validate gates & build air-gap deployment bundle
+  aide studio [--port 4310]              Launch the local AIDE Studio IDE
+
+Global flags:
+  --project <dir>   Path to AIDE project directory (defaults to current working directory)
+  --json            Output machine-readable JSON (ideal for CI pipelines)
+`);
+}
+
+async function main(): Promise<void> {
+  const { positionals, flags } = parseArgs(process.argv.slice(2));
+  const [cmd, sub, arg3] = positionals;
+  const projectDir = path.resolve(
+    typeof flags.project === "string" ? flags.project : process.cwd()
+  );
+  const asJson = Boolean(flags.json);
+
+  if (!cmd || cmd === "help" || flags.help) {
+    printHelp();
+    return;
+  }
+
+  if (cmd === "init") {
+    const target = sub ?? ".";
+    initAideProject(target, typeof flags.name === "string" ? flags.name : undefined);
+    console.log(`Initialized AIDE project at ${path.resolve(target)}`);
+    return;
+  }
+
+  if (cmd === "validate") {
+    const res = validateAideProject(projectDir);
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Validated ${res.checkedFiles} file(s): ${res.valid ? "OK" : "FAILED"}`
+      );
+      for (const issue of res.issues) {
+        console.log(`  [${issue.severity.toUpperCase()}] ${issue.file}: ${issue.message}`);
+      }
+    }
+    if (!res.valid) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "discover" && sub === "list") {
+    const project = loadAideProject(projectDir);
+    if (asJson) {
+      console.log(JSON.stringify(project.discovery, null, 2));
+      return;
+    }
+    for (const d of project.discovery) {
+      console.log(`Client: ${d.client} (${d.systems.length} systems, ref: ${d.ticketRef ?? "—"})`);
+      for (const s of d.systems) {
+        console.log(`  - ${s.name} [${s.kind}] access=${s.access}${s.pii ? " PII" : ""}`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === "graph" && sub === "inspect") {
+    const project = loadAideProject(projectDir);
+    if (asJson) {
+      console.log(JSON.stringify(project.graphs, null, 2));
+      return;
+    }
+    for (const g of project.graphs) {
+      console.log(`Agent Graph: ${g.agentId} (${g.entryFile}, ${g.runtime})`);
+      console.log(`  Nodes: ${g.nodes.map((n) => `${n.id}[${n.kind}]@L${n.line}`).join(" -> ")}`);
+      console.log(`  Edges: ${g.edges.map((e) => `${e.from}->${e.to}`).join(", ")}`);
+    }
+    return;
+  }
+
+  if (cmd === "eval" && sub === "run") {
+    const project = loadAideProject(projectDir);
+    const suiteId = typeof flags.suite === "string" ? flags.suite : undefined;
+    const res = runEvalSuite(project, suiteId);
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Eval Suite: ${res.suiteName} (${res.suiteId})`);
+      console.log(
+        `Result: ${res.passed}/${res.total} passed (${Math.round(res.passRate * 100)}%, threshold ${Math.round(
+          res.passThreshold * 100
+        )}%) — ${res.status.toUpperCase()}`
+      );
+      console.log(`Latency: ${res.totalLatencyMs}ms | Est. Cost: $${res.totalCostUsd}`);
+      for (const [node, count] of Object.entries(res.failuresByNode)) {
+        console.log(`  ! ${count} failure(s) attributed to node "${node}"`);
+      }
+      console.log(`Trace saved to .aide/runs/${res.runId}.json`);
+    }
+    if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "policy" && sub === "check") {
+    const project = loadAideProject(projectDir);
+    const res = runPolicyChecks(project);
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Policy Check: ${res.passed ? "PASSED" : "FAILED"} (${res.checkedRules} rules, ${res.errors} errors, ${res.warnings} warnings)`
+      );
+      for (const d of res.diagnostics) {
+        console.log(`  ${d.file}:${d.line}:${d.column} [${d.severity}] (${d.ruleId}) ${d.message}`);
+      }
+    }
+    if (!res.passed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "flow" && sub === "run") {
+    const flowId = arg3;
+    if (!flowId) throw new Error("Usage: aide flow run <flowId>");
+    const project = loadAideProject(projectDir);
+    const res = runFlow(project, flowId, { failed: 8, suiteId: "claims" });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()}`);
+      for (const step of res.steps) {
+        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === "hooks" && sub === "trigger") {
+    const event = arg3 as HookEventName;
+    if (!event) throw new Error("Usage: aide hooks trigger <event>");
+    const project = loadAideProject(projectDir);
+    const results = await triggerHooks(project, event, { source: "cli" });
+    if (asJson) {
+      console.log(JSON.stringify(results, null, 2));
+    } else {
+      for (const r of results) {
+        console.log(`[${r.status}] (${r.hookId}) ${r.message}`);
+      }
+      if (results.length === 0) {
+        console.log(`No hooks configured for event "${event}".`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === "deploy" && sub === "pack") {
+    const project = loadAideProject(projectDir);
+    const targetId = typeof flags.target === "string" ? flags.target : undefined;
+    const res = packDeployBundle(project, targetId, { force: Boolean(flags.force) });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Deploy Target: ${res.targetId} — ${res.status.toUpperCase()}`);
+      for (const g of res.gates) {
+        console.log(`  [${g.passed ? "PASS" : "BLOCKED"}] ${g.name}: ${g.detail}`);
+      }
+      if (res.files.length > 0) {
+        console.log(`Bundle generated at ${res.bundleDir}: ${res.files.join(", ")}`);
+      }
+    }
+    if (res.status !== "packaged") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "studio") {
+    const port = typeof flags.port === "string" ? Number(flags.port) : 4310;
+    const { url } = await startStudioServer({ projectDir, port });
+    console.log(`AIDE Studio running at ${url}`);
+    console.log(`Project root: ${projectDir}`);
+    return;
+  }
+
+  printHelp();
+  process.exitCode = 1;
+}
+
+main().catch((err) => {
+  console.error(`Error: ${(err as Error).message}`);
+  process.exitCode = 1;
+});

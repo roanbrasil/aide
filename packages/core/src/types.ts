@@ -1,0 +1,482 @@
+export type LifecyclePhase =
+  | "discover"
+  | "build"
+  | "evaluate"
+  | "harden"
+  | "deploy"
+  | "operate";
+
+export interface AideManifest {
+  apiVersion: "aide/v1";
+  name: string;
+  version: string;
+  description?: string;
+  client?: {
+    name?: string;
+    environment?: "air-gapped" | "vpc" | "hybrid" | "cloud";
+    ticketPrefix?: string;
+  };
+  network?: {
+    mode?: "closed" | "allowlist" | "open";
+    allowedEndpoints?: string[];
+  };
+  models?: ModelConfig[];
+  agents: AgentConfig[];
+  tools?: ToolConfig[];
+  connectors?: ConnectorConfig[];
+  plugins?: string[];
+}
+
+export interface ModelConfig {
+  id: string;
+  provider: "local" | "client_endpoint" | "openai" | "anthropic" | "google" | "bedrock" | "azure";
+  model: string;
+  endpoint?: string;
+  temperature?: number;
+}
+
+export interface AgentConfig {
+  id: string;
+  name: string;
+  entry: string;
+  runtime: "python" | "typescript";
+  model?: string;
+  description?: string;
+}
+
+export interface ToolConfig {
+  id: string;
+  type: "mcp" | "http" | "python" | "typescript" | "sql";
+  server?: string;
+  description?: string;
+  requiresApproval?: boolean;
+}
+
+export interface ConnectorConfig {
+  id: string;
+  type: "mcp" | "jira" | "slack" | "git" | "ci" | "otel" | "webhook";
+  endpoint?: string;
+  config?: Record<string, unknown>;
+}
+
+// --- Discovery ---
+
+export interface DiscoveryMap {
+  apiVersion: "aide/v1";
+  client: string;
+  updatedAt?: string;
+  ticketRef?: string;
+  systems: DiscoveredSystem[];
+  datasets?: DiscoveredDataset[];
+  permissions?: DiscoveredPermission[];
+  filePath?: string;
+}
+
+export interface DiscoveredSystem {
+  id: string;
+  name: string;
+  kind:
+    | "api"
+    | "database"
+    | "erp"
+    | "crm"
+    | "queue"
+    | "mcp"
+    | "storage"
+    | "identity"
+    | "ticketing"
+    | "observability";
+  endpoint?: string;
+  owner?: string;
+  access: "read" | "write" | "read-write" | "restricted" | "pending";
+  auth?: string;
+  pii?: boolean;
+  notes?: string;
+}
+
+export interface DiscoveredDataset {
+  id: string;
+  name: string;
+  system: string;
+  classification: "public" | "internal" | "confidential" | "restricted-pii";
+  contract?: string;
+}
+
+export interface DiscoveredPermission {
+  principal: string;
+  system: string;
+  scope: string;
+  status: "approved" | "pending" | "denied";
+}
+
+// --- Data Contracts ---
+
+export interface DataContract {
+  apiVersion: "aide/v1";
+  id: string;
+  name: string;
+  version: string;
+  owner?: string;
+  piiFields?: string[];
+  schema: Record<string, unknown>;
+  filePath?: string;
+}
+
+// --- Agent Graph (Bidirectional Code <-> Canvas) ---
+
+export type AgentNodeKind = "model" | "tool" | "router" | "memory" | "human_in_loop";
+
+export interface AgentGraphNode {
+  id: string;
+  label: string;
+  kind: AgentNodeKind;
+  handler: string;
+  description?: string;
+  model?: string;
+  tool?: string;
+  line: number;
+  position: { x: number; y: number };
+}
+
+export interface AgentGraphEdge {
+  from: string;
+  to: string;
+  condition?: string;
+}
+
+export interface AgentGraph {
+  agentId: string;
+  entryFile: string;
+  runtime: "python" | "typescript";
+  nodes: AgentGraphNode[];
+  edges: AgentGraphEdge[];
+}
+
+// --- Evals ---
+
+export interface EvalSuite {
+  apiVersion: "aide/v1";
+  id: string;
+  name: string;
+  agent: string;
+  dataset: string;
+  passThreshold?: number;
+  assertions: EvalAssertion[];
+  filePath?: string;
+}
+
+export interface EvalAssertion {
+  id: string;
+  type:
+    | "contains"
+    | "not_contains"
+    | "regex"
+    | "json_contract"
+    | "latency_ms"
+    | "no_pii_leak"
+    | "tool_called"
+    | "exact_field";
+  node?: string;
+  value?: unknown;
+  field?: string;
+  maxMs?: number;
+  contract?: string;
+}
+
+export interface EvalDatasetCase {
+  id: string;
+  input: Record<string, unknown>;
+  expected: Record<string, unknown>;
+  tags?: string[];
+  simulatedNodeFailure?: {
+    node: string;
+    reason: string;
+    output?: Record<string, unknown>;
+  };
+}
+
+export interface EvalCaseResult {
+  caseId: string;
+  passed: boolean;
+  failedNode?: string;
+  failureReason?: string;
+  latencyMs: number;
+  costUsd: number;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
+  trace: Array<{
+    node: string;
+    status: "ok" | "error";
+    durationMs: number;
+    input: unknown;
+    output: unknown;
+  }>;
+  assertions: Array<{
+    id: string;
+    passed: boolean;
+    message?: string;
+  }>;
+}
+
+export interface EvalRunResult {
+  runId: string;
+  suiteId: string;
+  suiteName: string;
+  agentId: string;
+  timestamp: string;
+  total: number;
+  passed: number;
+  failed: number;
+  passRate: number;
+  passThreshold: number;
+  status: "passed" | "failed";
+  totalLatencyMs: number;
+  totalCostUsd: number;
+  failuresByNode: Record<string, number>;
+  cases: EvalCaseResult[];
+}
+
+// --- Policies & Diagnostics ---
+
+export interface PolicySpec {
+  apiVersion: "aide/v1";
+  id: string;
+  name: string;
+  description?: string;
+  rules: PolicyRule[];
+  filePath?: string;
+}
+
+export interface PolicyRule {
+  id: string;
+  type:
+    | "pii_guard"
+    | "tool_allowlist"
+    | "eval_coverage"
+    | "network_isolation"
+    | "contract_enforcement"
+    | "forbidden_pattern";
+  severity: "error" | "warning" | "info";
+  description?: string;
+  allowedTools?: string[];
+  patterns?: string[];
+  minCoverage?: number;
+  contract?: string;
+}
+
+export interface AideDiagnostic {
+  ruleId: string;
+  policyId: string;
+  severity: "error" | "warning" | "info";
+  message: string;
+  file: string;
+  line: number;
+  column: number;
+  nodeId?: string;
+}
+
+export interface PolicyCheckResult {
+  passed: boolean;
+  checkedPolicies: number;
+  checkedRules: number;
+  errors: number;
+  warnings: number;
+  diagnostics: AideDiagnostic[];
+}
+
+// --- Automation Flows (n8n-style) ---
+
+export type FlowNodeType =
+  | "trigger"
+  | "action"
+  | "condition"
+  | "loop"
+  | "agent"
+  | "human_approval"
+  | "error_handler";
+
+export interface FlowSpec {
+  apiVersion: "aide/v1";
+  id: string;
+  name: string;
+  description?: string;
+  trigger: {
+    type:
+      | "webhook"
+      | "cron"
+      | "git_event"
+      | "slack_message"
+      | "ticket_change"
+      | "eval_failed"
+      | "manual";
+    config?: Record<string, unknown>;
+  };
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  filePath?: string;
+}
+
+export interface FlowNode {
+  id: string;
+  type: FlowNodeType;
+  label: string;
+  action?: string;
+  expression?: string;
+  itemsPath?: string;
+  config?: Record<string, unknown>;
+  position?: { x: number; y: number };
+}
+
+export interface FlowEdge {
+  from: string;
+  to: string;
+  condition?: string;
+  onError?: boolean;
+}
+
+export interface FlowStepTrace {
+  step: number;
+  nodeId: string;
+  label: string;
+  type: FlowNodeType;
+  status: "ok" | "skipped" | "error";
+  durationMs: number;
+  input: unknown;
+  output: unknown;
+  error?: string;
+}
+
+export interface FlowRunResult {
+  runId: string;
+  flowId: string;
+  flowName: string;
+  timestamp: string;
+  status: "completed" | "failed";
+  steps: FlowStepTrace[];
+}
+
+// --- Hooks ---
+
+export type HookEventName =
+  | "eval.failed"
+  | "eval.passed"
+  | "policy.violated"
+  | "git.commit"
+  | "deploy.requested"
+  | "deploy.approved"
+  | "incident.opened";
+
+export interface HookFile {
+  apiVersion: "aide/v1";
+  hooks: HookRule[];
+  filePath?: string;
+}
+
+export interface HookRule {
+  id: string;
+  name?: string;
+  on: HookEventName;
+  when?: Record<string, unknown>;
+  action: {
+    type:
+      | "jira.create_ticket"
+      | "jira.close_ticket"
+      | "slack.notify"
+      | "aide.run_evals"
+      | "webhook.post"
+      | "log";
+    connector?: string;
+    params?: Record<string, unknown>;
+  };
+}
+
+export interface HookExecutionResult {
+  hookId: string;
+  event: HookEventName;
+  actionType: string;
+  status: "executed" | "simulated" | "failed";
+  message: string;
+  artifact?: Record<string, unknown>;
+  timestamp: string;
+}
+
+// --- Deploy ---
+
+export interface DeployTarget {
+  apiVersion: "aide/v1";
+  id: string;
+  name: string;
+  environment: "air-gapped" | "vpc" | "kubernetes" | "docker" | "serverless";
+  strategy: "container-bundle" | "helm-chart" | "terraform" | "binary";
+  registry?: string;
+  namespace?: string;
+  gates?: {
+    requireEvalsPass?: boolean;
+    minEvalPassRate?: number;
+    requirePoliciesPass?: boolean;
+    requireHumanApproval?: boolean;
+  };
+  observability?: {
+    otlpEndpoint?: string;
+    logRetentionDays?: number;
+    costBudgetUsdPerDay?: number;
+  };
+  filePath?: string;
+}
+
+export interface DeployPackResult {
+  targetId: string;
+  bundleDir: string;
+  status: "packaged" | "blocked_by_gates";
+  gates: Array<{
+    name: string;
+    passed: boolean;
+    detail: string;
+  }>;
+  files: string[];
+  timestamp: string;
+}
+
+// --- Loaded Project ---
+
+export interface LoadedAideProject {
+  rootDir: string;
+  manifest: AideManifest;
+  discovery: DiscoveryMap[];
+  contracts: DataContract[];
+  evals: EvalSuite[];
+  policies: PolicySpec[];
+  flows: FlowSpec[];
+  hooks: HookFile[];
+  deployTargets: DeployTarget[];
+  graphs: AgentGraph[];
+}
+
+// --- Plugin API ---
+
+export interface AidePluginContext {
+  project: LoadedAideProject;
+}
+
+export interface AidePlugin {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  lifecyclePhase?: LifecyclePhase;
+  evaluators?: Record<
+    string,
+    (assertion: EvalAssertion, actual: Record<string, unknown>, expected: Record<string, unknown>) => {
+      passed: boolean;
+      message?: string;
+    }
+  >;
+  hookActions?: Record<
+    string,
+    (
+      rule: HookRule,
+      payload: Record<string, unknown>,
+      ctx: AidePluginContext
+    ) => Promise<HookExecutionResult> | HookExecutionResult
+  >;
+}

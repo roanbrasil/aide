@@ -1,0 +1,16 @@
+apiVersion: aide/v1
+id: client-vpc
+name: Meridian Mutual Air-Gapped VPC
+environment: vpc
+strategy: container-bundle
+registry: registry.meridian.internal/fde
+namespace: claims-ai-prod
+gates:
+  requireEvalsPass: true
+  minEvalPassRate: 0.95
+  requirePoliciesPass: true
+  requireHumanApproval: true
+observability:
+  otlpEndpoint: http://otel-collector.meridian.internal:4318
+  logRetentionDays: 90
+  costBudgetUsdPerDay: 250

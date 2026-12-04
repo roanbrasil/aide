@@ -1,0 +1,54 @@
+apiVersion: aide/v1
+name: insurance-claims-agent
+version: 0.1.0
+description: Forward Deployed Insurance Claims Triage & Policy Verification Agent
+client:
+  name: Meridian Mutual Insurance
+  environment: vpc
+  ticketPrefix: FDE
+network:
+  mode: closed
+  allowedEndpoints:
+    - https://llm-gateway.meridian.internal/v1
+    - https://policy-core.meridian.internal
+models:
+  - id: client-llm
+    provider: client_endpoint
+    model: llama-3.3-70b-instruct
+    endpoint: https://llm-gateway.meridian.internal/v1
+    temperature: 0.1
+agents:
+  - id: claims-agent
+    name: Claims Triage Agent
+    entry: agents/claims_agent.py
+    runtime: python
+    model: client-llm
+    description: Triages incoming claims, verifies policy coverage, and drafts compliant responses
+tools:
+  - id: policy_core_lookup
+    type: mcp
+    server: mcp://policy-core.meridian.internal
+    description: Queries active insurance policies and riders in the client VPC
+    requiresApproval: false
+connectors:
+  - id: jira
+    type: jira
+    endpoint: https://jira.meridian.internal
+    config:
+      project: FDE
+  - id: slack
+    type: slack
+    endpoint: https://slack.meridian.internal
+    config:
+      channel: "#fde-claims-alerts"
+  - id: otel
+    type: otel
+    endpoint: http://otel-collector.meridian.internal:4318
+plugins:
+  - "@aide-ide/plugin-discover"
+  - "@aide-ide/plugin-build"
+  - "@aide-ide/plugin-evaluate"
+  - "@aide-ide/plugin-harden"
+  - "@aide-ide/plugin-deploy"
+  - "@aide-ide/plugin-operate"
+  - "@aide-ide/plugin-connectors"

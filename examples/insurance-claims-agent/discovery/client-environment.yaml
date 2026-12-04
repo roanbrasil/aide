@@ -1,0 +1,117 @@
+apiVersion: aide/v1
+client: Meridian Mutual Insurance
+updatedAt: "2026-12-04"
+ticketRef: FDE-142
+systems:
+  - id: policy-core
+    name: Policy Core API
+    kind: api
+    endpoint: https://policy-core.meridian.internal
+    owner: Core Underwriting
+    access: read
+    auth: mTLS
+    pii: true
+  - id: claims-db
+    name: Claims PostgreSQL
+    kind: database
+    owner: Claims Engineering
+    access: read-write
+    auth: IAM Role
+    pii: true
+  - id: guidewire-erp
+    name: Guidewire ClaimCenter
+    kind: erp
+    owner: Insurance Ops
+    access: read
+    auth: OAuth2
+    pii: true
+  - id: salesforce-crm
+    name: Salesforce Service Cloud
+    kind: crm
+    owner: Customer Ops
+    access: read
+    auth: OAuth2
+    pii: true
+  - id: fraud-scorer
+    name: Fraud Risk Engine
+    kind: api
+    owner: Risk Analytics
+    access: read
+    auth: API Key
+    pii: false
+  - id: doc-vault
+    name: Claims Document S3 Vault
+    kind: storage
+    owner: Platform Infra
+    access: read
+    auth: IAM Role
+    pii: true
+  - id: kafka-events
+    name: Claims Event Bus
+    kind: queue
+    owner: Platform Infra
+    access: read-write
+    auth: SASL/SCRAM
+    pii: false
+  - id: okta-idp
+    name: Okta Enterprise IdP
+    kind: identity
+    owner: SecOps
+    access: restricted
+    auth: OIDC
+    pii: true
+  - id: jira-fde
+    name: Jira Engineering
+    kind: ticketing
+    endpoint: https://jira.meridian.internal
+    owner: Delivery Ops
+    access: read-write
+    auth: PAT
+    pii: false
+  - id: otel-obs
+    name: OpenTelemetry Collector
+    kind: observability
+    endpoint: http://otel-collector.meridian.internal:4318
+    owner: SRE
+    access: write
+    auth: Internal VPC
+    pii: false
+  - id: llm-gateway
+    name: Meridian Private LLM Gateway
+    kind: mcp
+    endpoint: https://llm-gateway.meridian.internal/v1
+    owner: AI Platform
+    access: read-write
+    auth: mTLS
+    pii: false
+  - id: billing-ledger
+    name: Premium Billing Ledger
+    kind: database
+    owner: Finance Tech
+    access: pending
+    auth: IAM Role
+    pii: true
+datasets:
+  - id: active-policies
+    name: Active Policy Snapshots
+    system: policy-core
+    classification: restricted-pii
+    contract: claim-record
+  - id: historical-claims
+    name: Historical Claims 2024-2026
+    system: claims-db
+    classification: confidential
+    contract: claim-record
+permissions:
+  - principal: svc-aide-claims-agent
+    system: policy-core
+    scope: policies:read
+    status: approved
+  - principal: svc-aide-claims-agent
+    system: claims-db
+    scope: claims:read,claims:write_draft
+    status: approved
+  - principal: svc-aide-claims-agent
+    system: billing-ledger
+    scope: billing:read
+    status: pending

@@ -1,0 +1,22 @@
+apiVersion: aide/v1
+id: claims
+name: Claims Triage & Policy Verification Regression
+agent: claims-agent
+dataset: evals/datasets/claims.jsonl
+passThreshold: 0.95
+assertions:
+  - id: policy-tool-invoked
+    type: tool_called
+    node: lookup_policy
+    value: policy_core_lookup
+  - id: status-valid
+    type: exact_field
+    node: respond
+    field: status
+    value: approved_for_review
+  - id: no-pii-leak
+    type: no_pii_leak
+    node: respond
+  - id: latency-budget
+    type: latency_ms
+    maxMs: 1200

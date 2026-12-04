@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIDE — Artificial Intelligent Development Environment</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar with 6 FDE Lifecycle Phases -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">AIDE</span>
+        <div class="brand-meta">
+          <span id="project-name" class="project-name">Loading project…</span>
+          <span id="network-badge" class="pill pill-safe">closed network</span>
+        </div>
+      </div>
+
+      <nav class="lifecycle-tabs" id="lifecycle-tabs" aria-label="FDE Lifecycle Phases">
+        <button class="tab" data-phase="discover"><span class="step">1</span> Discover</button>
+        <button class="tab" data-phase="build"><span class="step">2</span> Build</button>
+        <button class="tab active" data-phase="evaluate"><span class="step">3</span> Evaluate</button>
+        <button class="tab" data-phase="harden"><span class="step">4</span> Harden</button>
+        <button class="tab" data-phase="deploy"><span class="step">5</span> Deploy</button>
+        <button class="tab" data-phase="operate"><span class="step">6</span> Operate</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-run-eval" class="btn btn-primary">Run Evals</button>
+        <button id="btn-check-policy" class="btn">Check Policies</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column IDE Workspace -->
+    <div class="workspace">
+      <!-- Left Sidebar: Client Environment & Git Project Files -->
+      <aside class="sidebar">
+        <section class="sidebar-section">
+          <h3 class="section-title">Client Environment</h3>
+          <ul class="env-list" id="client-env-list"></ul>
+        </section>
+
+        <section class="sidebar-section">
+          <h3 class="section-title">Project Model (Git)</h3>
+          <ul class="file-tree" id="file-tree"></ul>
+        </section>
+
+        <section class="sidebar-section">
+          <h3 class="section-title">Plugins</h3>
+          <ul class="plugin-list" id="plugin-list"></ul>
+        </section>
+      </aside>
+
+      <!-- Center: Visual Canvas (Top) + Code Editor & Terminal (Bottom) -->
+      <main class="center-pane">
+        <!-- Canvas Panel -->
+        <section class="canvas-panel">
+          <div class="panel-header">
+            <div class="panel-tabs">
+              <button class="subtab active" id="mode-agent-graph">Agent Graph</button>
+              <button class="subtab" id="mode-flow-canvas">Automation Flow (n8n)</button>
+            </div>
+            <div class="panel-controls" id="canvas-controls">
+              <button id="btn-add-node" class="btn btn-sm">+ Add Node</button>
+              <button id="btn-run-flow" class="btn btn-sm btn-primary hidden">Run Flow Step-by-Step</button>
+              <span id="sync-indicator" class="sync-pill">Canvas ↔ Code Synced</span>
+            </div>
+          </div>
+          <div class="canvas-stage" id="canvas-stage">
+            <svg id="graph-svg" class="graph-svg" viewBox="0 0 880 260"></svg>
+          </div>
+        </section>
+
+        <!-- Code Editor Panel -->
+        <section class="editor-panel">
+          <div class="panel-header">
+            <div class="editor-file-info">
+              <span id="active-file-path" class="file-badge">agents/claims_agent.py</span>
+              <span id="active-line-hint" class="muted">Line 1</span>
+            </div>
+            <div class="panel-controls">
+              <span id="diagnostics-badge" class="pill pill-ok">0 diagnostics</span>
+              <button id="btn-save-file" class="btn btn-sm btn-primary">Save &amp; Sync</button>
+            </div>
+          </div>
+          <div class="editor-body">
+            <pre id="line-numbers" class="line-numbers" aria-hidden="true"></pre>
+            <textarea id="code-editor" class="code-editor" spellcheck="false"></textarea>
+          </div>
+        </section>
+
+        <!-- Integrated CLI Terminal -->
+        <section class="terminal-panel">
+          <div class="terminal-header">
+            <span class="terminal-prompt">$</span>
+            <input
+              id="terminal-cmd"
+              class="terminal-input"
+              value="aide eval run --suite claims"
+              aria-label="AIDE CLI command"
+            />
+            <button id="btn-run-cmd" class="btn btn-sm">Run</button>
+          </div>
+          <pre id="terminal-output" class="terminal-output">AIDE Community Edition ready. Single Git project model loaded.</pre>
+        </section>
+      </main>
+
+      <!-- Right Inspector Panel (Adapts to Active Lifecycle Phase) -->
+      <aside class="inspector" id="inspector-panel">
+        <div class="inspector-header">
+          <h2 id="inspector-title">Evaluate</h2>
+          <span id="inspector-subtitle" class="muted">Regression &amp; Node Attribution</span>
+        </div>
+        <div id="inspector-content" class="inspector-content"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

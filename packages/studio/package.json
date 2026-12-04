@@ -1,0 +1,14 @@
+{
+  "name": "@aide-ide/studio",
+  "version": "0.1.0",
+  "description": "AIDE Visual IDE Studio — Agent Graph Canvas, n8n Automation Flows, Code Editor, and 6-phase FDE Lifecycle",
+  "type": "module",
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aide-ide/core": "0.1.0"
+  }
+}
