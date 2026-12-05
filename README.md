@@ -4,6 +4,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/ci.yml)
 [![Edition](https://img.shields.io/badge/Edition-Community-f5b700.svg)](#)
+[![Built by Daath AI](https://img.shields.io/badge/Built_by-Daath_AI-0f172a.svg)](https://daath.ai)
 
 <p align="center">
   <img src="assets/aide-hero.jpg" alt="AIDE — Artificial Intelligent Development Environment" width="100%" />
@@ -169,8 +170,15 @@ node packages/cli/dist/index.js init ./my-client-agent
 
 ---
 
-## Community Edition & Contributing
+## Developed by Daath AI — Community Edition
 
-AIDE Community Edition is open-source under the **Apache 2.0 License**. Contributions of new plugins, connectors (MCP, ServiceNow, Linear, PagerDuty), evaluators, and language parsers are very welcome!
+<p align="left">
+  <a href="https://daath.ai">
+    <img src="assets/daath-logo.png" alt="Daath AI" width="56" align="left" style="margin-right: 14px;" />
+  </a>
+  <strong>AIDE</strong> is actively developed by <a href="https://daath.ai"><strong>Daath AI</strong></a>. This repository is the open-source <strong>Community Edition</strong>, licensed under the <strong>Apache 2.0 License</strong>. Contributions of new plugins, connectors (MCP, ServiceNow, Linear, PagerDuty), evaluators, and language parsers are very welcome!
+</p>
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md) to get started.
+<br clear="left" />
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and our open [GitHub Issues](https://github.com/roanbrasil/aide/issues) to get started.

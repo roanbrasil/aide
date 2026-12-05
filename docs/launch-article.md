@@ -16,7 +16,7 @@ Modern agentic IDEs have made generating code astonishingly fast. You can scaffo
 - **Guardrails aren't testable in the editor.** PII leaks, unapproved MCP tools, and broken data contracts only surface during security review (or worse, in production).
 - **Client environments are closed.** Air-gapped networks and strict VPCs break tools that assume unrestricted outbound cloud telemetry or SaaS dashboards.
 
-That gap is why I built **AIDE — Artificial Intelligent Development Environment (Community Edition)**, now open-source under the Apache 2.0 license at **[github.com/roanbrasil/aide](https://github.com/roanbrasil/aide)**.
+That gap is why we are building **AIDE — Artificial Intelligent Development Environment (Community Edition)** at **[Daath AI](https://daath.ai)**, now open-source under the Apache 2.0 license at **[github.com/roanbrasil/aide](https://github.com/roanbrasil/aide)**.
 
 ---
 
