@@ -91,28 +91,18 @@ npm run build
 npm test
 ```
 
-### Install as a Native Linux Desktop App (`.AppImage` / `.deb` / `~/.local/opt/aide`)
+### Install as a Native Desktop App (Linux, macOS & Windows)
 
-```bash
-chmod +x scripts/install-linux.sh
-./scripts/install-linux.sh
-```
+Pre-built installers for **Linux** (`.AppImage`, `.deb`), **macOS** (`.dmg`, `.zip` for Apple Silicon & Intel), and **Windows** (`.exe` NSIS installer & Portable `.exe`) are built automatically via GitHub Actions on every release tag:
+👉 **[Download from GitHub Releases](https://github.com/roanbrasil/aide/releases)**
 
-Or build distributable Linux installers (`.AppImage` and `.deb`) directly:
+Or build & install locally on your platform:
 
-```bash
-cd packages/desktop
-npm install
-npm run dist:linux
-# Outputs:
-#   packages/desktop/release/AIDE-0.1.0.AppImage
-#   packages/desktop/release/aide-desktop_0.1.0_amd64.deb
-```
-
-The installer sets up:
-- **Native Electron binary** at `~/.local/opt/aide/aide` (zero browser dependency, native `File -> Open Project Folder` dialog)
-- **Application Menu launcher** (`~/.local/share/applications/aide.desktop`) with the AIDE icon
-- **Global CLI command** (`aide` in `~/.local/bin/aide`) and `aide-desktop`
+| OS | Command | Outputs |
+| :--- | :--- | :--- |
+| **Linux** | `./scripts/install-linux.sh` | `~/.local/opt/aide/aide`, `.desktop` menu icon, global `aide` CLI, `.AppImage` & `.deb` |
+| **macOS** | `./scripts/install-macos.sh` | `AIDE-*.dmg` (Apple Silicon `arm64` & Intel `x64`), `.zip`, global `aide` CLI |
+| **Windows** | `.\scripts\install-windows.ps1` | `AIDE Setup *.exe` (NSIS installer with Start Menu & Desktop shortcut) + Portable `.exe` |
 
 ### Launch AIDE Studio (with the Reference Insurance Claims Project)
 

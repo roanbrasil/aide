@@ -11,7 +11,9 @@
     "start": "npm run build && electron .",
     "prepare-bundle": "node scripts/prepare-bundle.mjs",
     "pack:linux": "npm run build && npm run prepare-bundle && electron-builder --linux dir --publish never",
-    "dist:linux": "npm run build && npm run prepare-bundle && electron-builder --linux AppImage deb --publish never"
+    "dist:linux": "npm run build && npm run prepare-bundle && electron-builder --linux AppImage deb --publish never",
+    "dist:mac": "npm run build && npm run prepare-bundle && electron-builder --mac dmg zip --publish never",
+    "dist:win": "npm run build && npm run prepare-bundle && electron-builder --win nsis portable --publish never"
   },
   "build": {
     "appId": "dev.aide-ide.desktop",
@@ -46,6 +48,28 @@
         { "target": "AppImage", "arch": ["x64"] },
         { "target": "deb", "arch": ["x64"] }
       ]
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "../../assets/aide-icon.png",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ]
+    },
+    "win": {
+      "icon": "../../assets/aide-icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AIDE"
     }
   },
   "dependencies": {
