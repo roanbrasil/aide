@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from "node:path";
+import { spawn } from "node:child_process";
 import {
   loadAideProject,
   validateAideProject,
@@ -218,6 +219,23 @@ async function main(): Promise<void> {
     const { url } = await startStudioServer({ projectDir, port });
     console.log(`AIDE Studio running at ${url}`);
     console.log(`Project root: ${projectDir}`);
+    if (!flags["no-open"]) {
+      const opener =
+        process.platform === "darwin"
+          ? "open"
+          : process.platform === "win32"
+          ? "cmd"
+          : "xdg-open";
+      const args =
+        process.platform === "win32" ? ["/c", "start", "", url] : [url];
+      try {
+        const child = spawn(opener, args, { detached: true, stdio: "ignore" });
+        child.unref();
+        console.log(`Opening ${url} in your default browser...`);
+      } catch {
+        console.log(`Open ${url} in your browser to launch AIDE Studio.`);
+      }
+    }
     return;
   }
 

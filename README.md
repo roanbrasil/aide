@@ -84,7 +84,7 @@ JSON Schemas for every file type live in [`packages/core/schemas/`](packages/cor
 ### Install & Build
 
 ```bash
-git clone https://github.com/your-org/aide.git
+git clone https://github.com/roanbrasil/aide.git
 cd aide
 npm install
 npm run build

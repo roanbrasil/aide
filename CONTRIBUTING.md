@@ -5,7 +5,7 @@ Thank you for your interest in contributing to **AIDE — Artificial Intelligent
 ## Development Setup
 
 ```bash
-git clone https://github.com/your-org/aide.git
+git clone https://github.com/roanbrasil/aide.git
 cd aide
 npm install
 npm run build
