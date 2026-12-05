@@ -20,6 +20,19 @@ Think of AIDE as the combination of three surfaces over one Git-versioned projec
 
 ---
 
+## Screenshots
+
+### Evaluate Phase — Failing Evals Light Up the Exact Canvas Node & Code Line
+![AIDE Evaluate Phase](assets/screenshot-evaluate.png)
+
+### Build Phase — n8n-Style Automation Flows with Step-by-Step I/O Inspector
+![AIDE n8n Automation Flows](assets/screenshot-flow.png)
+
+### Discover Phase — Living Map of Client Systems, Datasets & IAM Permissions
+![AIDE Discover Phase](assets/screenshot-discover.png)
+
+---
+
 ## Architecture
 
 ```mermaid
