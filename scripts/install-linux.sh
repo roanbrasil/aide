@@ -7,7 +7,7 @@ AIDE_HOME="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OPT_DIR="${HOME}/.local/opt/aide"
 BIN_DIR="${HOME}/.local/bin"
 APP_DIR="${HOME}/.local/share/applications"
-ICON_DIR="${HOME}/.local/share/icons/hicolor/scalable/apps"
+ICON_DIR="${HOME}/.local/share/icons/hicolor/512x512/apps"
 
 mkdir -p "${BIN_DIR}" "${APP_DIR}" "${ICON_DIR}" "$(dirname "${OPT_DIR}")"
 
@@ -37,7 +37,7 @@ exec "${OPT_DIR}/aide" --no-sandbox "\$@"
 EOF
 chmod +x "${BIN_DIR}/aide-desktop"
 
-cp "${AIDE_HOME}/assets/aide-icon.svg" "${ICON_DIR}/aide.svg"
+cp "${AIDE_HOME}/assets/aide-icon.png" "${ICON_DIR}/aide.png"
 
 cat > "${APP_DIR}/aide.desktop" <<EOF
 [Desktop Entry]
@@ -47,7 +47,7 @@ Name=AIDE
 GenericName=Artificial Intelligent Development Environment
 Comment=Native Desktop IDE for Forward Deployed Engineers — Agent Canvas, n8n Flows, Evals, Guardrails & Air-Gapped Deployments
 Exec=${OPT_DIR}/aide --no-sandbox %F
-Icon=${ICON_DIR}/aide.svg
+Icon=${ICON_DIR}/aide.png
 Terminal=false
 Categories=Development;IDE;
 StartupNotify=true
