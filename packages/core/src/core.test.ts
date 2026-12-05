@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import {
   loadAideProject,
@@ -134,5 +136,59 @@ agent.connect("triage", "respond")
     assert.ok(packaged.gates.every((g) => g.passed));
     assert.ok(packaged.files.includes("Dockerfile"));
     assert.ok(packaged.files.includes("deployment.yaml"));
+  });
+
+  it("evaluates >= and <= flow conditions", () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-flow-"));
+    const run = (expression: string, failed: number) =>
+      runFlow(
+        {
+          rootDir,
+          flows: [
+            {
+              apiVersion: "aide/v1",
+              id: "f",
+              name: "f",
+              trigger: { type: "manual" },
+              nodes: [{ id: "c", type: "condition", label: "c", expression }],
+              edges: [],
+            },
+          ],
+        } as unknown as Parameters<typeof runFlow>[0],
+        "f",
+        { failed }
+      ).steps[0].output as { conditionResult: boolean };
+
+    assert.equal(run("failed >= 5", 5).conditionResult, true);
+    assert.equal(run("failed >= 5", 4).conditionResult, false);
+    assert.equal(run("failed <= 5", 5).conditionResult, true);
+    assert.equal(run("failed <= 5", 6).conditionResult, false);
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  it("keeps extra arguments, quotes and user code when syncing Python and TypeScript", () => {
+    const py = `@aide.node(id="t", kind="tool", label="T", tool="x", description="keep", retries=3, x=1, y=1)
+def t(s): return s
+
+def wire(agent):
+    agent.connect("a", "b")
+
+# --- AIDE Graph Edges ---
+agent.connect("t", "t")
+`;
+    const agent = { id: "d", name: "D", entry: "a.py", runtime: "python" as const };
+    const graph = parseAgentGraphFromSource(agent, py);
+    graph.edges = graph.edges.filter((e) => e.from === "t");
+    assert.equal(syncAgentGraphToSource(graph, py), py);
+
+    graph.nodes[0].label = 'say "hi"';
+    const updated = syncAgentGraphToSource(graph, py);
+    assert.equal(parseAgentGraphFromSource(agent, updated).nodes[0].label, 'say "hi"');
+
+    const tsAgent = { ...agent, entry: "a.ts", runtime: "typescript" as const };
+    const ts = `aide.node({ id: "t", kind: "tool", label: "T: x", tool: "crm", model: "m", x: 1, y: 1 }, async (s) => s);
+`;
+    const tsOut = syncAgentGraphToSource(parseAgentGraphFromSource(tsAgent, ts), ts);
+    assert.equal(tsOut.trim(), ts.trim());
   });
 });

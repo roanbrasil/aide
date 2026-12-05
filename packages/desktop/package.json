@@ -24,10 +24,14 @@
     },
     "files": [
       "dist/**/*",
-      "vendor/**/*",
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "vendor",
+        "to": "app/vendor",
+        "filter": ["**/*"]
+      },
       {
         "from": "../../assets/aide-icon.png",
         "to": "aide-icon.png"

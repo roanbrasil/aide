@@ -39,18 +39,22 @@ export function packDeployBundle(
     });
   }
 
-  // Gate 2: Evals
-  if (project.evals.length > 0 && target.gates?.requireEvalsPass !== false) {
-    const evalRes = runEvalSuite(project, project.evals[0].id);
-    const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
-    const passed = evalRes.passRate >= minRate;
-    gates.push({
-      name: "evals",
-      passed,
-      detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
-        evalRes.passRate * 100
-      )}%, required >= ${Math.round(minRate * 100)}%)`,
-    });
+  // Gate 2: Evals — every suite must pass; requiring evals with none defined fails closed
+  if (target.gates?.requireEvalsPass !== false) {
+    if (project.evals.length === 0 && target.gates?.requireEvalsPass === true) {
+      gates.push({ name: "evals", passed: false, detail: "Evals are required but evals/ has no suite" });
+    }
+    for (const suite of project.evals) {
+      const evalRes = runEvalSuite(project, suite.id);
+      const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
+      gates.push({
+        name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
+        passed: evalRes.passRate >= minRate,
+        detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
+          evalRes.passRate * 100
+        )}%, required >= ${Math.round(minRate * 100)}%)`,
+      });
+    }
   }
 
   const allPassed = gates.every((g) => g.passed);

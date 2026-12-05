@@ -170,7 +170,13 @@ function buildAppMenu(): void {
 
 app.whenReady().then(async () => {
   buildAppMenu();
-  await openProject(resolveDefaultProjectDir());
+  try {
+    await openProject(resolveDefaultProjectDir());
+  } catch (err) {
+    // Without this a startup failure leaves a running process with no window.
+    dialog.showErrorBox("AIDE failed to start", (err as Error).stack ?? String(err));
+    app.exit(1);
+  }
 });
 
 app.on("window-all-closed", () => {
