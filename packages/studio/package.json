@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@aide-ide/core": "0.1.0"
+    "@aide-ide/core": "0.1.0",
+    "yaml": "^2.6.1"
   }
 }
