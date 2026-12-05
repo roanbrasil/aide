@@ -15,8 +15,11 @@ def lookup_policy(state: dict) -> dict:
     policy_id = state.get("policy_id", "")
     if not policy_id:
         return {**state, "policy_found": False, "status": "missing_policy_id"}
+    # Normalize legacy policy prefixes (LEGACY-POL-XX -> POL-200XX) before MCP lookup
+    normalized_id = policy_id.replace("LEGACY-POL-", "POL-200")
     return {
         **state,
+        "policy_id": normalized_id,
         "policy_found": True,
         "coverage_active": True,
         "deductible": 500,

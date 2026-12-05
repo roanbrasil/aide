@@ -83,14 +83,14 @@ agent.connect("triage", "respond")
     assert.equal(reparsed.edges[0].to, "human_review");
   });
 
-  it("runs eval suites and attributes failures to the exact canvas node", () => {
+  it("runs eval suites and verifies 50/50 passing after legacy policy normalization", () => {
     const project = loadAideProject(EXAMPLE_PROJECT);
     const evalRun = runEvalSuite(project, "claims");
     assert.equal(evalRun.total, 50);
-    assert.equal(evalRun.passed, 42);
-    assert.equal(evalRun.failed, 8);
-    assert.equal(evalRun.failuresByNode.lookup_policy, 8);
-    assert.equal(evalRun.status, "failed");
+    assert.equal(evalRun.passed, 50);
+    assert.equal(evalRun.failed, 0);
+    assert.equal(evalRun.passRate, 1);
+    assert.equal(evalRun.status, "passed");
   });
 
   it("runs policy guardrails and emits clean pass/diagnostics", () => {
@@ -127,14 +127,12 @@ agent.connect("triage", "respond")
     assert.equal(hookResults[0].actionType, "jira.create_ticket");
   });
 
-  it("blocks deployment when eval quality gate fails, and allows --force packaging", () => {
+  it("passes all release gates and packages deployment bundle cleanly", () => {
     const project = loadAideProject(EXAMPLE_PROJECT);
-    const blocked = packDeployBundle(project, "client-vpc");
-    assert.equal(blocked.status, "blocked_by_gates");
-
-    const forced = packDeployBundle(project, "client-vpc", { force: true });
-    assert.equal(forced.status, "packaged");
-    assert.ok(forced.files.includes("Dockerfile"));
-    assert.ok(forced.files.includes("deployment.yaml"));
+    const packaged = packDeployBundle(project, "client-vpc");
+    assert.equal(packaged.status, "packaged");
+    assert.ok(packaged.gates.every((g) => g.passed));
+    assert.ok(packaged.files.includes("Dockerfile"));
+    assert.ok(packaged.files.includes("deployment.yaml"));
   });
 });

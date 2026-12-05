@@ -127,12 +127,11 @@ Or build & install locally on your platform:
 npm run studio
 ```
 
-Open `http://127.0.0.1:4310` in your browser. You will immediately see:
-- **Evaluate Phase**: `42 of 50 passed`, with **8 failures** lighting up the **`Lookup Policy`** node on the canvas.
-- Click the glowing **`Lookup Policy`** node to jump straight to its handler line in `agents/claims_agent.py`.
-- Click **Open Jira Ticket** to execute the `eval.failed` hook.
-- Click **+ Add Node** on the canvas and watch `agents/claims_agent.py` update in real time.
-- Switch to **Automation Flow (n8n)** and click **Run Flow Step-by-Step** to inspect each node's input and output.
+Open `http://127.0.0.1:4310` in your browser (or launch the native **AIDE** desktop app). You will immediately see:
+- **Evaluate Phase**: `50 of 50 passed (100%)` after `Lookup Policy` normalizes legacy `LEGACY-POL-*` IDs, with all deployment gates green.
+- Click any node on the canvas (`Triage`, `Lookup Policy`, `Respond`) to jump straight to its handler line in `agents/claims_agent.py`.
+- Drag nodes on the canvas or click **+ Add Node** and watch `agents/claims_agent.py` update in real time.
+- Switch to **Automation Flow (n8n)** and click **▶ Run Flow** to inspect each node's input and output.
 
 ### Try the Headless CLI
 
