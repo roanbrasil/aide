@@ -8,3 +8,5 @@ coverage/
 .env
 .env.local
 **/deploy/bundles/
+packages/desktop/vendor/
+packages/desktop/release/

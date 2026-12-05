@@ -4,39 +4,49 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AIDE_HOME="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
+OPT_DIR="${HOME}/.local/opt/aide"
 BIN_DIR="${HOME}/.local/bin"
 APP_DIR="${HOME}/.local/share/applications"
 ICON_DIR="${HOME}/.local/share/icons/hicolor/scalable/apps"
 
-mkdir -p "${BIN_DIR}" "${APP_DIR}" "${ICON_DIR}"
+mkdir -p "${BIN_DIR}" "${APP_DIR}" "${ICON_DIR}" "$(dirname "${OPT_DIR}")"
 
-echo "Building AIDE packages..."
+echo "1/4 Building AIDE core, studio, and CLI..."
 (cd "${AIDE_HOME}" && npm run build)
 
-echo "Installing global CLI command -> ${BIN_DIR}/aide"
+echo "2/4 Building native Electron desktop app..."
+if [ ! -d "${AIDE_HOME}/packages/desktop/release/linux-unpacked" ]; then
+  (cd "${AIDE_HOME}/packages/desktop" && npm install && npm run pack:linux)
+fi
+
+echo "3/4 Installing native AIDE binary -> ${OPT_DIR}"
+rm -rf "${OPT_DIR}"
+cp -a "${AIDE_HOME}/packages/desktop/release/linux-unpacked" "${OPT_DIR}"
+chmod +x "${OPT_DIR}/aide"
+
+echo "4/4 Installing CLI, desktop launcher, and icon..."
 cat > "${BIN_DIR}/aide" <<EOF
 #!/usr/bin/env bash
 exec node "${AIDE_HOME}/packages/cli/dist/index.js" "\$@"
 EOF
 chmod +x "${BIN_DIR}/aide"
 
-echo "Installing desktop launcher -> ${BIN_DIR}/aide-desktop"
-sed "s|AIDE_HOME=\"\${AIDE_HOME:-.*}\"|AIDE_HOME=\"\${AIDE_HOME:-${AIDE_HOME}}\"|" \
-  "${AIDE_HOME}/scripts/aide-desktop.sh" > "${BIN_DIR}/aide-desktop"
+cat > "${BIN_DIR}/aide-desktop" <<EOF
+#!/usr/bin/env bash
+exec "${OPT_DIR}/aide" --no-sandbox "\$@"
+EOF
 chmod +x "${BIN_DIR}/aide-desktop"
 
-echo "Installing application icon -> ${ICON_DIR}/aide.svg"
 cp "${AIDE_HOME}/assets/aide-icon.svg" "${ICON_DIR}/aide.svg"
 
-echo "Installing desktop entry -> ${APP_DIR}/aide.desktop"
 cat > "${APP_DIR}/aide.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=AIDE
 GenericName=Artificial Intelligent Development Environment
-Comment=IDE for Forward Deployed Engineers — Agent Canvas, n8n Flows, Evals, Guardrails & Air-Gapped Deployments
-Exec=${BIN_DIR}/aide-desktop %f
+Comment=Native Desktop IDE for Forward Deployed Engineers — Agent Canvas, n8n Flows, Evals, Guardrails & Air-Gapped Deployments
+Exec=${OPT_DIR}/aide --no-sandbox %F
 Icon=${ICON_DIR}/aide.svg
 Terminal=false
 Categories=Development;IDE;
@@ -55,7 +65,8 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "AIDE Desktop & CLI installed successfully!"
-echo "  - Application Menu: search for 'AIDE' (right alongside IntelliJ IDEA)"
-echo "  - Desktop Window:   aide-desktop [project-dir]"
+echo "AIDE Native Desktop App installed successfully!"
+echo "  - Native Binary:    ${OPT_DIR}/aide"
+echo "  - Application Menu: search for 'AIDE' (installed like Antigravity & IntelliJ)"
+echo "  - Desktop Command:  aide-desktop [project-dir]"
 echo "  - Global CLI:       aide --help"

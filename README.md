@@ -91,17 +91,28 @@ npm run build
 npm test
 ```
 
-### Install as a Linux Desktop App & Global CLI (like IntelliJ IDEA)
+### Install as a Native Linux Desktop App (`.AppImage` / `.deb` / `~/.local/opt/aide`)
 
 ```bash
 chmod +x scripts/install-linux.sh
 ./scripts/install-linux.sh
 ```
 
-This installs:
+Or build distributable Linux installers (`.AppImage` and `.deb`) directly:
+
+```bash
+cd packages/desktop
+npm install
+npm run dist:linux
+# Outputs:
+#   packages/desktop/release/AIDE-0.1.0.AppImage
+#   packages/desktop/release/aide-desktop_0.1.0_amd64.deb
+```
+
+The installer sets up:
+- **Native Electron binary** at `~/.local/opt/aide/aide` (zero browser dependency, native `File -> Open Project Folder` dialog)
 - **Application Menu launcher** (`~/.local/share/applications/aide.desktop`) with the AIDE icon
-- **Standalone desktop window** (`aide-desktop [project-dir]`)
-- **Global CLI command** (`aide` in `~/.local/bin/aide`)
+- **Global CLI command** (`aide` in `~/.local/bin/aide`) and `aide-desktop`
 
 ### Launch AIDE Studio (with the Reference Insurance Claims Project)
 

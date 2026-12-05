@@ -193,7 +193,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
   return new Promise((resolve) => {
     server.listen(port, host, () => {
-      resolve({ server, url: `http://${host}:${port}` });
+      const addr = server.address();
+      const actualPort =
+        addr && typeof addr === "object" ? addr.port : port;
+      resolve({ server, url: `http://${host}:${actualPort}` });
     });
   });
 }
