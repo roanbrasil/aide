@@ -15,6 +15,9 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+
 const KIND_COLORS = {
   router: { bg: "#1c2541", accent: "#a78bfa" },
   tool: { bg: "#18283b", accent: "#38bdf8" },
@@ -66,9 +69,9 @@ function renderEditorTabs() {
   $("editor-tabs").innerHTML = state.openTabs
     .map(
       (f) => `
-      <button class="editor-tab ${f === state.activeFile ? "active" : ""}" data-tab="${f}">
-        <span>${f.split("/").pop()}</span>
-        <span class="close-x" data-close="${f}">✕</span>
+      <button class="editor-tab ${f === state.activeFile ? "active" : ""}" data-tab="${esc(f)}">
+        <span>${esc(f.split("/").pop())}</span>
+        <span class="close-x" data-close="${esc(f)}">✕</span>
       </button>`
     )
     .join("");
@@ -145,11 +148,11 @@ function renderSidebar() {
     ["Jira", disc?.ticketRef ?? project.manifest.client?.ticketPrefix ?? "—"],
   ];
   $("client-env-list").innerHTML = tiles
-    .map(([k, v]) => `<div class="env-tile"><span class="k">${k}</span><span class="v">${v}</span></div>`)
+    .map(([k, v]) => `<div class="env-tile"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`)
     .join("");
 
   $("plugin-list").innerHTML = plugins
-    .map((p) => `<li class="plugin-item"><span>${p.name}</span><span>v${p.version}</span></li>`)
+    .map((p) => `<li class="plugin-item"><span>${esc(p.name)}</span><span>v${esc(p.version)}</span></li>`)
     .join("");
 
   renderFileTree();
@@ -169,13 +172,13 @@ function renderFileTree() {
       const clean = files.filter(Boolean);
       if (clean.length === 0) return "";
       return `
-        <div class="file-group-title">${title}</div>
+        <div class="file-group-title">${esc(title)}</div>
         ${clean
           .map(
             (f) => `
-          <div class="file-item ${f === state.activeFile ? "active" : ""}" data-file="${f}">
+          <div class="file-item ${f === state.activeFile ? "active" : ""}" data-file="${esc(f)}">
             <span class="file-dot" style="background:${fileColor(f)}"></span>
-            <span>${f}</span>
+            <span>${esc(f)}</span>
           </div>`
           )
           .join("")}
@@ -190,8 +193,14 @@ function renderFileTree() {
 
 function applyZoom() {
   const svg = $("graph-svg");
-  const w = Math.round(920 / state.zoom);
-  const h = Math.round(270 / state.zoom);
+  const nodes =
+    (state.canvasMode === "agent"
+      ? state.data?.project.graphs[0]?.nodes
+      : state.data?.project.flows[0]?.nodes) ?? [];
+  const maxX = Math.max(0, ...nodes.map((n) => n.position?.x ?? 0)) + 220;
+  const maxY = Math.max(0, ...nodes.map((n) => n.position?.y ?? 0)) + 110;
+  const w = Math.round(Math.max(920, maxX) / state.zoom);
+  const h = Math.round(Math.max(270, maxY) / state.zoom);
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   $("zoom-label").textContent = `${Math.round(state.zoom * 100)}%`;
 }
@@ -236,7 +245,7 @@ function renderCanvas() {
         return `
           <path d="M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}"
                 fill="none" stroke="#528bff" stroke-width="2" class="animated-edge" marker-end="url(#arrow)" />
-          ${e.condition ? `<text x="${midX}" y="${Math.min(y1, y2) - 8}" text-anchor="middle" fill="#8b93a7" font-size="10">${e.condition}</text>` : ""}
+          ${e.condition ? `<text x="${midX}" y="${Math.min(y1, y2) - 8}" text-anchor="middle" fill="#8b93a7" font-size="10">${esc(e.condition)}</text>` : ""}
         `;
       })
       .join("");
@@ -248,20 +257,20 @@ function renderCanvas() {
         const fill = failCount > 0 ? "#381c0f" : palette.bg;
         const stroke = failCount > 0 ? "#f97316" : palette.accent;
         return `
-          <g class="node-box" data-node-id="${n.id}" data-line="${n.line}" transform="translate(${n.position.x}, ${n.position.y})" ${failCount > 0 ? 'filter="url(#glow-warn)"' : ""}>
+          <g class="node-box" data-node-id="${esc(n.id)}" data-line="${esc(n.line)}" transform="translate(${n.position.x}, ${n.position.y})" ${failCount > 0 ? 'filter="url(#glow-warn)"' : ""}>
             <rect class="node-card" width="188" height="84" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="${failCount > 0 ? 2.4 : 1.5}" />
             <circle cx="0" cy="42" r="4.5" fill="${stroke}" />
             <circle cx="188" cy="42" r="4.5" fill="${stroke}" />
             <rect x="12" y="11" width="74" height="17" rx="5" fill="${stroke}" opacity="0.2" />
-            <text x="18" y="23" fill="${stroke}" font-size="9.5" font-weight="700">${n.kind.toUpperCase()}</text>
+            <text x="18" y="23" fill="${stroke}" font-size="9.5" font-weight="700">${esc(n.kind.toUpperCase())}</text>
             ${
               failCount > 0
                 ? `<rect x="124" y="11" width="52" height="17" rx="5" fill="#f97316"/><text x="150" y="23" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800">${failCount} FAIL</text>`
                 : ""
             }
-            <text x="12" y="48" fill="#e8ecf6" font-size="13.5" font-weight="700">${n.label}</text>
+            <text x="12" y="48" fill="#e8ecf6" font-size="13.5" font-weight="700">${esc(n.label)}</text>
             <text x="12" y="68" fill="${failCount > 0 ? "#fdba74" : "#94a3b8"}" font-size="10.5" font-family="monospace">
-              def ${n.handler}() · L${n.line}
+              def ${esc(n.handler)}() · L${esc(n.line)}
             </text>
           </g>
         `;
@@ -329,10 +338,10 @@ function renderCanvas() {
         const step = executedMap.get(n.id);
         const stroke = step ? (step.status === "ok" ? "#22c55e" : "#f97316") : "#4f8cff";
         return `
-          <g class="node-box" data-flow-node="${n.id}" transform="translate(${p.x}, ${p.y})">
+          <g class="node-box" data-flow-node="${esc(n.id)}" transform="translate(${p.x}, ${p.y})">
             <rect class="node-card" width="158" height="72" rx="11" fill="#161b2a" stroke="${stroke}" stroke-width="2" />
-            <text x="11" y="21" fill="#f5b700" font-size="9.5" font-weight="700">${n.type.toUpperCase()}</text>
-            <text x="11" y="42" fill="#e8ecf6" font-size="12.5" font-weight="700">${n.label}</text>
+            <text x="11" y="21" fill="#f5b700" font-size="9.5" font-weight="700">${esc(n.type.toUpperCase())}</text>
+            <text x="11" y="42" fill="#e8ecf6" font-size="12.5" font-weight="700">${esc(n.label)}</text>
             <text x="11" y="59" fill="#94a3b8" font-size="10">${step ? `✓ Step #${step.step} · ${step.durationMs}ms` : "Click Run Flow"}</text>
           </g>
         `;
@@ -364,13 +373,13 @@ function renderInspector() {
     const disc = project.discovery[0];
     content.innerHTML = `
       <div class="card">
-        <h4>Client: ${disc?.client ?? "—"} (${disc?.systems.length ?? 0} systems)</h4>
+        <h4>Client: ${esc(disc?.client ?? "—")} (${disc?.systems.length ?? 0} systems)</h4>
         ${(disc?.systems ?? [])
           .map(
             (s) => `
           <div class="metric-row">
-            <span><strong>${s.name}</strong> <span class="muted">(${s.kind})</span></span>
-            <span class="pill ${s.pii ? "pill-warn" : "pill-safe"}">${s.access}${s.pii ? " · PII" : ""}</span>
+            <span><strong>${esc(s.name)}</strong> <span class="muted">(${esc(s.kind)})</span></span>
+            <span class="pill ${s.pii ? "pill-warn" : "pill-safe"}">${esc(s.access)}${s.pii ? " · PII" : ""}</span>
           </div>`
           )
           .join("")}
@@ -381,8 +390,8 @@ function renderInspector() {
           .map(
             (p) => `
           <div class="metric-row">
-            <span>${p.principal} → ${p.system}</span>
-            <span class="pill ${p.status === "approved" ? "pill-ok" : "pill-warn"}">${p.status}</span>
+            <span>${esc(p.principal)} → ${esc(p.system)}</span>
+            <span class="pill ${p.status === "approved" ? "pill-ok" : "pill-warn"}">${esc(p.status)}</span>
           </div>`
           )
           .join("")}
@@ -397,10 +406,10 @@ function renderInspector() {
     const graph = project.graphs[0];
     content.innerHTML = `
       <div class="card">
-        <h4>Agent Graph (${graph?.entryFile ?? "—"})</h4>
+        <h4>Agent Graph (${esc(graph?.entryFile ?? "—")})</h4>
         <div class="metric-row"><span>Nodes</span><strong>${graph?.nodes.length ?? 0}</strong></div>
         <div class="metric-row"><span>Edges</span><strong>${graph?.edges.length ?? 0}</strong></div>
-        <div class="metric-row"><span>Runtime</span><strong>${graph?.runtime ?? "—"}</strong></div>
+        <div class="metric-row"><span>Runtime</span><strong>${esc(graph?.runtime ?? "—")}</strong></div>
       </div>
       <div class="card">
         <h4>n8n Flow Step I/O Inspector</h4>
@@ -410,9 +419,9 @@ function renderInspector() {
                 .map(
                   (s) => `
             <div class="trace-item">
-              <strong>#${s.step} ${s.label}</strong> (${s.type}, ${s.durationMs}ms)<br/>
-              <span class="muted">in:</span> ${JSON.stringify(s.input).slice(0, 95)}<br/>
-              <span class="muted">out:</span> ${JSON.stringify(s.output).slice(0, 95)}
+              <strong>#${s.step} ${esc(s.label)}</strong> (${esc(s.type)}, ${s.durationMs}ms)<br/>
+              <span class="muted">in:</span> ${esc(JSON.stringify(s.input).slice(0, 95))}<br/>
+              <span class="muted">out:</span> ${esc(JSON.stringify(s.output).slice(0, 95))}
             </div>`
                 )
                 .join("")
@@ -437,7 +446,7 @@ function renderInspector() {
 
     content.innerHTML = `
       <div class="card">
-        <h4>${run.suiteName}</h4>
+        <h4>${esc(run.suiteName)}</h4>
         <div class="metric-row"><span>Pass Rate</span><strong>${run.passed} / ${run.total} (${pct}%)</strong></div>
         <div class="progress-track">
           <div class="progress-fill" style="width:${pct}%;background:${run.status === "passed" ? "var(--ok)" : "var(--danger)"}"></div>
@@ -449,7 +458,7 @@ function renderInspector() {
         topFailure
           ? `
         <div class="card card-warn">
-          <h4>⚠ ${topFailure[1]} failures in "${topFailure[0]}"</h4>
+          <h4>⚠ ${topFailure[1]} failures in "${esc(topFailure[0])}"</h4>
           <p class="muted" style="margin-bottom:9px;color:var(--text-soft);">
             Highlighted on the canvas. Click the node to open its exact line in code, or open a Jira ticket:
           </p>
@@ -465,7 +474,7 @@ function renderInspector() {
         failedCases.length > 0
           ? `<div class="card"><h4>Sample Failing Cases</h4>${failedCases
               .map(
-                (c) => `<div class="trace-item"><strong>${c.caseId}</strong> [${c.failedNode}]<br/>${c.failureReason}</div>`
+                (c) => `<div class="trace-item"><strong>${esc(c.caseId)}</strong> [${esc(c.failedNode)}]<br/>${esc(c.failureReason)}</div>`
               )
               .join("")}</div>`
           : ""
@@ -473,7 +482,7 @@ function renderInspector() {
       ${
         state.hookLog.length > 0
           ? `<div class="card"><h4>Hook Activity</h4>${state.hookLog
-              .map((h) => `<div class="trace-item">${h.message}</div>`)
+              .map((h) => `<div class="trace-item">${esc(h.message)}</div>`)
               .join("")}</div>`
           : ""
       }
@@ -516,7 +525,7 @@ function renderInspector() {
           .map(
             (c) => `
           <div class="metric-row">
-            <span>${c.name} (v${c.version})</span>
+            <span>${esc(c.name)} (v${esc(c.version)})</span>
             <span class="pill pill-safe">${(c.piiFields ?? []).length} PII fields</span>
           </div>`
           )
@@ -525,7 +534,7 @@ function renderInspector() {
       ${
         policy.diagnostics.length > 0
           ? `<div class="card card-warn"><h4>Inline Diagnostics</h4>${policy.diagnostics
-              .map((d) => `<div class="trace-item">${d.file}:${d.line} [${d.ruleId}] ${d.message}</div>`)
+              .map((d) => `<div class="trace-item">${esc(d.file)}:${d.line} [${esc(d.ruleId)}] ${esc(d.message)}</div>`)
               .join("")}</div>`
           : ""
       }
@@ -539,10 +548,10 @@ function renderInspector() {
     const target = project.deployTargets[0];
     content.innerHTML = `
       <div class="card">
-        <h4>Target: ${target?.name ?? "—"}</h4>
-        <div class="metric-row"><span>Environment</span><strong>${target?.environment ?? "—"}</strong></div>
-        <div class="metric-row"><span>Strategy</span><strong>${target?.strategy ?? "—"}</strong></div>
-        <div class="metric-row"><span>Namespace</span><strong>${target?.namespace ?? "—"}</strong></div>
+        <h4>Target: ${esc(target?.name ?? "—")}</h4>
+        <div class="metric-row"><span>Environment</span><strong>${esc(target?.environment ?? "—")}</strong></div>
+        <div class="metric-row"><span>Strategy</span><strong>${esc(target?.strategy ?? "—")}</strong></div>
+        <div class="metric-row"><span>Namespace</span><strong>${esc(target?.namespace ?? "—")}</strong></div>
         <div style="display:flex;gap:8px;margin-top:10px;">
           <button id="btn-deploy-pack" class="btn btn-primary">Pack Release</button>
           <button id="btn-deploy-force" class="btn">Force Pack</button>
@@ -552,20 +561,20 @@ function renderInspector() {
         state.deployResult
           ? `
         <div class="card ${state.deployResult.status === "packaged" ? "card-ok" : "card-warn"}">
-          <h4>Status: ${state.deployResult.status}</h4>
+          <h4>Status: ${esc(state.deployResult.status)}</h4>
           ${state.deployResult.gates
             .map(
               (g) => `
             <div class="metric-row">
-              <span>${g.name}</span>
+              <span>${esc(g.name)}</span>
               <span class="pill ${g.passed ? "pill-ok" : "pill-warn"}">${g.passed ? "PASS" : "BLOCKED"}</span>
             </div>
-            <div class="muted" style="margin-bottom:4px;">${g.detail}</div>`
+            <div class="muted" style="margin-bottom:4px;">${esc(g.detail)}</div>`
             )
             .join("")}
           ${
             state.deployResult.files.length > 0
-              ? `<div class="trace-item">Artifacts: ${state.deployResult.files.join(", ")}</div>`
+              ? `<div class="trace-item">Artifacts: ${esc(state.deployResult.files.join(", "))}</div>`
               : ""
           }
         </div>`
@@ -591,7 +600,7 @@ function renderInspector() {
                 .map(
                   (r) => `
             <div class="trace-item">
-              <strong>${r.suiteId}</strong> · ${r.passed}/${r.total} passed · ${r.totalLatencyMs}ms · $${r.totalCostUsd}
+              <strong>${esc(r.suiteId)}</strong> · ${r.passed}/${r.total} passed · ${r.totalLatencyMs}ms · $${r.totalCostUsd}
             </div>`
                 )
                 .join("")
@@ -719,7 +728,7 @@ function setupCommandPalette() {
     const items = getCommands().filter((c) => c.label.toLowerCase().includes(q));
     list.innerHTML = items
       .map(
-        (c, i) => `<li class="palette-item" data-idx="${i}"><span>${c.label}</span><span class="muted">${c.hint}</span></li>`
+        (c, i) => `<li class="palette-item" data-idx="${i}"><span>${esc(c.label)}</span><span class="muted">${esc(c.hint)}</span></li>`
       )
       .join("");
     list.querySelectorAll(".palette-item").forEach((el) => {
@@ -808,7 +817,7 @@ async function init() {
   $("btn-add-node").addEventListener("click", () => {
     const graph = state.data.project.graphs[0];
     $("new-node-from").innerHTML = graph.nodes
-      .map((n) => `<option value="${n.id}">${n.label} (${n.id})</option>`)
+      .map((n) => `<option value="${esc(n.id)}">${esc(n.label)} (${esc(n.id)})</option>`)
       .join("");
     $("new-node-from").value = graph.nodes[graph.nodes.length - 1]?.id ?? "";
     $("modal-add-node").classList.remove("hidden");
@@ -819,8 +828,11 @@ async function init() {
     const label = $("new-node-label").value.trim() || "New Node";
     const kind = $("new-node-kind").value;
     const fromId = $("new-node-from").value;
-    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const graph = structuredClone(state.data.project.graphs[0]);
+    const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "node";
+    const taken = new Set(graph.nodes.map((n) => n.id));
+    let id = base;
+    for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
     const last = graph.nodes[graph.nodes.length - 1];
     graph.nodes.push({
       id,
@@ -838,7 +850,9 @@ async function init() {
       updateLineNumbers();
     }
     $("modal-add-node").classList.add("hidden");
+    $("new-node-label").value = "";
     renderCanvas();
+    renderInspector();
     toast(`Added "${label}" & synced to ${graph.entryFile}`);
   });
 

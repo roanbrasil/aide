@@ -46,10 +46,22 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 
 function safeResolve(rootDir: string, relPath: string): string {
   const resolved = path.resolve(rootDir, relPath);
-  if (!resolved.startsWith(path.resolve(rootDir))) {
+  const rel = path.relative(path.resolve(rootDir), resolved);
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new Error("Path traversal blocked");
   }
   return resolved;
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Rejects cross-site requests and DNS rebinding against the local API. */
+function isTrustedRequest(req: http.IncomingMessage, boundHost: string): boolean {
+  const hostHeader = req.headers.host ?? "";
+  const hostname = hostHeader.replace(/:\d+$/, "");
+  if (LOOPBACK_HOSTS.has(boundHost) && !LOOPBACK_HOSTS.has(hostname)) return false;
+  const origin = req.headers.origin;
+  return !origin || origin === `http://${hostHeader}`;
 }
 
 export interface StudioServerOptions {
@@ -71,6 +83,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
     try {
       const urlObj = new URL(req.url ?? "/", `http://${host}:${port}`);
       const pathname = urlObj.pathname;
+
+      if (!isTrustedRequest(req, host)) {
+        return sendJson(res, 403, { error: "Forbidden origin" });
+      }
 
       // --- API Routes ---
       if (pathname === "/api/project" && req.method === "GET") {
@@ -177,8 +193,8 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       // --- Static UI Assets ---
       const assetPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-      const absAsset = path.resolve(PUBLIC_DIR, assetPath);
-      if (absAsset.startsWith(PUBLIC_DIR) && fs.existsSync(absAsset) && fs.statSync(absAsset).isFile()) {
+      const absAsset = safeResolve(PUBLIC_DIR, assetPath);
+      if (fs.existsSync(absAsset) && fs.statSync(absAsset).isFile()) {
         const ext = path.extname(absAsset);
         res.writeHead(200, { "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream" });
         fs.createReadStream(absAsset).pipe(res);

@@ -12,12 +12,22 @@ const VALID_KINDS = new Set<AgentNodeKind>([
 
 function parseAttrMap(raw: string): Record<string, string> {
   const result: Record<string, string> = {};
-  const attrRegex = /(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?))/g;
+  const attrRegex = /(\w+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|(-?\d+(?:\.\d+)?))/g;
   let match: RegExpExecArray | null;
   while ((match = attrRegex.exec(raw)) !== null) {
-    result[match[1]] = match[2] ?? match[3] ?? match[4] ?? "";
+    const quoted = match[2] ?? match[3];
+    result[match[1]] = quoted !== undefined ? quoted.replace(/\\(["'\\])/g, "$1") : match[4] ?? "";
   }
   return result;
+}
+
+/** Parses `key: value` pairs of a TypeScript object literal without touching colons inside strings. */
+function parseObjectAttrMap(raw: string): Record<string, string> {
+  return parseAttrMap(raw.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|:/g, (_m, str) => str ?? "="));
+}
+
+function quote(value: string): string {
+  return JSON.stringify(value);
 }
 
 /**
@@ -88,8 +98,7 @@ export function parseAgentGraphFromSource(
       const line = lines[i];
       const nodeMatch = line.match(/aide\.node\(\s*\{([^}]+)\}/);
       if (nodeMatch) {
-        const raw = nodeMatch[1].replace(/:/g, "=");
-        const attrs = parseAttrMap(raw);
+        const attrs = parseObjectAttrMap(nodeMatch[1]);
         const kind = VALID_KINDS.has(attrs.kind as AgentNodeKind)
           ? (attrs.kind as AgentNodeKind)
           : "model";
@@ -160,123 +169,139 @@ export function syncAgentGraphToSource(
   return syncTypeScriptGraph(graph, existingSource);
 }
 
-function buildPythonDecorator(node: AgentGraphNode): string {
-  const parts = [
-    `id="${node.id}"`,
-    `kind="${node.kind}"`,
-    `label="${node.label}"`,
-  ];
-  if (node.tool) parts.push(`tool="${node.tool}"`);
-  if (node.model) parts.push(`model="${node.model}"`);
-  parts.push(`x=${Math.round(node.position.x)}`);
-  parts.push(`y=${Math.round(node.position.y)}`);
+function nodeAttrs(node: AgentGraphNode, previous: Record<string, string> = {}): Array<[string, string | number]> {
+  // Start from what was already in the source so unknown arguments survive the round trip.
+  const attrs: Record<string, string | number | undefined> = {
+    ...previous,
+    id: node.id,
+    kind: node.kind,
+    label: node.label,
+    tool: node.tool,
+    model: node.model,
+    description: node.description,
+    x: Math.round(node.position.x),
+    y: Math.round(node.position.y),
+  };
+  return Object.entries(attrs).filter((e): e is [string, string | number] => e[1] !== undefined && e[1] !== "");
+}
+
+const STRING_ATTRS = new Set(["id", "kind", "label", "tool", "model", "description"]);
+
+function formatValue(key: string, value: string | number): string {
+  if (key === "x" || key === "y") return String(Number(value));
+  if (!STRING_ATTRS.has(key) && /^-?\d+(?:\.\d+)?$/.test(String(value))) return String(value);
+  return quote(String(value));
+}
+
+function buildPythonDecorator(node: AgentGraphNode, previous?: Record<string, string>): string {
+  const parts = nodeAttrs(node, previous).map(([k, v]) => `${k}=${formatValue(k, v)}`);
   return `@aide.node(${parts.join(", ")})`;
 }
 
+function buildTypeScriptAttrs(node: AgentGraphNode, previous?: Record<string, string>): string {
+  const parts = nodeAttrs(node, previous).map(([k, v]) => `${k}: ${formatValue(k, v)}`);
+  return `{ ${parts.join(", ")} }`;
+}
+
+const EDGE_MARKER = "# --- AIDE Graph Edges ---";
+
+/**
+ * Replaces the managed (top-level) `agent.connect` lines in place. Indented calls
+ * belong to user code and are left untouched.
+ */
+function syncEdges(lines: string[], edgeLines: string[], marker?: string): string[] {
+  const isManaged = (l: string) => /^agent\.connect\(/.test(l);
+  const first = lines.findIndex((l) => isManaged(l) || (marker !== undefined && l.trim() === marker));
+  const kept: string[] = [];
+  let insertAt = -1;
+  lines.forEach((line, i) => {
+    if (i === first) insertAt = kept.length;
+    if (isManaged(line) || (marker !== undefined && line.trim() === marker)) return;
+    kept.push(line);
+  });
+  const block = marker !== undefined ? [marker, ...edgeLines] : edgeLines;
+  if (insertAt === -1) {
+    while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+    return [...kept, "", ...block, ""];
+  }
+  kept.splice(insertAt, 0, ...block);
+  return kept;
+}
+
+/** Inserts newly scaffolded node blocks before the edge block. */
+function insertBeforeEdges(lines: string[], added: string[]): string[] {
+  if (added.length === 0) return lines;
+  let idx = lines.findIndex((l) => l.trim() === EDGE_MARKER || /^agent\.connect\(/.test(l));
+  if (idx === -1) idx = lines.length;
+  const head = lines.slice(0, idx);
+  while (head.length > 0 && head[head.length - 1].trim() === "") head.pop();
+  return [...head, ...added, "", ...lines.slice(idx)];
+}
+
 function syncPythonGraph(graph: AgentGraph, existingSource: string): string {
-  const lines = existingSource.split(/\r?\n/);
   const existingNodeIds = new Set<string>();
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
 
   // 1. Update existing decorators in place (preserving handler bodies & comments)
-  const updatedLines: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const decMatch = line.match(/^(\s*)@aide\.node\((.*)\)/);
-    if (decMatch) {
-      const attrs = parseAttrMap(decMatch[2]);
-      const id = attrs.id;
-      if (id && nodeById.has(id)) {
-        existingNodeIds.add(id);
-        updatedLines.push(`${decMatch[1]}${buildPythonDecorator(nodeById.get(id)!)}`);
-        continue;
-      }
-    }
-    // Strip old connect() lines inside the graph wiring block — we regenerate them cleanly below
-    if (/^\s*agent\.connect\(/.test(line)) {
-      continue;
-    }
-    updatedLines.push(line);
-  }
+  const lines = existingSource.split(/\r?\n/).map((line) => {
+    const decMatch = line.match(/^(\s*)@aide\.node\((.*)\)(.*)$/);
+    if (!decMatch) return line;
+    const attrs = parseAttrMap(decMatch[2]);
+    const node = attrs.id ? nodeById.get(attrs.id) : undefined;
+    if (!node) return line;
+    existingNodeIds.add(node.id);
+    return `${decMatch[1]}${buildPythonDecorator(node, attrs)}${decMatch[3]}`;
+  });
 
-  // Remove trailing blank lines before appending new nodes / edges
-  while (updatedLines.length > 0 && updatedLines[updatedLines.length - 1].trim() === "") {
-    updatedLines.pop();
-  }
-
-  // 2. Append any newly added nodes from the visual canvas
-  const newNodes = graph.nodes.filter((n) => !existingNodeIds.has(n.id));
-  for (const node of newNodes) {
+  // 2. Scaffold nodes added on the canvas
+  const added: string[] = [];
+  for (const node of graph.nodes.filter((n) => !existingNodeIds.has(n.id))) {
     const fnName = node.handler.replace(/[^a-zA-Z0-9_]/g, "_");
-    updatedLines.push("");
-    updatedLines.push(buildPythonDecorator(node));
-    updatedLines.push(`def ${fnName}(state: dict) -> dict:`);
-    updatedLines.push(`    \"\"\"Auto-scaffolded from AIDE Canvas (${node.kind}).\"\"\"`);
-    updatedLines.push(`    return {**state, "${node.id}_status": "ok"}`);
-  }
-
-  // 3. Rebuild edge connections
-  const edgeMarker = "# --- AIDE Graph Edges ---";
-  const markerIdx = updatedLines.findIndex((l) => l.includes(edgeMarker));
-  if (markerIdx !== -1) {
-    updatedLines.splice(markerIdx, 1);
-  }
-
-  updatedLines.push("");
-  updatedLines.push(edgeMarker);
-  for (const edge of graph.edges) {
-    const cond = edge.condition ? `, condition="${edge.condition}"` : "";
-    updatedLines.push(`agent.connect("${edge.from}", "${edge.to}"${cond})`);
-  }
-  updatedLines.push("");
-
-  return updatedLines.join("\n");
-}
-
-function syncTypeScriptGraph(graph: AgentGraph, existingSource: string): string {
-  const lines = existingSource.split(/\r?\n/);
-  const existingNodeIds = new Set<string>();
-  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
-
-  const updatedLines: string[] = [];
-  for (const line of lines) {
-    const nodeMatch = line.match(/^(\s*)aide\.node\(\s*\{([^}]+)\}(.*)$/);
-    if (nodeMatch) {
-      const attrs = parseAttrMap(nodeMatch[2].replace(/:/g, "="));
-      if (attrs.id && nodeById.has(attrs.id)) {
-        existingNodeIds.add(attrs.id);
-        const n = nodeById.get(attrs.id)!;
-        updatedLines.push(
-          `${nodeMatch[1]}aide.node({ id: "${n.id}", kind: "${n.kind}", label: "${n.label}", x: ${Math.round(
-            n.position.x
-          )}, y: ${Math.round(n.position.y)} }${nodeMatch[3]}`
-        );
-        continue;
-      }
-    }
-    if (/^\s*agent\.connect\(/.test(line)) {
-      continue;
-    }
-    updatedLines.push(line);
-  }
-
-  const newNodes = graph.nodes.filter((n) => !existingNodeIds.has(n.id));
-  for (const n of newNodes) {
-    updatedLines.push("");
-    updatedLines.push(
-      `aide.node({ id: "${n.id}", kind: "${n.kind}", label: "${n.label}", x: ${Math.round(
-        n.position.x
-      )}, y: ${Math.round(n.position.y)} }, async (state) => ({ ...state, ${n.id}: "ok" }));`
+    added.push(
+      "",
+      "",
+      buildPythonDecorator(node),
+      `def ${fnName}(state: dict) -> dict:`,
+      `    """Auto-scaffolded from AIDE Canvas (${node.kind})."""`,
+      `    return {**state, ${quote(`${node.id}_status`)}: "ok"}`
     );
   }
 
-  updatedLines.push("");
-  for (const edge of graph.edges) {
-    const cond = edge.condition ? `, "${edge.condition}"` : "";
-    updatedLines.push(`agent.connect("${edge.from}", "${edge.to}"${cond});`);
+  // 3. Rewrite edge connections where they already are
+  const edgeLines = graph.edges.map((e) => {
+    const cond = e.condition ? `, condition=${quote(e.condition)}` : "";
+    return `agent.connect(${quote(e.from)}, ${quote(e.to)}${cond})`;
+  });
+  return syncEdges(insertBeforeEdges(lines, added), edgeLines, EDGE_MARKER).join("\n");
+}
+
+function syncTypeScriptGraph(graph: AgentGraph, existingSource: string): string {
+  const existingNodeIds = new Set<string>();
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+
+  const lines = existingSource.split(/\r?\n/).map((line) => {
+    const nodeMatch = line.match(/^(\s*)aide\.node\(\s*\{([^}]+)\}(.*)$/);
+    if (!nodeMatch) return line;
+    const attrs = parseObjectAttrMap(nodeMatch[2]);
+    const node = attrs.id ? nodeById.get(attrs.id) : undefined;
+    if (!node) return line;
+    existingNodeIds.add(node.id);
+    return `${nodeMatch[1]}aide.node(${buildTypeScriptAttrs(node, attrs)}${nodeMatch[3]}`;
+  });
+
+  const added: string[] = [];
+  for (const n of graph.nodes.filter((x) => !existingNodeIds.has(x.id))) {
+    added.push(
+      "",
+      `aide.node(${buildTypeScriptAttrs(n)}, async (state) => ({ ...state, ${quote(n.id)}: "ok" }));`
+    );
   }
-  updatedLines.push("");
-  return updatedLines.join("\n");
+
+  const edgeLines = graph.edges.map((e) => {
+    const cond = e.condition ? `, ${quote(e.condition)}` : "";
+    return `agent.connect(${quote(e.from)}, ${quote(e.to)}${cond});`;
+  });
+  return syncEdges(insertBeforeEdges(lines, added), edgeLines).join("\n");
 }
 
 export function writeAgentGraphToDisk(rootDir: string, graph: AgentGraph): string {

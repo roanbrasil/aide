@@ -12,7 +12,7 @@ import type {
 function evalCondition(expression: string | undefined, context: Record<string, unknown>): boolean {
   if (!expression) return true;
   // Safe mini-evaluator supporting: "failed > 0", "severity == high", "passRate < 0.95"
-  const match = expression.trim().match(/^(\w+)\s*(==|!=|>|>=|<|<=)\s*(.+)$/);
+  const match = expression.trim().match(/^(\w+)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
   if (!match) return Boolean(context[expression.trim()]);
   const [, key, op, rawVal] = match;
   const left = context[key];
