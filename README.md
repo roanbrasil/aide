@@ -91,6 +91,18 @@ npm run build
 npm test
 ```
 
+### Install as a Linux Desktop App & Global CLI (like IntelliJ IDEA)
+
+```bash
+chmod +x scripts/install-linux.sh
+./scripts/install-linux.sh
+```
+
+This installs:
+- **Application Menu launcher** (`~/.local/share/applications/aide.desktop`) with the AIDE icon
+- **Standalone desktop window** (`aide-desktop [project-dir]`)
+- **Global CLI command** (`aide` in `~/.local/bin/aide`)
+
 ### Launch AIDE Studio (with the Reference Insurance Claims Project)
 
 ```bash
