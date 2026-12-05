@@ -10,14 +10,15 @@
   <img src="assets/aide-hero.jpg" alt="AIDE — Artificial Intelligent Development Environment" width="100%" />
 </p>
 
-**The IDE for Forward Deployed Engineers (FDEs) and AI Engineers: from client discovery to production in one place.**
+**The open-source IDE for Forward Deployed Engineers (FDEs) and AI Engineers: from client discovery to production in one place.**
+
+Think of **AIDE** as the convergence of four worlds—built on one Git-versioned project model:
+- **IntelliJ / VS Code** — Deep multi-language code editing, refactoring, Git, terminal, JSON Schema autocomplete, and inline policy diagnostics
+- **n8n** — Visual node-based automation flows (triggers, conditionals, loops, step-by-step I/O inspection) + bidirectional Agent Graph canvas
+- **Claude Cowork / Antigravity** — Autonomous multi-agent engineering coworker that plans, runs evals, fixes regressions, and orchestrates delivery tasks directly on your workspace
+- **Universal Enterprise Integration Hub (MCP + Connectors)** — Plug into Jira, Slack, GitHub, GitLab, Linear, ServiceNow, PagerDuty, Notion, PostgreSQL, Snowflake, Kubernetes, OpenTelemetry, Ollama, vLLM, and any MCP server
 
 Today's agentic IDEs solve writing code. **AIDE** solves everything else required to ship an AI agent inside a real client environment: mapping client systems, proving the agent works with evals, hardening it with testable guardrails and data contracts, and packaging it for air-gapped or VPC deployment.
-
-Think of AIDE as the combination of three surfaces over one Git-versioned project model:
-1. **Code Editor** (VS Code extension + Studio editor with inline policy & eval coverage diagnostics, JSON Schema validation, and integrated terminal)
-2. **Visual Canvas** (Agent Graph synced bidirectionally with Python/TypeScript code + n8n-style automation flows with step-by-step I/O inspection)
-3. **Headless CLI** (`aide eval run`, `aide policy check`, `aide deploy pack` — runs in CI and headless air-gapped client environments)
 
 ---
 

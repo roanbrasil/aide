@@ -20,13 +20,14 @@ That gap is why we are building **AIDE — Artificial Intelligent Development En
 
 ---
 
-## One Git Project Model. Three Synchronized Surfaces.
+## Four Worlds Converging Over One Git Project Model
 
-AIDE combines three ideas into a single developer environment built around the actual workflow of a Forward Deployed Engineer (FDE):
+Think of AIDE as the convergence of **IntelliJ / VS Code**, **n8n**, **Claude Cowork / Antigravity**, and a **Universal Enterprise Integration Hub**—all built over one Git-versioned project model:
 
-1. **A Code Editor & VS Code Extension** with JSON Schema validation, inline policy diagnostics, and an integrated terminal.
-2. **A Visual Canvas** with two modes: an **Agent Graph** bidirectionally synced with Python/TypeScript code, and **n8n-style Automation Flows** with step-by-step input/output inspection.
-3. **A Headless CLI (`aide`)** with 100% feature parity for CI/CD pipelines and headless client VPCs.
+1. **IntelliJ / VS Code-grade Code Editor & Extension** with JSON Schema validation, inline policy diagnostics, Git, and an integrated terminal.
+2. **n8n-style Visual Canvas** with two modes: an **Agent Graph** bidirectionally synced with Python/TypeScript code, and **Automation Flows** with triggers, conditionals, loops, and step-by-step input/output inspection.
+3. **Claude Cowork / Antigravity-style Autonomous FDE Coworker** (roadmap) to plan tasks, run evals, diagnose failing nodes, fix regressions, and orchestrate multi-agent delivery workflows.
+4. **Universal MCP & Enterprise Tool Hub + Headless CLI (`aide`)** integrating with Jira, Slack, GitHub, GitLab, Linear, ServiceNow, PagerDuty, Notion, PostgreSQL, Snowflake, Kubernetes, OpenTelemetry, Ollama, vLLM, and any MCP server—with 100% CLI parity for air-gapped client VPCs.
 
 Everything is built on **five non-negotiable architectural principles**:
 
