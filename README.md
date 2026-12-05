@@ -5,6 +5,10 @@
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/ci.yml)
 [![Edition](https://img.shields.io/badge/Edition-Community-f5b700.svg)](#)
 
+<p align="center">
+  <img src="assets/aide-hero.jpg" alt="AIDE — Artificial Intelligent Development Environment" width="100%" />
+</p>
+
 **The IDE for Forward Deployed Engineers (FDEs) and AI Engineers: from client discovery to production in one place.**
 
 Today's agentic IDEs solve writing code. **AIDE** solves everything else required to ship an AI agent inside a real client environment: mapping client systems, proving the agent works with evals, hardening it with testable guardrails and data contracts, and packaging it for air-gapped or VPC deployment.
