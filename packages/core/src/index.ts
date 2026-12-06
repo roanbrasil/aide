@@ -10,6 +10,7 @@ export * from "./deploy/packager.js";
 export * from "./plugins/registry.js";
 export * from "./plugins/builtins.js";
 export * from "./security/scanner.js";
+export * from "./validate/hub.js";
 export * from "./search/search.js";
 export * from "./policies/runtime.js";
 export * from "./secrets/store.js";

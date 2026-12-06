@@ -9,6 +9,7 @@ import {
   validateAideProject,
   writeAgentGraphToDisk,
   runEvalSuite,
+  runValidation,
   loadRecentEvalRuns,
   runPolicyChecks,
   runSecurityScan,
@@ -346,6 +347,16 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/policy/check" && req.method === "POST") {
         const project = loadAideProject(projectDir);
         const result = runPolicyChecks(project);
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/validate/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { profile?: string; skipEvals?: boolean };
+        const project = loadAideProject(projectDir);
+        const result = await runValidation(project, {
+          profile: body.profile === "regulated" ? "regulated" : "standard",
+          skipEvals: body.skipEvals === true,
+        });
         return sendJson(res, 200, result);
       }
 

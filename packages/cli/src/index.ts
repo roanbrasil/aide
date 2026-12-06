@@ -8,6 +8,7 @@ import {
   runEvalSuite,
   runPolicyChecks,
   runSecurityScan,
+  runValidation,
   toSarif,
   searchProject,
   evaluateRuntimeGuard,
@@ -276,6 +277,27 @@ async function main(): Promise<void> {
         console.log(`  ${m.file}:${m.line}:${m.column}  ${m.preview}`);
       }
     }
+    return;
+  }
+
+  if (cmd === "verify") {
+    const project = loadAideProject(projectDir);
+    const res = await runValidation(project, {
+      profile: flags.profile === "regulated" ? "regulated" : "standard",
+      skipEvals: Boolean(flags["skip-evals"]),
+    });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Validation (${res.profile}): ${res.passed ? "PASSED" : "FAILED"}`);
+      for (const c of res.checks) {
+        console.log(`  [${c.status.toUpperCase()}] ${c.group}/${c.id}: ${c.detail}`);
+      }
+      console.log(
+        `${res.summary.passed} passed, ${res.summary.failed} failed, ${res.summary.skipped} skipped, ${res.summary.not_available} planned`
+      );
+    }
+    if (!res.passed) process.exitCode = 1;
     return;
   }
 

@@ -799,7 +799,24 @@ async function addNode(preset = {}) {
 
 // ---------------------------------------------------------------- project tree
 
-const FOLDER_ICONS = { data: "database", notebooks: "doc", src: "code", agents: "robot", evals: "flask", flows: "loop", policies: "shield", deploy: "rocket", discovery: "globe", contracts: "doc", hooks: "bolt", datasets: "database" };
+// Folders are recognised by name (any case, singular or plural), so a project without a template
+// gets the same icons as one made from a template the moment a folder like "agents" is created.
+const FOLDER_ROLES = {
+  agents: ["robot", "#3a9d5d"], agent: ["robot", "#3a9d5d"],
+  contracts: ["diamond", "#7b61d9"], contract: ["diamond", "#7b61d9"], schemas: ["diamond", "#7b61d9"],
+  evals: ["flask", "#d9762b"], eval: ["flask", "#d9762b"], tests: ["flask", "#d9762b"], test: ["flask", "#d9762b"],
+  flows: ["loop", "#b88a1e"], flow: ["loop", "#b88a1e"], workflows: ["loop", "#b88a1e"],
+  policies: ["shield", "#c94b4b"], policy: ["shield", "#c94b4b"], guardrails: ["shield", "#c94b4b"],
+  deploy: ["rocket", "#2e86c1"], deployment: ["rocket", "#2e86c1"], release: ["rocket", "#2e86c1"],
+  discovery: ["globe", "#2e86c1"],
+  hooks: ["bolt", "#c0508a"], hook: ["bolt", "#c0508a"],
+  data: ["database", "#2f855a"], datasets: ["database", "#2f855a"], dataset: ["database", "#2f855a"],
+  notebooks: ["doc", "#e0731b"], notebook: ["doc", "#e0731b"],
+  src: ["code", "#3572a5"], lib: ["code", "#3572a5"], scripts: ["terminal", "#6b7280"],
+  models: ["models", "#7b61d9"], model: ["models", "#7b61d9"], prompts: ["sparkles", "#b88a1e"], tools: ["wrench", "#2e86c1"],
+  docs: ["doc", "#6b7280"], doc: ["doc", "#6b7280"],
+};
+const folderRole = (name) => FOLDER_ROLES[name.toLowerCase()] ?? null;
 
 const FILE_BADGES = { rs: ["RS", "#b7410e"], toml: ["T", "#7a6a58"], csv: ["CSV", "#2f855a"], ipynb: ["NB", "#e0731b"], py: ["PY", "#3572a5"], ts: ["TS", "#3178c6"], js: ["JS", "#b8a038"], yaml: ["Y", "#a8456b"], yml: ["Y", "#a8456b"], json: ["{}", "#8a6d3b"], jsonl: ["{}", "#8a6d3b"], md: ["M", "#4a7a8c"] };
 
@@ -831,7 +848,7 @@ function treeRows(nodes, depth) {
         },
       },
       h("span", { class: "twisty" }, node.type === "dir" ? icon(open ? "chevronDown" : "chevron", 12) : ""),
-      node.type === "dir" ? h("span", { class: "ficon dim" }, icon(FOLDER_ICONS[node.name] ?? "project", 15)) : h("span", { class: "ficon", style: `background:${color};color:#fff` }, text),
+      node.type === "dir" ? h("span", { class: `ficon ${folderRole(node.name) ? "" : "dim"}`, style: folderRole(node.name) ? `color:${folderRole(node.name)[1]}` : "" }, icon(folderRole(node.name)?.[0] ?? "project", 15)) : h("span", { class: "ficon", style: `background:${color};color:#fff` }, text),
       h("span", { class: "name" }, node.name),
       dirty(node.path) ? h("span", { class: "warn" }, "●") : null
     );
@@ -947,7 +964,32 @@ function buildSide() {
       )
     );
   }
-  parts.push(h("div", { class: "section" }, "Files"), h("div", { class: "tree", role: "tree" }, treeRows(state.tree, 0)));
+  // The project folder is the root of the tree, like in a traditional IDE.
+  const rootOpen = state.rootOpen !== false;
+  const root = h(
+    "div",
+    {
+      class: `tree-row root ${state.selected === null ? "on" : ""}`,
+      title: p.rootDir ?? p.manifest.name,
+      role: "treeitem",
+      tabindex: "0",
+      onclick: () => {
+        state.selected = null;
+        state.rootOpen = !rootOpen;
+        renderLeft();
+      },
+      onkeydown: (e) => e.key === "Enter" && e.currentTarget.click(),
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        popupMenu(e.clientX, e.clientY, entryMenu(null));
+      },
+    },
+    h("span", { class: "twisty" }, icon(rootOpen ? "chevronDown" : "chevron", 12)),
+    h("span", { class: "ficon dim" }, icon("project", 15)),
+    h("span", { class: "name" }, p.manifest.name)
+  );
+  parts.push(h("div", { class: "tree", role: "tree" }, root, ...(rootOpen ? treeRows(state.tree, 1) : [])));
   return parts;
 }
 
@@ -1352,7 +1394,7 @@ function renderToolbar() {
   const mode = project().manifest.network?.mode ?? "closed";
   $("toolbar").replaceChildren(
     h("span", { class: "sep" }),
-    h("div", { class: "project-chip" }, h("b", {}, "AI"), project().manifest.name),
+    h("div", { class: "brand", title: `AIDE — ${project().manifest.name}` }, h("img", { src: "aide-mark.svg", alt: "", width: 30, height: 30 }), h("span", {}, "AIDE")),
     h("span", { class: "spacer" }),
     h("div", { class: "runner" },
       h("select", { title: "What to run", onchange: (e) => (state.runConfig = e.target.value) }, Object.entries(RUN_CONFIGS).map(([k, v]) => h("option", { value: k, selected: k === state.runConfig }, v))),
