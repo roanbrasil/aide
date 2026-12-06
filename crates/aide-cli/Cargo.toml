@@ -1,0 +1,16 @@
+[package]
+name = "aide-cli"
+description = "AIDE command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "aide"
+path = "src/main.rs"
+
+[dependencies]
+aide-core = { path = "../aide-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde = "1"
