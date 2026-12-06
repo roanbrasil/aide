@@ -10,3 +10,4 @@ coverage/
 **/deploy/bundles/
 packages/desktop/vendor/
 packages/desktop/release/
+target/
