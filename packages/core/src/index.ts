@@ -11,6 +11,8 @@ export * from "./plugins/registry.js";
 export * from "./plugins/builtins.js";
 export * from "./security/scanner.js";
 export * from "./search/search.js";
+export * from "./policies/runtime.js";
+export * from "./secrets/store.js";
 export * from "./models/network.js";
 export * from "./models/client.js";
 export * from "./connectors/check.js";

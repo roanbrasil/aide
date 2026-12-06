@@ -15,6 +15,11 @@ import {
   toSarif,
   searchProject,
   replaceInProject,
+  evaluateRuntimeGuard,
+  DEFAULT_RUNTIME_GUARDS,
+  defaultSecretStore,
+  type RuntimeGuardRule,
+  type GuardPhase,
   runFlow,
   triggerHooks,
   packDeployBundle,
@@ -374,6 +379,49 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           dryRun?: boolean;
         };
         return sendJson(res, 200, replaceInProject(projectDir, body.query ?? "", body.replacement ?? "", body));
+      }
+
+      if (pathname === "/api/guardrails/test" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          payload: unknown;
+          phase?: GuardPhase;
+          rules?: RuntimeGuardRule[];
+          steps?: number;
+          costUsd?: number;
+        };
+        const result = evaluateRuntimeGuard(
+          body.payload,
+          body.rules ?? DEFAULT_RUNTIME_GUARDS,
+          body.phase ?? "input",
+          { steps: body.steps, costUsd: body.costUsd }
+        );
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/secrets" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const env = urlObj.searchParams.get("env") ?? "default";
+        const required = (project.manifest.models ?? [])
+          .map((m) => m.apiKeyEnv)
+          .filter((k): k is string => Boolean(k));
+        return sendJson(res, 200, { secrets: defaultSecretStore.listStatuses(required, env) });
+      }
+
+      if (pathname === "/api/secrets" && req.method === "POST") {
+        const { name, value, env } = JSON.parse(await readBody(req)) as {
+          name: string;
+          value: string;
+          env?: string;
+        };
+        defaultSecretStore.setSecret(name, value, env ?? "default");
+        return sendJson(res, 200, { ok: true, name, env: env ?? "default" });
+      }
+
+      if (pathname === "/api/secrets" && req.method === "DELETE") {
+        const name = urlObj.searchParams.get("name") ?? "";
+        const env = urlObj.searchParams.get("env") ?? "default";
+        const deleted = defaultSecretStore.deleteSecret(name, env);
+        return sendJson(res, 200, { ok: deleted, name, env });
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {

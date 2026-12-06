@@ -10,6 +10,9 @@ import {
   runSecurityScan,
   toSarif,
   searchProject,
+  evaluateRuntimeGuard,
+  DEFAULT_RUNTIME_GUARDS,
+  defaultSecretStore,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -219,6 +222,40 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "secrets") {
+    const env = typeof flags.env === "string" ? flags.env : "default";
+    if (sub === "list") {
+      const project = loadAideProject(projectDir);
+      const req = (project.manifest.models ?? []).map((m) => m.apiKeyEnv).filter((k): k is string => Boolean(k));
+      const statuses = defaultSecretStore.listStatuses(req, env);
+      if (asJson) console.log(JSON.stringify(statuses, null, 2));
+      else for (const s of statuses) console.log(`  ${s.isSet ? "✓" : "✗"} ${s.name} (${s.source}, env=${s.env})`);
+      return;
+    }
+    if (sub === "set" && arg3) {
+      const val = typeof flags.value === "string" ? flags.value : "";
+      if (!val) throw new Error("Usage: aide secrets set <NAME> --value <SECRET> [--env default]");
+      defaultSecretStore.setSecret(arg3, val, env);
+      console.log(`Saved secret "${arg3}" (env=${env}) to encrypted vault.`);
+      return;
+    }
+    if (sub === "delete" && arg3) {
+      const ok = defaultSecretStore.deleteSecret(arg3, env);
+      console.log(ok ? `Deleted secret "${arg3}" (env=${env}).` : `Secret "${arg3}" not found.`);
+      return;
+    }
+    throw new Error("Usage: aide secrets list|set|delete");
+  }
+
+  if (cmd === "guard" && sub === "test") {
+    const raw = arg3 ?? "";
+    const res = evaluateRuntimeGuard(raw, DEFAULT_RUNTIME_GUARDS, "input");
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else console.log(`Runtime Guard: ${res.allowed ? "ALLOWED" : `BLOCKED (${res.blockedBy})`} · overhead=${res.totalOverheadMs}ms`);
+    if (!res.allowed) process.exitCode = 1;
     return;
   }
 

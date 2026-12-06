@@ -3,6 +3,7 @@ import path from "node:path";
 import YAML from "yaml";
 import type { LoadedAideProject, ModelConfig } from "../types.js";
 import { assertEndpointAllowed } from "./network.js";
+import { defaultSecretStore } from "../secrets/store.js";
 
 export interface ToolSpec {
   name: string;
@@ -50,7 +51,7 @@ export function resolveModel(model: ModelConfig): { endpoint: string; keyEnv?: s
     throw new Error(`Provider "${model.provider}" is not supported yet`);
   }
   const keyEnv = model.apiKeyEnv ?? DEFAULT_KEY_ENV[model.provider];
-  return { endpoint, keyEnv, apiKey: keyEnv ? process.env[keyEnv] : undefined };
+  return { endpoint, keyEnv, apiKey: keyEnv ? defaultSecretStore.resolveSecret(keyEnv) : undefined };
 }
 
 async function request(
