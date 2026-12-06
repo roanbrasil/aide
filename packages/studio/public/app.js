@@ -482,7 +482,7 @@ const commands = {
     showRun({
       kind: "deploy",
       title: `Release: ${res.targetId} — ${res.status}`,
-      steps: res.gates.map((g) => ({ name: g.name, meta: g.passed ? "passed" : "blocked", status: g.passed ? "ok" : "err", input: { gate: g.name }, output: { detail: g.detail, bundle: res.files.length ? res.bundleDir : null, files: res.files } })),
+      steps: res.gates.map((g) => ({ name: g.name, meta: g.passed ? (g.simulated ? "simulated" : "passed") : "blocked", status: g.passed ? "ok" : "err", input: { gate: g.name }, output: { detail: g.detail, bundle: res.files.length ? res.bundleDir : null, files: res.files } })),
     });
   },
 };

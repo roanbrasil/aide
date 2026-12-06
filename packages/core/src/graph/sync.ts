@@ -238,6 +238,9 @@ function insertBeforeEdges(lines: string[], added: string[]): string[] {
   return [...head, ...added, "", ...lines.slice(idx)];
 }
 
+const pendingReview = (id: string) =>
+  `Human review "${id}" is not implemented: replace this block with a step that waits for a person's decision`;
+
 function syncPythonGraph(graph: AgentGraph, existingSource: string): string {
   const existingNodeIds = new Set<string>();
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -257,13 +260,18 @@ function syncPythonGraph(graph: AgentGraph, existingSource: string): string {
   const added: string[] = [];
   for (const node of graph.nodes.filter((n) => !existingNodeIds.has(n.id))) {
     const fnName = node.handler.replace(/[^a-zA-Z0-9_]/g, "_");
+    // A human review must never approve by itself: the scaffold stops the run until someone implements the wait.
+    const body =
+      node.kind === "human_in_loop"
+        ? `    raise NotImplementedError(${quote(pendingReview(node.id))})`
+        : `    return {**state, ${quote(`${node.id}_status`)}: "ok"}`;
     added.push(
       "",
       "",
       buildPythonDecorator(node),
       `def ${fnName}(state: dict) -> dict:`,
       `    """Auto-scaffolded from AIDE Canvas (${node.kind})."""`,
-      `    return {**state, ${quote(`${node.id}_status`)}: "ok"}`
+      body
     );
   }
 
@@ -291,10 +299,11 @@ function syncTypeScriptGraph(graph: AgentGraph, existingSource: string): string 
 
   const added: string[] = [];
   for (const n of graph.nodes.filter((x) => !existingNodeIds.has(x.id))) {
-    added.push(
-      "",
-      `aide.node(${buildTypeScriptAttrs(n)}, async (state) => ({ ...state, ${quote(n.id)}: "ok" }));`
-    );
+    const handler =
+      n.kind === "human_in_loop"
+        ? `async () => { throw new Error(${quote(pendingReview(n.id))}); }`
+        : `async (state) => ({ ...state, ${quote(n.id)}: "ok" })`;
+    added.push("", `aide.node(${buildTypeScriptAttrs(n)}, ${handler});`);
   }
 
   const edgeLines = graph.edges.map((e) => {

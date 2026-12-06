@@ -29,6 +29,12 @@ def lookup_policy(state: dict) -> dict:
 @aide.node(id="respond", kind="model", label="Respond", model="client-llm", x=600, y=95)
 def respond(state: dict) -> dict:
     """Draft a PII-redacted response adhering to the claim-record contract."""
+    if not state.get("policy_found"):
+        return {
+            **state,
+            "status": state.get("status", "missing_policy_id"),
+            "summary": "Claim not approved: no policy was verified.",
+        }
     return {
         **state,
         "status": "approved_for_review",

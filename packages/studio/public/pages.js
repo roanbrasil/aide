@@ -224,7 +224,7 @@ export function shipPage(ctx) {
           { class: "tile" },
           h("div", { class: "row" }, h("b", { style: "font-size:15px;margin-right:auto" }, t.name), tool("doc", "Edit target", () => actions.openFile(t.filePath)), button("Force pack", () => actions.forcePack()), button([icon("rocket", 13), "Pack release"], () => actions.pack(), "primary")),
           h("span", { class: "dim small" }, `${t.environment} · ${t.strategy} · namespace ${t.namespace ?? "—"}`),
-          res?.targetId === t.id ? [h("b", { class: res.status === "packaged" ? "ok" : "err", style: "font-size:14px" }, res.status === "packaged" ? "Packaged" : "Blocked by gates"), res.gates.map((g) => h("div", { class: "small" }, h("span", { class: g.passed ? "ok" : "err" }, g.passed ? "✓ " : "✗ "), `${g.name}: ${g.detail}`)), res.files.length ? h("div", { class: "small dim selectable" }, `${res.bundleDir}: ${res.files.join(", ")}`) : null] : null
+          res?.targetId === t.id ? [h("b", { class: res.status === "packaged" ? "ok" : "err", style: "font-size:14px" }, res.status === "packaged" ? "Packaged" : "Blocked by gates"), res.gates.map((g) => h("div", { class: "small" }, h("span", { class: g.passed ? (g.simulated ? "warn" : "ok") : "err" }, g.passed ? (g.simulated ? "⚠ " : "✓ ") : "✗ "), `${g.name}: ${g.detail}`)), res.files.length ? h("div", { class: "small dim selectable" }, `${res.bundleDir}: ${res.files.join(", ")}`) : null] : null
         )
       )
     ),
