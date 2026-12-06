@@ -28,7 +28,7 @@ flowchart LR
 
 1. **Headless CLI (`@aide-ide/cli`)**: validation, eval runs, policy checks, security scan, `aide verify`, automation flows, hooks and release packaging, for CI and air-gapped environments.
 2. **Studio (`@aide-ide/studio`)**: local HTTP server (127.0.0.1, per-session token) plus the browser UI: Home, Build (Agent Graph, flows, code, notebooks), Evals, Guard (policies, security, Validate) and Ship.
-3. **Desktop (`@aide-ide/desktop`)**: Electron shell that starts the Studio server on a free local port and opens it in a window.
+3. **Desktop (`@aide-ide/desktop`)**: Electron shell. With no project open it shows a welcome window (new project from a template, open project, open sample, recent projects). Each project opens in its own window with its own Studio server on a free local port, like a traditional IDE: opening another project opens another window, and opening a project that is already open focuses its window. `scripts/desktop-smoke.mjs` drives the real app in CI.
 4. **IDE extension (`@aide-ide/vscode`)**: JSON Schemas, inline policy diagnostics and the Studio webview inside an existing IDE.
 5. **Rust engine (`crates/`)**: the engine is being moved to Rust for the IDE itself (stage 1: validate, policy check, graph inspect). A parity script runs the same projects through both engines and compares the output in CI.
 
