@@ -81,6 +81,13 @@ flowchart TB
 
 Every AIDE project follows a clean, JSON-Schema-validated directory layout:
 
+<p align="center">
+  <img src="assets/project-model.png" alt="AIDE project model: aide.yaml, agents, flows, discovery, contracts, evals, policies, hooks, deploy and .aide/runs" width="100%" />
+</p>
+
+<details>
+<summary>Same layout as text</summary>
+
 ```text
 my-fde-agent/
 ├── aide.yaml          # Manifest: agents, models, tools, connectors, plugins, network mode
@@ -94,6 +101,8 @@ my-fde-agent/
 ├── deploy/            # Deployment targets & generated air-gap bundles
 └── .aide/runs/        # Execution results & traces (gitignored)
 ```
+
+</details>
 
 JSON Schemas for every file type live in [`packages/core/schemas/`](packages/core/schemas/).
 
@@ -150,6 +159,9 @@ npm run demo:eval
 
 # Run guardrails, PII checks, tool allowlists, and eval coverage diagnostics
 npm run demo:policy
+
+# Run every check (schemas, policies, security scan, evals) in one go; --profile regulated also fails on skipped checks
+node packages/cli/dist/index.js verify --project examples/insurance-claims-agent
 
 # Execute an escalation flow step-by-step
 npm run demo:flow

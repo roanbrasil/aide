@@ -205,15 +205,40 @@ export function guardPage(ctx) {
       toast(err.message, "err");
     }
   };
+  const runValidate = async () => {
+    try {
+      state.validation = await api("/api/validate/run", {});
+      toast(`Validation: ${state.validation.passed ? "PASSED" : "FAILED"}`, state.validation.passed ? undefined : "err");
+      actions.redraw();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  };
+  const val = state.validation ?? null;
+  const statusClass = { passed: "ok", failed: "err", skipped: "warn", not_available: "dim" };
+  const statusMark = { passed: "✓", failed: "✗", skipped: "⚠", not_available: "…" };
   return [
     head(
       "Guardrails & Security",
+      button([icon("check", 13), "Validate all"], runValidate, "primary"),
       button([icon("shield", 13), "Check policies"], () => actions.runPolicy()),
-      button([icon("alert", 13), "Run AI security scan"], runScan, "primary")
+      button([icon("alert", 13), "Run AI security scan"], runScan)
     ),
     h(
       "div",
       { class: "page-body" },
+      val
+        ? [
+            h("h3", {}, `Validation: ${val.passed ? "PASSED" : "FAILED"}`),
+            h("div", { class: "tiles" }, tile("Passed", val.summary.passed, "ok"), tile("Failed", val.summary.failed, val.summary.failed ? "err" : "ok"), tile("Skipped", val.summary.skipped, val.summary.skipped ? "warn" : "ok"), tile("Planned", val.summary.not_available)),
+            ["governance", "security", "quality", "operations"].map((g) => [
+              h("div", { class: "dim small", style: "text-transform:capitalize;margin-top:8px" }, g),
+              val.checks.filter((c) => c.group === g).map((c) =>
+                h("div", { class: "list-row", style: "cursor:default" }, h("span", { class: statusClass[c.status] }, `${statusMark[c.status]} ${c.title}`), h("span", { class: "dim small" }, c.detail))
+              ),
+            ]),
+          ]
+        : h("div", { class: "dim small" }, "Validate all runs every check of the project: governance, security, quality and operations. Planned checks are listed but not counted."),
       scan
         ? [
             h("h3", {}, `AI Security Gate: ${scan.passed ? "PASSED" : "FAILED"}`),

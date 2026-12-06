@@ -19,6 +19,7 @@ import {
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
+  runValidation,
   runPolicyChecks,
   runFlow,
   triggerHooks,
@@ -287,6 +288,26 @@ agent.connect("t", "t")
     assert.equal(run.passed, 0);
     const packed = await packDeployBundle(project, "client-vpc");
     assert.equal(packed.status, "blocked_by_gates");
+  });
+
+  it("validation hub aggregates checks and a failing check fails the whole result", async () => {
+    const ok = await runValidation(loadAideProject(EXAMPLE_PROJECT));
+    assert.equal(ok.passed, true);
+    assert.ok(ok.checks.some((c) => c.id === "security-scan" && c.status === "passed"));
+    assert.ok(ok.checks.some((c) => c.id === "evals:claims" && c.status === "passed"));
+    assert.ok(ok.summary.not_available > 0, "planned checks are listed");
+
+    const skipped = await runValidation(loadAideProject(EXAMPLE_PROJECT), { skipEvals: true });
+    assert.equal(skipped.passed, true);
+    const regulated = await runValidation(loadAideProject(EXAMPLE_PROJECT), { skipEvals: true, profile: "regulated" });
+    assert.equal(regulated.passed, false, "a skipped check never counts as passed in the regulated profile");
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-val-"));
+    fs.cpSync(EXAMPLE_PROJECT, dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "agents", "claims_agent.py"), 'raise Exception("broken")\n', "utf8");
+    const broken = await runValidation(loadAideProject(dir));
+    assert.equal(broken.passed, false);
+    assert.ok(broken.checks.some((c) => c.id === "evals:claims" && c.status === "failed"));
   });
 
   it("refuses paths that leave the project", () => {
