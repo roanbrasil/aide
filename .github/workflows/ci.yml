@@ -34,5 +34,5 @@ jobs:
       - name: Run policy guardrails on reference project
         run: npm run demo:policy
 
-      - name: Run n8n automation flow on reference project
-        run: npm run demo:flow
+      - name: Run full E2E verification suite (CLI + Studio API + Security)
+        run: npm run verify:all

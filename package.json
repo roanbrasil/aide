@@ -13,6 +13,7 @@
   "scripts": {
     "build": "npm run build --workspace=@aide-ide/core && npm run build --workspace=@aide-ide/studio && npm run build --workspace=@aide-ide/cli && npm run build --workspace=@aide-ide/vscode",
     "test": "npm run test --workspace=@aide-ide/core",
+    "verify:all": "npm run build && npm test && node scripts/e2e-verify.mjs",
     "studio": "node packages/cli/dist/index.js studio --project examples/insurance-claims-agent",
     "demo:validate": "node packages/cli/dist/index.js validate --project examples/insurance-claims-agent",
     "demo:eval": "node packages/cli/dist/index.js eval run --suite claims --project examples/insurance-claims-agent",
