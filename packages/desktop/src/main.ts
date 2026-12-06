@@ -187,7 +187,7 @@ function buildAppMenu(): void {
               type: "info",
               title: "About AIDE",
               message: "AIDE — Artificial Intelligent Development Environment",
-              detail: `Community Edition v${app.getVersion()}\nActive project: ${currentProjectDir}\nhttps://github.com/roanbrasil/aide`,
+              detail: `Community Edition v${app.getVersion()}\nDaath.ai · Roan Brasil Monteiro · 2026/2027\nActive project: ${currentProjectDir}\nhttps://github.com/roanbrasil/aide`,
             });
           },
         },
