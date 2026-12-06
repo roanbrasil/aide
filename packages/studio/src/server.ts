@@ -337,9 +337,9 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       if (pathname === "/api/eval/run" && req.method === "POST") {
-        const body = JSON.parse((await readBody(req)) || "{}") as { suiteId?: string };
+        const body = JSON.parse((await readBody(req)) || "{}") as { suiteId?: string; simulate?: boolean };
         const project = loadAideProject(projectDir);
-        const result = runEvalSuite(project, body.suiteId, registry);
+        const result = await runEvalSuite(project, body.suiteId, registry, { simulate: body.simulate === true });
         return sendJson(res, 200, result);
       }
 
@@ -455,7 +455,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           force?: boolean;
         };
         const project = loadAideProject(projectDir);
-        const result = packDeployBundle(project, body.targetId, {
+        const result = await packDeployBundle(project, body.targetId, {
           force: body.force,
         });
         return sendJson(res, 200, result);

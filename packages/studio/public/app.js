@@ -339,7 +339,7 @@ const RUN_CONFIGS = {
   file: "Run current file",
   flow: "Run automation flow",
   agent: "Run agent (Python)",
-  eval: "Run eval suite (simulated)",
+  eval: "Run eval suite",
   policy: "Check guardrails",
   deploy: "Pack release",
 };
@@ -450,14 +450,14 @@ const commands = {
     await saveAll();
     const run = await api("/api/eval/run", { suiteId: suiteId ?? project().evals[0]?.id });
     state.evalRun = run;
-    log(`eval ${run.suiteId}: ${run.passed}/${run.total} passed (simulated runner)`);
+    log(`eval ${run.suiteId}: ${run.passed}/${run.total} passed${run.simulated ? " (simulated)" : ""}`);
     state.evalFilter = run.failed ? "failed" : "all";
     state.caseId = null;
     await refresh();
     const ordered = [...run.cases].sort((a, b) => Number(a.passed) - Number(b.passed));
     showRun({
       kind: "eval",
-      title: `Eval: ${run.suiteName} — ${run.passed}/${run.total} passed (simulated: agent code is not executed)`,
+      title: `Eval: ${run.suiteName} — ${run.passed}/${run.total} passed${run.simulated ? " (simulated: agent code was not executed)" : ""}`,
       steps: ordered.map((c) => ({ name: c.caseId, meta: c.failedNode ?? "passed", status: c.passed ? "ok" : "err", input: c.input, output: c.output, error: c.failureReason })),
     });
   },

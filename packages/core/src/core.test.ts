@@ -109,9 +109,9 @@ agent.connect("triage", "respond")
     assert.equal(reparsed.edges[0].to, "human_review");
   });
 
-  it("runs eval suites and verifies 50/50 passing after legacy policy normalization", () => {
+  it("runs the eval suite against the real agent", async () => {
     const project = loadAideProject(EXAMPLE_PROJECT);
-    const evalRun = runEvalSuite(project, "claims");
+    const evalRun = await runEvalSuite(project, "claims");
     assert.equal(evalRun.total, 50);
     assert.equal(evalRun.passed, 50);
     assert.equal(evalRun.failed, 0);
@@ -153,9 +153,9 @@ agent.connect("triage", "respond")
     assert.equal(hookResults[0].actionType, "jira.create_ticket");
   });
 
-  it("passes all release gates and packages deployment bundle cleanly", () => {
+  it("passes all release gates and packages deployment bundle cleanly", async () => {
     const project = loadAideProject(EXAMPLE_PROJECT);
-    const packaged = packDeployBundle(project, "client-vpc");
+    const packaged = await packDeployBundle(project, "client-vpc");
     assert.equal(packaged.status, "packaged");
     assert.ok(packaged.gates.every((g) => g.passed));
     assert.ok(packaged.files.includes("Dockerfile"));
@@ -262,15 +262,31 @@ agent.connect("t", "t")
     assert.match(run.error ?? "", /Human review "review" is not implemented/);
   });
 
-  it("marks simulated evals in release gates and in the release manifest", () => {
+  it("a simulated eval run is marked and rejected by the release gate", async () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const sim = await runEvalSuite(project, "claims", undefined, { simulate: true });
+    assert.equal(sim.simulated, true);
+    const real = await runEvalSuite(project, "claims");
+    assert.equal(real.simulated, false);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-gate-"));
     fs.cpSync(EXAMPLE_PROJECT, dir, { recursive: true });
-    const result = packDeployBundle(loadAideProject(dir), "client-vpc");
-    const gate = result.gates.find((g) => g.name === "evals");
-    assert.equal(gate?.simulated, true);
-    assert.match(gate?.detail ?? "", /SIMULATED/);
-    const manifest = JSON.parse(fs.readFileSync(path.join(result.bundleDir, "release-manifest.json"), "utf8"));
-    assert.equal(manifest.evalsSimulated, true);
+    const result = await packDeployBundle(loadAideProject(dir), "client-vpc");
+    const gates = result.gates.filter((g) => g.name.startsWith("evals"));
+    assert.ok(gates.length >= 1);
+    assert.ok(gates.every((g) => g.simulated === false && g.passed));
+  });
+
+  it("breaking the agent code fails the eval and blocks deploy pack", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-broken-"));
+    fs.cpSync(EXAMPLE_PROJECT, dir, { recursive: true });
+    const entry = path.join(dir, "agents", "claims_agent.py");
+    fs.writeFileSync(entry, 'raise Exception("broken")\n', "utf8");
+    const project = loadAideProject(dir);
+    const run = await runEvalSuite(project, "claims");
+    assert.equal(run.status, "failed");
+    assert.equal(run.passed, 0);
+    const packed = await packDeployBundle(project, "client-vpc");
+    assert.equal(packed.status, "blocked_by_gates");
   });
 
   it("refuses paths that leave the project", () => {

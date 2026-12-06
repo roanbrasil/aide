@@ -204,7 +204,7 @@ async function main(): Promise<void> {
   if (cmd === "eval" && sub === "run") {
     const project = loadAideProject(projectDir);
     const suiteId = typeof flags.suite === "string" ? flags.suite : undefined;
-    const res = runEvalSuite(project, suiteId);
+    const res = await runEvalSuite(project, suiteId, undefined, { simulate: Boolean(flags.simulate) });
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
@@ -214,7 +214,7 @@ async function main(): Promise<void> {
           res.passThreshold * 100
         )}%) — ${res.status.toUpperCase()}`
       );
-      if (res.simulated) console.log("SIMULATED: the agent was not executed; outputs come from the dataset.");
+      if (res.simulated) console.log("SIMULATED (--simulate): the agent was not executed; outputs come from the dataset. Deploy gates reject this run.");
       console.log(`Latency: ${res.totalLatencyMs}ms | Est. Cost: $${res.totalCostUsd}`);
       for (const [node, count] of Object.entries(res.failuresByNode)) {
         console.log(`  ! ${count} failure(s) attributed to node "${node}"`);
@@ -355,7 +355,7 @@ async function main(): Promise<void> {
   if (cmd === "deploy" && sub === "pack") {
     const project = loadAideProject(projectDir);
     const targetId = typeof flags.target === "string" ? flags.target : undefined;
-    const res = packDeployBundle(project, targetId, { force: Boolean(flags.force) });
+    const res = await packDeployBundle(project, targetId, { force: Boolean(flags.force) });
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {

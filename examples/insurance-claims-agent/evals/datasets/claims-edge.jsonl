@@ -1,0 +1,1 @@
+{"id": "edge-001", "input": {"claim_id": "CLM-2026-9001", "claim_type": "home", "amount": 1870}, "expected": {"status": "missing_policy_id"}, "tags": ["edge", "no-policy"]}

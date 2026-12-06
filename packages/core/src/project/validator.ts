@@ -28,6 +28,7 @@ function loadSchema(name: string): Record<string, unknown> {
 export function validateAideProject(rootDir: string): ProjectValidationResult {
   const resolvedRoot = path.resolve(rootDir);
   const ajv = new Ajv({ allErrors: true, strict: false });
+  const compiled = new Map<string, ReturnType<typeof ajv.compile>>();
   const issues: ValidationIssue[] = [];
   let checkedFiles = 0;
 
@@ -57,7 +58,12 @@ export function validateAideProject(rootDir: string): ProjectValidationResult {
       return;
     }
 
-    const validate = ajv.compile(loadSchema(schemaName));
+    // Compiling the same schema twice throws on its $id, which broke projects with more than one eval suite.
+    let validate = compiled.get(schemaName);
+    if (!validate) {
+      validate = ajv.compile(loadSchema(schemaName));
+      compiled.set(schemaName, validate);
+    }
     const ok = validate(parsed);
     if (!ok && validate.errors) {
       for (const e of validate.errors) {

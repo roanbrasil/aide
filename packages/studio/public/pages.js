@@ -168,7 +168,7 @@ export async function evalsPage(ctx) {
     h(
       "div",
       { class: "page-body" },
-      h("div", { class: "warn small" }, "Results are simulated today: the runner does not execute the agent yet (issue #9)."),
+      h("div", { class: "dim small" }, "Each case runs the agent code and checks the assertions on what it returned."),
       h("div", { class: "tiles" }, tile("Cases", dataset.length), tile("Passed", run ? run.passed : "—", "ok"), tile("Failed", run ? run.failed : "—", run?.failed ? "err" : ""), tile("Pass rate", run ? `${pct}%` : "—"), tile("Threshold", `${Math.round((suite.passThreshold ?? 0.95) * 100)}%`)),
       run ? h("div", { class: "bar" }, h("i", { style: `width:${pct}%;background:var(--${run.status === "passed" ? "ok" : "err"})` })) : null,
       h("div", { class: "row" }, h("b", {}, "Assertions:"), suite.assertions.map((a) => h("span", { class: "badge" }, `${a.id} (${a.type})`))),
