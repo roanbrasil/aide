@@ -4,8 +4,8 @@
 
 AIDE (Artificial Intelligent Development Environment) is built around a **single Git-versioned project model** accessed by three synchronized surfaces:
 
-1. **Headless CLI (`@aide-ide/cli`)**: Executes validation, eval suites, policy guardrails, n8n-style flows, hooks, and release packaging in CI/CD or air-gapped client environments.
-2. **Visual Studio (`@aide-ide/studio`)**: Renders the 6 FDE lifecycle phases, interactive Agent Graph canvas, n8n automation flow canvas, code editor, and integrated terminal — reading and writing directly to project files on disk.
+1. **Headless CLI (`@aide-ide/cli`)**: Executes validation, eval suites, policy guardrails, automation flows, hooks, and release packaging in CI/CD or air-gapped client environments.
+2. **Visual Studio (`@aide-ide/studio`)**: Renders the 6 FDE lifecycle phases, interactive Agent Graph canvas, automation flow canvas, code editor, and integrated terminal — reading and writing directly to project files on disk.
 3. **VS Code Extension (`@aide-ide/vscode`)**: Integrates AIDE's JSON Schemas, inline policy diagnostics, and embedded Studio webview directly into VS Code's native LSP/DAP/Git editor.
 
 ## Bidirectional Canvas ↔ Code Sync

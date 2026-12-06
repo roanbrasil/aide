@@ -11,7 +11,7 @@ If you have ever deployed an AI agent inside an enterprise client's VPC, you alr
 Modern agentic IDEs have made generating code astonishingly fast. You can scaffold a multi-step agent in an afternoon. And yet, weeks later, that same agent is still stuck in staging—or quietly abandoned—because of everything that happens *around* the code:
 
 - **Discovery is scattered across Slack threads and spreadsheets.** Which of the client's 12 internal systems contain PII? Which IAM scopes are approved vs. pending? Which Jira ticket owns the blocker?
-- **Visual flow builders and real code live in separate worlds.** Product and ops teams love visual canvases like n8n, while engineers need Git, code review, tests, and debuggers. The moment you export from a visual builder to code, the two drift apart forever.
+- **Visual flow builders and real code live in separate worlds.** Product and ops teams love visual agent graph tools, while engineers need Git, code review, tests, and debuggers. The moment you export from a visual builder to code, the two drift apart forever.
 - **Evals are an afterthought.** Nobody knows which specific node in an agent graph broke when a prompt or tool changed—or whether a regression slipped past a Friday commit.
 - **Guardrails aren't testable in the editor.** PII leaks, unapproved MCP tools, and broken data contracts only surface during security review (or worse, in production).
 - **Client environments are closed.** Air-gapped networks and strict VPCs break tools that assume unrestricted outbound cloud telemetry or SaaS dashboards.
@@ -22,11 +22,11 @@ That gap is why we are building **AIDE — Artificial Intelligent Development En
 
 ## Four Worlds Converging Over One Git Project Model
 
-Think of AIDE as the convergence of **IntelliJ / VS Code**, **n8n**, **Claude Cowork / Antigravity**, and a **Universal Enterprise Integration Hub**—all built over one Git-versioned project model:
+Think of AIDE as the convergence of **traditional IDEs**, **visual agent graph tools**, **AI cowork tools**, and a **Universal Enterprise Integration Hub**—all built over one Git-versioned project model:
 
-1. **IntelliJ / VS Code-grade Code Editor & Extension** with JSON Schema validation, inline policy diagnostics, Git, and an integrated terminal.
-2. **n8n-style Visual Canvas** with two modes: an **Agent Graph** bidirectionally synced with Python/TypeScript code, and **Automation Flows** with triggers, conditionals, loops, and step-by-step input/output inspection.
-3. **Claude Cowork / Antigravity-style Autonomous FDE Coworker** (roadmap) to plan tasks, run evals, diagnose failing nodes, fix regressions, and orchestrate multi-agent delivery workflows.
+1. **Traditional-IDE-grade Code Editor & Extension** with JSON Schema validation, inline policy diagnostics, Git, and an integrated terminal.
+2. **Visual Agent Graph Canvas** with two modes: an **Agent Graph** bidirectionally synced with Python/TypeScript code, and **Automation Flows** with triggers, conditionals, loops, and step-by-step input/output inspection.
+3. **AI-cowork-style Autonomous FDE Coworker** (roadmap) to plan tasks, run evals, diagnose failing nodes, fix regressions, and orchestrate multi-agent delivery workflows.
 4. **Universal MCP & Enterprise Tool Hub + Headless CLI (`aide`)** integrating with Jira, Slack, GitHub, GitLab, Linear, ServiceNow, PagerDuty, Notion, PostgreSQL, Snowflake, Kubernetes, OpenTelemetry, Ollama, vLLM, and any MCP server—with 100% CLI parity for air-gapped client VPCs.
 
 Everything is built on **five non-negotiable architectural principles**:
@@ -47,7 +47,7 @@ Every AIDE workspace is a clean, Git-versioned directory backed by JSON Schemas:
 my-fde-agent/
 ├── aide.yaml          # Manifest: agents, models, tools, connectors, plugins, network mode
 ├── agents/            # Agent source code (Python & TypeScript) synced with the Canvas
-├── flows/             # n8n-style automation flows (YAML, one per file)
+├── flows/             # automation flows (YAML, one per file)
 ├── discovery/         # Living map of client systems, datasets, and IAM permissions
 ├── contracts/         # Data contracts & JSON Schemas
 ├── evals/             # Eval suites (YAML) + regression datasets (JSONL)
@@ -67,11 +67,11 @@ Instead of bolting governance on at the end, AIDE organizes the workspace around
 
 AIDE ships with a complete reference project (`examples/insurance-claims-agent`) modeling an insurance claims triage agent (`Triage` → `Lookup Policy` → `Respond`) deployed inside a closed client VPC with 12 discovered systems.
 
-![AIDE Evaluate Phase](../assets/screenshot-evaluate.png)
+![AIDE Evals](../assets/screenshot-evaluate.png)
 
 When an eval suite runs, failures aren't buried in a terminal log—**they light up the exact failing node on the canvas**. Clicking the node jumps straight to the handler line in `agents/claims_agent.py`, and one click triggers the `eval.failed` hook to open a Jira ticket. Once the bug is fixed and all **50/50 evals** and **5 guardrail policies** pass, `aide deploy pack` clears the release gates and generates the Dockerfile, Kubernetes manifest, and air-gap release bundle.
 
-And for operational glue—like escalating failed evals to Jira and Slack—you can build and step through **n8n-style YAML flows** right inside the same IDE:
+And for operational glue—like escalating failed evals to Jira and Slack—you can build and step through **YAML automation flows** right inside the same IDE:
 
 ![AIDE Automation Flows](../assets/screenshot-flow.png)
 

@@ -13,9 +13,9 @@
 **The open-source IDE for Forward Deployed Engineers (FDEs) and AI Engineers: from client discovery to production in one place.**
 
 Think of **AIDE** as the convergence of four worlds—built on one Git-versioned project model:
-- **IntelliJ / VS Code** — Deep multi-language code editing, refactoring, Git, terminal, JSON Schema autocomplete, and inline policy diagnostics
-- **n8n** — Visual node-based automation flows (triggers, conditionals, loops, step-by-step I/O inspection) + bidirectional Agent Graph canvas
-- **Claude Cowork / Antigravity** — Autonomous multi-agent engineering coworker that plans, runs evals, fixes regressions, and orchestrates delivery tasks directly on your workspace
+- **Traditional IDEs** — Deep multi-language code editing, refactoring, Git, terminal, JSON Schema autocomplete, and inline policy diagnostics
+- **Visual Agent Graph tools** — Visual node-based automation flows (triggers, conditionals, loops, step-by-step I/O inspection) + bidirectional Agent Graph canvas
+- **AI Cowork tools** — Autonomous multi-agent engineering coworker that plans, runs evals, fixes regressions, and orchestrates delivery tasks directly on your workspace
 - **Universal Enterprise Integration Hub (MCP + Connectors)** — Plug into Jira, Slack, GitHub, GitLab, Linear, ServiceNow, PagerDuty, Notion, PostgreSQL, Snowflake, Kubernetes, OpenTelemetry, Ollama, vLLM, and any MCP server
 
 Today's agentic IDEs solve writing code. **AIDE** solves everything else required to ship an AI agent inside a real client environment: mapping client systems, proving the agent works with evals, hardening it with testable guardrails and data contracts, and packaging it for air-gapped or VPC deployment.
@@ -28,14 +28,14 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 
 ## Screenshots
 
-### Evaluate Phase — Failing Evals Light Up the Exact Canvas Node & Code Line
-![AIDE Evaluate Phase](assets/screenshot-evaluate.png)
+### Build: agent graph with a real run, input and output of every step
+![AIDE Build](assets/screenshot-build.png)
 
-### Build Phase — n8n-Style Automation Flows with Step-by-Step I/O Inspector
-![AIDE n8n Automation Flows](assets/screenshot-flow.png)
+### Evals: each case runs the agent and the output is checked against the assertions
+![AIDE Evals](assets/screenshot-evaluate.png)
 
-### Discover Phase — Living Map of Client Systems, Datasets & IAM Permissions
-![AIDE Discover Phase](assets/screenshot-discover.png)
+### Automation flows with step-by-step input and output
+![AIDE Automation Flows](assets/screenshot-flow.png)
 
 ---
 
@@ -45,7 +45,7 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 flowchart TB
   subgraph Surfaces["Three Surfaces Over One Project"]
     CLI["CLI (aide)<br/>CI & headless client VPC"]
-    Canvas["Visual Canvas<br/>Agent Graph + n8n Flows"]
+    Canvas["Visual Canvas<br/>Agent Graph + Automation Flows"]
     Editor["Code Editor / VS Code<br/>Python, TypeScript & YAML Specs"]
   end
 
@@ -85,7 +85,7 @@ Every AIDE project follows a clean, JSON-Schema-validated directory layout:
 my-fde-agent/
 ├── aide.yaml          # Manifest: agents, models, tools, connectors, plugins, network mode
 ├── agents/            # Agent source code (Python & TypeScript) synced with the Canvas
-├── flows/             # n8n-style automation flows (YAML, one per file)
+├── flows/             # automation flows (YAML, one per file)
 ├── discovery/         # Living map of client systems, datasets, and IAM permissions
 ├── contracts/         # Data contracts & JSON Schemas
 ├── evals/             # Eval suites (YAML) + regression datasets (JSONL)
@@ -134,10 +134,10 @@ npm run studio
 ```
 
 Open `http://127.0.0.1:4310` in your browser (or launch the native **AIDE** desktop app). You will immediately see:
-- **Evaluate Phase**: `50 of 50 passed (100%)` after `Lookup Policy` normalizes legacy `LEGACY-POL-*` IDs, with all deployment gates green.
+- **Evals**: `50 of 50 passed (100%)`, each case runs the agent code for real; `Lookup Policy` normalizes legacy `LEGACY-POL-*` IDs, and a second suite checks a claim without a policy is not approved.
 - Click any node on the canvas (`Triage`, `Lookup Policy`, `Respond`) to jump straight to its handler line in `agents/claims_agent.py`.
 - Drag nodes on the canvas or click **+ Add Node** and watch `agents/claims_agent.py` update in real time.
-- Switch to **Automation Flow (n8n)** and click **▶ Run Flow** to inspect each node's input and output.
+- Switch to **Automation Flow** and click **▶ Run Flow** to inspect each node's input and output.
 
 ### Try the Headless CLI
 
@@ -151,7 +151,7 @@ npm run demo:eval
 # Run guardrails, PII checks, tool allowlists, and eval coverage diagnostics
 npm run demo:policy
 
-# Execute an n8n-style escalation flow step-by-step
+# Execute an escalation flow step-by-step
 npm run demo:flow
 
 # Check release gates & package an air-gap deployment bundle
@@ -167,9 +167,9 @@ node packages/cli/dist/index.js init ./my-client-agent
 
 | Package | Description |
 | :--- | :--- |
-| [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync, Eval runner, Policy engine, n8n Flow engine, Hook engine, Deploy packager, and public Plugin API |
+| [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync, Eval runner, Policy engine, Flow engine, Hook engine, Deploy packager, and public Plugin API |
 | [`@aide-ide/cli`](packages/cli) | Headless `aide` CLI for CI/CD and air-gapped client environments |
-| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive 6-phase Visual IDE (Agent Graph Canvas, n8n Flow Canvas, Code Editor, Integrated Terminal) |
+| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive 6-phase Visual IDE (Agent Graph Canvas, Automation Flow Canvas, Code Editor, Integrated Terminal) |
 | [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, CLI commands, and embedded AIDE Studio webview |
 | [`examples/insurance-claims-agent`](examples/insurance-claims-agent) | Complete FDE reference project with 12 discovered client systems, 50-case eval dataset, PII guardrails, Jira/Slack hooks, and VPC deploy target |
 
