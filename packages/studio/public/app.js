@@ -23,6 +23,9 @@ const state = {
   hookLog: [],
   pingResults: {},
   newFileMode: "file",
+  autoSave: localStorage.getItem("aide.autoSave") !== "false",
+  dirty: false,
+  autoSaveTimer: null,
   zoom: 1,
   dragging: null,
 };
@@ -107,14 +110,14 @@ function renderTreeNodes(nodes, depth = 0) {
         const collapsed = state.collapsedDirs.has(node.path);
         const arrow = collapsed ? "▸" : "▾";
         return `
-          <div class="tree-dir-row" data-dir="${node.path}" style="padding-left:${pad}px">
+          <div class="tree-dir-row" data-dir="${node.path}" title="${node.path}/" style="padding-left:${pad}px">
             <span class="tree-label"><span>${arrow}</span><span>${node.name}</span></span>
           </div>
           ${collapsed ? "" : renderTreeNodes(node.children ?? [], depth + 1)}
         `;
       }
       return `
-        <div class="tree-file-row ${node.path === state.activeFile ? "active" : ""}" data-file="${node.path}" style="padding-left:${pad + 10}px">
+        <div class="tree-file-row ${node.path === state.activeFile ? "active" : ""}" data-file="${node.path}" title="${node.path}" style="padding-left:${pad + 10}px">
           <span class="tree-label"><span class="muted">${fileIcon(node.name)}</span><span>${node.name}</span></span>
           ${node.path !== "aide.yaml" ? `<button class="tree-del" data-del="${node.path}" title="Delete file">×</button>` : ""}
         </div>
@@ -123,23 +126,160 @@ function renderTreeNodes(nodes, depth = 0) {
     .join("");
 }
 
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied ${label}: ${text}`);
+  } catch {
+    const tmp = document.createElement("textarea");
+    tmp.value = text;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand("copy");
+    tmp.remove();
+    toast(`Copied ${label}: ${text}`);
+  }
+}
+
+function hideContextMenu() {
+  $("context-menu").classList.add("hidden");
+}
+
+function showContextMenu(x, y, items) {
+  const menu = $("context-menu");
+  menu.innerHTML = items
+    .map((it, idx) =>
+      it.sep
+        ? `<div class="ctx-sep"></div>`
+        : `<button class="ctx-item ${it.danger ? "ctx-danger" : ""}" data-ctx-idx="${idx}"><span>${escapeHtml(it.label)}</span>${it.hint ? `<span class="muted">${escapeHtml(it.hint)}</span>` : ""}</button>`
+    )
+    .join("");
+  menu.classList.remove("hidden");
+  const maxX = window.innerWidth - 210;
+  const maxY = window.innerHeight - 240;
+  menu.style.left = `${Math.min(x, maxX)}px`;
+  menu.style.top = `${Math.min(y, maxY)}px`;
+
+  menu.querySelectorAll(".ctx-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = items[Number(btn.dataset.ctxIdx)];
+      hideContextMenu();
+      item.run();
+    });
+  });
+}
+
+async function promptRename(relPath) {
+  const next = prompt("Rename / Move to (relative path):", relPath);
+  if (!next || next.trim() === relPath) return;
+  try {
+    const res = await api("/api/file/rename", {
+      method: "POST",
+      body: JSON.stringify({ oldPath: relPath, newPath: next.trim() }),
+    });
+    state.data.project = res.project;
+    state.data.tree = res.tree;
+    state.openTabs = state.openTabs.map((t) => (t === relPath ? res.newPath : t));
+    if (state.activeFile === relPath) state.activeFile = res.newPath;
+    renderFileTree();
+    renderEditorTabs();
+    toast(`Renamed → ${res.newPath}`);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function openCreateModalForDir(mode, dirPath = "") {
+  state.newFileMode = mode;
+  $("modal-file-title").textContent = mode === "dir" ? "New Folder" : "New File";
+  $("new-file-name-label").textContent = mode === "dir" ? "Folder Name" : "File Name";
+  const select = $("new-file-dir");
+  if (dirPath && !Array.from(select.options).some((o) => o.value === dirPath)) {
+    const opt = document.createElement("option");
+    opt.value = dirPath;
+    opt.textContent = `${dirPath}/`;
+    select.appendChild(opt);
+  }
+  select.value = dirPath;
+  $("new-file-name").value = "";
+  $("modal-new-file").classList.remove("hidden");
+  $("new-file-name").focus();
+}
+
 function renderFileTree() {
   const tree = state.data.tree ?? [];
+  const rootDir = state.data.project?.rootDir ?? "";
   $("file-tree").innerHTML = renderTreeNodes(tree, 0);
 
   $("file-tree").querySelectorAll(".tree-dir-row").forEach((el) => {
+    const dirPath = el.dataset.dir;
     el.addEventListener("click", () => {
-      const d = el.dataset.dir;
-      if (state.collapsedDirs.has(d)) state.collapsedDirs.delete(d);
-      else state.collapsedDirs.add(d);
+      if (state.collapsedDirs.has(dirPath)) state.collapsedDirs.delete(dirPath);
+      else state.collapsedDirs.add(dirPath);
       renderFileTree();
+    });
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      showContextMenu(ev.clientX, ev.clientY, [
+        { label: "New File Here…", run: () => openCreateModalForDir("file", dirPath) },
+        { label: "New Subfolder…", run: () => openCreateModalForDir("dir", dirPath) },
+        { sep: true },
+        { label: "Copy Relative Path", hint: dirPath, run: () => copyText(dirPath, "relative path") },
+        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${dirPath}`, "absolute path") },
+        { sep: true },
+        { label: "Rename Folder…", run: () => promptRename(dirPath) },
+        {
+          label: "Delete Folder",
+          danger: true,
+          run: async () => {
+            if (!confirm(`Delete folder "${dirPath}" and its contents?`)) return;
+            const res = await api(`/api/file?path=${encodeURIComponent(dirPath)}`, { method: "DELETE" });
+            state.data.project = res.project;
+            state.data.tree = res.tree;
+            renderFileTree();
+            toast(`Deleted ${dirPath}/`);
+          },
+        },
+      ]);
     });
   });
 
   $("file-tree").querySelectorAll(".tree-file-row").forEach((el) => {
+    const filePath = el.dataset.file;
     el.addEventListener("click", (ev) => {
       if (ev.target.dataset.del) return;
-      openFile(el.dataset.file);
+      openFile(filePath);
+    });
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      const items = [
+        { label: "Open in Editor", run: () => openFile(filePath) },
+        { sep: true },
+        { label: "Copy Relative Path", run: () => copyText(filePath, "relative path") },
+        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${filePath}`, "absolute path") },
+      ];
+      if (filePath !== "aide.yaml") {
+        items.push(
+          { sep: true },
+          { label: "Rename…", run: () => promptRename(filePath) },
+          {
+            label: "Delete",
+            danger: true,
+            run: async () => {
+              if (!confirm(`Delete ${filePath}?`)) return;
+              const res = await api(`/api/file?path=${encodeURIComponent(filePath)}`, { method: "DELETE" });
+              state.data.project = res.project;
+              state.data.tree = res.tree;
+              state.openTabs = state.openTabs.filter((t) => t !== filePath);
+              if (state.activeFile === filePath && state.openTabs.length > 0) await openFile(state.openTabs[0]);
+              renderFileTree();
+              renderEditorTabs();
+              toast(`Deleted ${filePath}`);
+            },
+          }
+        );
+      }
+      showContextMenu(ev.clientX, ev.clientY, items);
     });
   });
 
@@ -183,17 +323,26 @@ function renderSidebarMeta() {
 // --- Editor Tabs ---
 
 function renderEditorTabs() {
+  const rootDir = state.data?.project?.rootDir ?? "";
   $("editor-tabs").innerHTML = state.openTabs
     .map(
       (f) => `
-      <button class="editor-tab ${f === state.activeFile ? "active" : ""}" data-tab="${f}">
-        <span>${f.split("/").pop()}</span>
+      <button class="editor-tab ${f === state.activeFile ? "active" : ""}" data-tab="${f}" title="${f}">
+        <span>${f.split("/").pop()}${f === state.activeFile && state.dirty ? '<span class="dirty-dot">●</span>' : ""}</span>
         <span class="close-x" data-close="${f}">✕</span>
       </button>`
     )
     .join("");
 
   $("editor-tabs").querySelectorAll(".editor-tab").forEach((el) => {
+    const tabPath = el.dataset.tab;
+    el.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      showContextMenu(ev.clientX, ev.clientY, [
+        { label: "Copy Relative Path", run: () => copyText(tabPath, "relative path") },
+        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${tabPath}`, "absolute path") },
+      ]);
+    });
     el.addEventListener("click", (ev) => {
       if (ev.target.dataset.close) {
         const t = ev.target.dataset.close;
@@ -205,7 +354,7 @@ function renderEditorTabs() {
         }
         return;
       }
-      openFile(el.dataset.tab);
+      openFile(tabPath);
     });
   });
 }
@@ -805,18 +954,25 @@ async function runDeploy(force) {
   renderRightPanel();
 }
 
-async function saveCurrentFile() {
+async function saveCurrentFile(silent = false) {
   if (!state.activeFile) return;
+  if (state.autoSaveTimer) {
+    clearTimeout(state.autoSaveTimer);
+    state.autoSaveTimer = null;
+  }
   const res = await api("/api/file", {
     method: "PUT",
     body: JSON.stringify({ path: state.activeFile, content: $("code-editor").value }),
   });
+  state.dirty = false;
   state.data.project = res.project;
   state.data.policy = res.policy;
+  renderEditorTabs();
   renderDiagnosticBanner();
   renderCanvas();
   renderRightPanel();
-  toast(`Saved ${state.activeFile}`);
+  $("sync-indicator").textContent = "Saved";
+  if (!silent) toast(`Saved ${state.activeFile}`);
 }
 
 function setupDragAndResize() {
@@ -865,18 +1021,10 @@ function setupDragAndResize() {
 }
 
 function setupModalsAndShortcuts() {
-  // New File / New Folder Modal
-  const openCreateModal = (mode) => {
-    state.newFileMode = mode;
-    $("modal-file-title").textContent = mode === "dir" ? "New Folder" : "New File";
-    $("new-file-name-label").textContent = mode === "dir" ? "Folder Name" : "File Name";
-    $("new-file-name").value = "";
-    $("modal-new-file").classList.remove("hidden");
-    $("new-file-name").focus();
-  };
-
-  $("btn-new-file").addEventListener("click", () => openCreateModal("file"));
-  $("btn-new-folder").addEventListener("click", () => openCreateModal("dir"));
+  $("btn-new-file").addEventListener("click", () => openCreateModalForDir("file", ""));
+  $("btn-new-folder").addEventListener("click", () => openCreateModalForDir("dir", ""));
+  window.addEventListener("click", hideContextMenu);
+  window.addEventListener("scroll", hideContextMenu, true);
   $("close-new-file").addEventListener("click", () => $("modal-new-file").classList.add("hidden"));
   $("cancel-new-file").addEventListener("click", () => $("modal-new-file").classList.add("hidden"));
   $("confirm-new-file").addEventListener("click", async () => {
@@ -908,7 +1056,7 @@ function setupModalsAndShortcuts() {
   const input = $("palette-input");
   const list = $("palette-list");
   const commands = [
-    { label: "New File…", hint: "Explorer", run: () => openCreateModal("file") },
+    { label: "New File…", hint: "Explorer", run: () => openCreateModalForDir("file", "") },
     { label: "Run Eval Suite", hint: "Evaluate", run: runEvals },
     { label: "Open Test Harness", hint: "Harness", run: () => setRightTool("harness") },
     { label: "Open Models & MCP Connectivity", hint: "Models", run: () => setRightTool("models") },
@@ -1046,8 +1194,38 @@ async function init() {
     toast(`Flow completed (${res.steps.length} steps)`);
   });
 
-  $("btn-save-file").addEventListener("click", saveCurrentFile);
-  $("code-editor").addEventListener("input", updateLineNumbers);
+  $("btn-save-file").addEventListener("click", () => saveCurrentFile(false));
+
+  const syncAutoSaveBtn = () => {
+    const btn = $("btn-autosave");
+    btn.textContent = state.autoSave ? "Auto Save: ON" : "Auto Save: OFF";
+    btn.className = `mini-btn ${state.autoSave ? "mini-run" : ""}`;
+  };
+  syncAutoSaveBtn();
+  $("btn-autosave").addEventListener("click", () => {
+    state.autoSave = !state.autoSave;
+    localStorage.setItem("aide.autoSave", String(state.autoSave));
+    syncAutoSaveBtn();
+    toast(`Auto Save ${state.autoSave ? "enabled" : "disabled"}`);
+  });
+
+  $("code-editor").addEventListener("input", () => {
+    updateLineNumbers();
+    if (!state.dirty) {
+      state.dirty = true;
+      renderEditorTabs();
+    }
+    if (state.autoSave) {
+      $("sync-indicator").textContent = "Saving…";
+      if (state.autoSaveTimer) clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = setTimeout(() => {
+        void saveCurrentFile(true);
+      }, 800);
+    }
+  });
+  $("code-editor").addEventListener("blur", () => {
+    if (state.autoSave && state.dirty) void saveCurrentFile(true);
+  });
 
   const execTerminalCommand = async () => {
     const input = $("terminal-cmd");

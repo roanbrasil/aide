@@ -122,6 +122,7 @@
           <div class="editor-tabs-bar">
             <div class="editor-tabs" id="editor-tabs"></div>
             <div class="pane-actions" style="padding-right:8px;">
+              <button id="btn-autosave" class="mini-btn mini-run" title="Toggle Auto Save (800ms debounce)">Auto Save: ON</button>
               <span id="diagnostics-badge" class="status-tag tag-ok">0 issues</span>
               <button id="btn-save-file" class="mini-btn mini-primary" title="Save & Sync (Ctrl+S)">Save</button>
             </div>
@@ -255,6 +256,7 @@
     </div>
   </div>
 
+  <div id="context-menu" class="context-menu hidden" role="menu"></div>
   <div id="toast-container" class="toast-container"></div>
 
   <script type="module" src="/app.js"></script>

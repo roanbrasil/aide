@@ -197,6 +197,32 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         });
       }
 
+      if (pathname === "/api/file/rename" && req.method === "POST") {
+        const { oldPath, newPath } = JSON.parse(await readBody(req)) as {
+          oldPath: string;
+          newPath: string;
+        };
+        const cleanOld = (oldPath ?? "").replace(/^\/+/, "").trim();
+        const cleanNew = (newPath ?? "").replace(/^\/+/, "").trim();
+        if (!cleanOld || !cleanNew || cleanOld === "aide.yaml") {
+          return sendJson(res, 400, { error: "Invalid rename path" });
+        }
+        const absOld = safeResolve(projectDir, cleanOld);
+        const absNew = safeResolve(projectDir, cleanNew);
+        if (!fs.existsSync(absOld)) {
+          return sendJson(res, 404, { error: "Source file not found" });
+        }
+        fs.mkdirSync(path.dirname(absNew), { recursive: true });
+        fs.renameSync(absOld, absNew);
+        return sendJson(res, 200, {
+          ok: true,
+          oldPath: cleanOld,
+          newPath: cleanNew,
+          project: loadAideProject(projectDir),
+          tree: readProjectTree(projectDir),
+        });
+      }
+
       if (pathname === "/api/file" && req.method === "DELETE") {
         const relPath = urlObj.searchParams.get("path");
         if (!relPath || relPath === "aide.yaml") {
