@@ -123,11 +123,17 @@ if (fromHash) {
 }
 
 export async function api(url, body, method = body === undefined ? "GET" : "POST") {
-  const res = await fetch(url, {
-    method,
-    headers: { "Content-Type": "application/json", "X-Aide-Token": sessionStorage.getItem("aide.token") ?? "" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Aide-Token": sessionStorage.getItem("aide.token") ?? "" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // The browser only says "Failed to fetch". Usually the app was updated or closed while this window stayed open.
+    throw new Error("Cannot reach the local AIDE server. If AIDE was updated while it was open, close it and start it again.");
+  }
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
   return json;

@@ -28,6 +28,9 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 
 ## Screenshots
 
+### Welcome: the desktop app starts here when no project is open
+![AIDE Welcome](assets/screenshot-welcome.png)
+
 ### Build: agent graph with a real run, input and output of every step
 ![AIDE Build](assets/screenshot-build.png)
 

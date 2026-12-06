@@ -66,3 +66,32 @@ jobs:
 
       - name: Compare the Rust and Node engines
         run: node scripts/parity.mjs
+
+  desktop-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install and build the workspaces
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install and build the desktop app
+        run: |
+          npm ci --prefix packages/desktop
+          npm run build --prefix packages/desktop
+          node packages/desktop/scripts/prepare-bundle.mjs
+
+      - name: Desktop smoke test (real Electron on a virtual display)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64 || sudo apt-get install -y -qq xvfb libgtk-3-0 libnss3 libgbm1 libasound2
+          xvfb-run -a node --experimental-websocket scripts/desktop-smoke.mjs
