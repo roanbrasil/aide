@@ -87,6 +87,7 @@ async function fileModel(path) {
     file = { model, saved: content };
     state.files.set(path, file);
     model.onDidChangeContent(() => {
+      scheduleAutoSave(path);
       lint(path, 400);
       renderTabs();
       renderStatus();
@@ -239,14 +240,30 @@ const formatCurrent = guard(async () => {
   toast("Formatted");
 });
 
-async function save(path = state.active) {
+const autoSaveTimers = new Map();
+const autoSaveOn = () => localStorage.getItem("aide.autosave") === "on";
+
+function scheduleAutoSave(path) {
+  clearTimeout(autoSaveTimers.get(path));
+  if (autoSaveOn()) autoSaveTimers.set(path, setTimeout(guard(() => state.files.has(path) && dirty(path) && save(path, true)), 1200));
+}
+
+function toggleAutoSave() {
+  localStorage.setItem("aide.autosave", autoSaveOn() ? "off" : "on");
+  toast(`Auto Save ${autoSaveOn() ? "on" : "off"}`);
+  if (autoSaveOn()) for (const path of state.files.keys()) scheduleAutoSave(path);
+}
+
+const absolutePath = (relPath) => `${project().rootDir.replace(/\/$/, "")}/${relPath}`;
+
+async function save(path = state.active, quiet = false) {
   if (!path) return;
   const file = state.files.get(path);
   const content = file.model.getValue();
   await api("/api/file", { path, content }, "PUT");
   file.saved = content;
   await refresh();
-  toast(`Saved ${path}`);
+  if (!quiet) toast(`Saved ${path}`);
 }
 
 async function saveAll() {
@@ -504,7 +521,7 @@ function entryMenu(node) {
   if (node.type === "dir") items.push(["New from algorithm…", () => newFromAlgorithm(node.path)], "-");
   items.push(["New file…", () => newEntry("newFile")], ["New folder…", () => newEntry("newFolder")], "-", ["Rename…", renameEntry, "F2"]);
   if (node.type === "file") items.push(["Duplicate…", duplicateEntry]);
-  items.push(["Copy path", () => copyText(node.path)], ["Copy name", () => copyText(node.name)], "-", ["Delete…", deleteEntry, "Del"]);
+  items.push(["Copy relative path", () => copyText(node.path)], ["Copy absolute path", () => copyText(absolutePath(node.path))], ["Copy name", () => copyText(node.name)], "-", ["Delete…", deleteEntry, "Del"]);
   return items;
 }
 
@@ -527,7 +544,7 @@ async function closeMany(tabs) {
 
 function tabMenu(tab) {
   const items = [["Close", () => closeTab(tab), "Alt+W"], ["Close others", () => closeMany(state.tabs.filter((t) => t !== tab))], ["Close all", () => closeMany([...state.tabs])]];
-  items.push("-", ["Save", guard(() => save(tab)), "Ctrl+S"], ["Copy path", () => copyText(tab)], ["Reveal in Project", () => reveal(tab)]);
+  items.push("-", ["Save", guard(() => save(tab)), "Ctrl+S"], ["Copy relative path", () => copyText(tab)], ["Copy absolute path", () => copyText(absolutePath(tab))], ["Reveal in Project", () => reveal(tab)]);
   return items;
 }
 
@@ -1197,7 +1214,7 @@ const edit = (action) => () => state.active && editor.trigger("menu", action, nu
 const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 
 const MENUS = {
-  File: () => [
+  File: () => [[`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave], 
     ...(window.aideDesktop ? [["Open project…", () => window.aideDesktop.openProject(), "Ctrl+O"], "-"] : []),
     ["New file…", () => newEntry("newFile")],
     ["New folder…", () => newEntry("newFolder")],
