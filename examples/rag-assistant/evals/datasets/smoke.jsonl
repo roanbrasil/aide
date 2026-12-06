@@ -1,0 +1,2 @@
+{"id":"case-01","input":{"question":"What is the status of my account?"},"expected":{"status":"ok"}}
+{"id":"case-02","input":{"question":"Summarise the last ticket"},"expected":{"status":"ok"}}

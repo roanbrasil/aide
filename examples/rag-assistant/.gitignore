@@ -1,0 +1,6 @@
+.aide/runs/
+deploy/bundles/
+__pycache__/
+.venv/
+node_modules/
+.env

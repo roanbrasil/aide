@@ -1,0 +1,18 @@
+apiVersion: aide/v1
+id: default-guardrails
+name: Default Guardrails
+rules:
+  - id: no-secrets-in-code
+    type: pii_guard
+    severity: error
+  - id: approved-tools-only
+    type: tool_allowlist
+    severity: error
+    allowedTools:
+      - workspace_tools
+  - id: eval-coverage
+    type: eval_coverage
+    severity: warning
+  - id: closed-network
+    type: network_isolation
+    severity: error

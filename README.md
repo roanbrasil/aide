@@ -22,6 +22,10 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 
 ---
 
+## Learn by example
+
+[Step-by-step tutorials](docs/TUTORIALS.md) with six sample projects: agents, machine learning, notebooks, RAG, agent harness and Rust.
+
 ## Screenshots
 
 ### Evaluate Phase — Failing Evals Light Up the Exact Canvas Node & Code Line

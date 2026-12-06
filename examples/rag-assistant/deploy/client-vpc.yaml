@@ -1,0 +1,10 @@
+apiVersion: aide/v1
+id: client-vpc
+name: Client VPC
+environment: vpc
+strategy: container-bundle
+namespace: aide-agents
+gates:
+  requireEvalsPass: true
+  minEvalPassRate: 0.9
+  requirePoliciesPass: true

@@ -301,7 +301,6 @@ tbody tr.on { background: var(--accent-soft); }
 @media (max-width: 1150px) {
   #left-window { width: 200px; }
   #right-window { width: 270px; }
-  #menubar { display: none; }
   .detail { grid-template-columns: 1fr; }
 }
 
@@ -325,3 +324,19 @@ tbody tr.on { background: var(--accent-soft); }
 #build-bar { white-space: nowrap; overflow: hidden; min-height: 45px; }
 #build-bar > span { overflow: hidden; text-overflow: ellipsis; }
 .cell-source { white-space: pre-wrap; overflow-wrap: anywhere; field-sizing: content; }
+
+/* Motion while a graph runs */
+.canvas .node.running rect.card { stroke: var(--accent); stroke-width: 2.6; animation: node-pulse .8s ease-in-out infinite; }
+.canvas .edge.active, .canvas.busy .edge { stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 7 6; animation: edge-flow .5s linear infinite; }
+@keyframes edge-flow { to { stroke-dashoffset: -13; } }
+@keyframes node-pulse { 50% { stroke-width: 6; stroke-opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .canvas .node.running rect.card, .canvas .edge { animation: none; } }
+/* The menu bar has its own row so it is there at any window width. */
+#header { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: 3px; }
+#menubar { flex-basis: 100%; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+#toolbar { height: 46px; flex-basis: 100%; }
+#toolbar > .sep:first-child { display: none; }
+
+/* Pure black theme (ink stays the default, white is [data-theme="light"]) */
+[data-theme="black"] { --bg: #000000; --panel: #0b0b0d; --editor: #000000; --raised: #17171b; --hover: #24242a; --line: #1f1f25; --line-soft: #1f1f25; --dot: #1a1a1f; }
+[data-theme="light"] { --bg: #f4f5f9; }

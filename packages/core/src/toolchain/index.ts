@@ -136,6 +136,9 @@ const need = (name: string): string => {
 /** Runs a .py or .rs file of the project. */
 export async function runFile(projectDir: string, relPath: string, timeout = 300_000): Promise<RunResult> {
   const file = resolveInProject(projectDir, relPath);
+  if (relPath.endsWith(".py") && /^@aide\.node/m.test(fs.readFileSync(file, "utf8"))) {
+    throw new Error("This file defines an agent graph. Use “Run agent” (aide agent run).");
+  }
   if (relPath.endsWith(".py")) return exec(pythonFor(projectDir), [file], projectDir, timeout);
   if (relPath.endsWith(".rs")) {
     const crate = cargoRoot(projectDir, relPath);

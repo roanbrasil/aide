@@ -73,10 +73,14 @@ function loadMonaco() {
 
 const LANGUAGES = { rs: "rust", toml: "ini", csv: "plaintext", py: "python", ts: "typescript", js: "javascript", json: "json", jsonl: "json", yaml: "yaml", yml: "yaml", md: "markdown", sh: "shell" };
 
+// id -> [menu label, editor theme]. "dark" (ink) is the default.
+const THEMES = { dark: ["Ink (default)", "aide-dark"], black: ["Black", "aide-black"], light: ["White", "vs"] };
+
 function applyTheme(theme) {
+  if (!THEMES[theme]) theme = "dark";
   document.documentElement.dataset.theme = theme;
   localStorage.setItem("aide.theme", theme);
-  monaco?.editor.setTheme(theme === "dark" ? "aide-dark" : "vs");
+  monaco?.editor.setTheme(THEMES[theme][1]);
 }
 
 async function fileModel(path) {
@@ -364,11 +368,53 @@ function showConsole(res) {
   layout();
 }
 
+/** Waits for a run while the canvas shows activity. */
+async function whileRunning(work) {
+  stopReplay();
+  state.running = true;
+  drawCanvas();
+  try {
+    return await work;
+  } finally {
+    state.running = false;
+    drawCanvas();
+  }
+}
+
+let replayTimer;
+function stopReplay() {
+  clearInterval(replayTimer);
+  state.replay = null;
+}
+
+/** Walks the canvas through the executed steps, one at a time. */
+function replayRun() {
+  stopReplay();
+  const steps = state.run?.steps.filter((s) => s.nodeId).length ?? 0;
+  if (!steps || matchMedia("(prefers-reduced-motion: reduce)").matches) return drawCanvas();
+  state.replay = 0;
+  drawCanvas();
+  replayTimer = setInterval(() => {
+    if (state.replay === null || ++state.replay >= steps) stopReplay();
+    drawCanvas();
+  }, 800);
+}
+
+const isAgentFile = (path) => project().manifest.agents.find((a) => a.entry === path);
+
 const commands = {
-  file: (path = state.active) => (/\.(py|rs)$/.test(path ?? "") ? runTool("Running", "/api/run-file", path) : toast("Open a .py or .rs file first", "err")),
+  file(path = state.active) {
+    // An agent file only defines blocks; running it means running its graph.
+    const agent = isAgentFile(path);
+    if (agent) {
+      state.agentId = agent.id;
+      return commands.agent();
+    }
+    return /\.(py|rs)$/.test(path ?? "") ? runTool("Running", "/api/run-file", path) : toast("Open a .py or .rs file first", "err");
+  },
   check: (path) => runTool("Checking", "/api/crate-check", path),
   async flow(id = state.flowId) {
-    const res = await api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } });
+    const res = await whileRunning(api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } }));
     state.flowId = res.flowId;
     log(`flow ${res.flowId}: ${res.status}, ${res.steps.length} step(s)`);
     await openView(FLOW);
@@ -377,12 +423,13 @@ const commands = {
       title: `Flow: ${res.flowName} — ${res.status} (actions are simulated)`,
       steps: res.steps.map((s) => ({ nodeId: s.nodeId, name: s.label, meta: `${s.type} · ${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error })),
     });
+    replayRun();
   },
   async agent() {
     const input = await askJson("Run agent graph", "Initial state (JSON)", localStorage.getItem("aide.input") ?? '{\n  "policy_id": "POL-20001",\n  "claim_type": "auto",\n  "amount": 12500\n}');
     if (input === null) return;
     await saveAll();
-    const res = await api("/api/agent/run", { agentId: state.agentId, input });
+    const res = await whileRunning(api("/api/agent/run", { agentId: state.agentId, input }));
     log(`agent ${res.agentId}: ${res.status}${res.error ? ` — ${res.error}` : ""}`, ...(res.logs ? [res.logs] : []));
     await openView(GRAPH);
     showRun({
@@ -392,6 +439,7 @@ const commands = {
         ? res.steps.map((s) => ({ nodeId: s.nodeId, name: s.nodeId, meta: `${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error }))
         : [{ name: "runner", meta: "", status: "err", input, output: res.logs, error: res.error ?? "No nodes were executed" }],
     });
+    replayRun();
   },
   async eval(suiteId) {
     await saveAll();
@@ -587,7 +635,17 @@ async function saveGraph(next) {
 function drawCanvas() {
   const host = $("view-canvas");
   if (state.workspace !== "build" || state.view === "code") return;
-  const ran = new Map((state.run?.steps ?? []).filter((s) => s.nodeId).map((s, i) => [s.nodeId, { ...s, index: i }]));
+  const path = (state.run?.steps ?? []).filter((s) => s.nodeId);
+  const ran = new Map(path.map((s, i) => [s.nodeId, { ...s, index: i }]));
+  const replay = state.replay ?? null;
+  const look = (runState, id) => {
+    const step = runState.get(id);
+    if (!step || (replay !== null && step.index > replay)) return "";
+    if (replay !== null && step.index === replay) return "running";
+    return step.status === "ok" ? "ran" : "failed";
+  };
+  // The link the data is travelling through right now.
+  const moving = (e) => replay > 0 && e.from === path[replay - 1]?.nodeId && e.to === path[replay]?.nodeId;
   const pick = (id) => {
     const step = ran.get(id);
     if (!step) return false;
@@ -605,8 +663,9 @@ function drawCanvas() {
       {
         key: `flow:${f.id}`,
         editable: false,
-        nodes: f.nodes.map((n, i) => ({ id: n.id, label: n.label, sub: n.action ?? n.expression ?? n.type, kind: n.type, x: (n.position?.x ?? i * 200) * 1.3, y: (n.position?.y ?? 90) * 1.3, state: runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "" })),
-        edges: f.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, error: e.onError })),
+        nodes: f.nodes.map((n, i) => ({ id: n.id, label: n.label, sub: n.action ?? n.expression ?? n.type, kind: n.type, x: (n.position?.x ?? i * 200) * 1.3, y: (n.position?.y ?? 90) * 1.3, state: look(runState, n.id) })),
+        edges: f.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, error: e.onError, active: moving(e) })),
+        busy: state.running,
       },
       {
         open: (n) => pick(n.id) || openFile(f.filePath),
@@ -640,9 +699,10 @@ function drawCanvas() {
         kind: n.kind,
         x: n.position.x,
         y: n.position.y,
-        state: failures[n.id] ? "failed" : runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "",
+        state: replay === null && failures[n.id] ? "failed" : look(runState, n.id),
       })),
-      edges: g.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition })),
+      edges: g.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, active: moving(e) })),
+      busy: state.running,
     },
     {
       open: guard(async (n) => {
@@ -906,7 +966,7 @@ function renderBuildBar() {
     h("span", { class: "spacer" }),
     ...(state.view !== "visual" && /\.(py|rs)$/.test(state.active ?? "") ? [
       /\.rs$/.test(state.active) ? button("Check crate", () => commands.check(state.active)) : null,
-      button([icon("play", 12), "Run file"], () => commands.file(state.active), "primary"),
+      button([icon("play", 12), isAgentFile(state.active) ? "Run agent" : "Run file"], () => commands.file(state.active), "primary"),
     ] : []),
     ...(state.view === "visual" ? [] : [button([icon("magic", 13), "Format"], formatCurrent, "", { title: "Format file (Shift+Alt+F)" }), button([icon("save", 13), "Save"], guard(() => save()))])
   ];
@@ -1211,20 +1271,45 @@ const toggle = (slot, value) => {
   drawCanvas();
 };
 const edit = (action) => () => state.active && editor.trigger("menu", action, null);
-const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+const currentTheme = () => document.documentElement.dataset.theme;
+const toggleTheme = () => {
+  const ids = Object.keys(THEMES);
+  applyTheme(ids[(ids.indexOf(currentTheme()) + 1) % ids.length]);
+  toast(`Theme: ${THEMES[currentTheme()][0]}`);
+};
+const themeItems = () => Object.entries(THEMES).map(([id, [label]]) => [`Theme: ${label}${currentTheme() === id ? "  ✓" : ""}`, () => applyTheme(id)]);
+
+const newProjectDialog = guard(async () => {
+  const { templates } = await api("/api/templates");
+  const id = await dialog("New project", (done) => ({
+    body: h("div", { class: "snippet-list" }, templates.map((t) => h("button", { class: "item", title: t.description, onclick: () => done(t.id) }, icon("box"), h("span", { class: "name" }, t.name), h("span", { class: "dim small" }, t.id)))),
+    actions: [button("Cancel", () => done(null))],
+  }));
+  if (!id) return;
+  if (window.aideDesktop) return window.aideDesktop.newProject(id);
+  const command = `aide init ./my-project --template ${id}`;
+  navigator.clipboard.writeText(command).catch(() => {});
+  await dialog("Create it from a terminal", (done) => ({
+    body: h("div", {}, h("p", {}, "The browser cannot create folders on your machine. Run (copied to the clipboard):"), h("pre", { class: "selectable" }, `${command}\naide studio --project ./my-project`)),
+    actions: button("Close", () => done(true), "primary"),
+  }));
+});
 
 const MENUS = {
-  File: () => [[`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave], 
+  File: () => [
+    ["New project…", newProjectDialog],
     ...(window.aideDesktop ? [["Open project…", () => window.aideDesktop.openProject(), "Ctrl+O"], "-"] : []),
     ["New file…", () => newEntry("newFile")],
     ["New folder…", () => newEntry("newFolder")],
+    ["New from algorithm…", () => newFromAlgorithm()],
     "-",
+    [`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave],
     ["Save", guard(() => save()), "Ctrl+S"],
     ["Save all", guard(saveAll), "Ctrl+Shift+S"],
     ["Close tab", () => state.active && closeTab(state.active), "Alt+W"],
   ],
   Edit: () => [["Undo", edit("undo"), "Ctrl+Z"], ["Redo", edit("redo"), "Ctrl+Y"], "-", ["Find", edit("actions.find"), "Ctrl+F"], ["Replace", edit("editor.action.startFindReplaceAction"), "Ctrl+H"], ["Format file", formatCurrent, "Shift+Alt+F"], ["New from algorithm…", () => newFromAlgorithm()]],
-  View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ["Toggle light / dark", toggleTheme]],
+  View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ...themeItems()],
   Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
   Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
   Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment. Apache-2.0."), actions: button("Close", () => done(true), "primary") }))]],
@@ -1259,7 +1344,7 @@ function renderToolbar() {
     h("span", { class: "dim small", title: "Network policy from aide.yaml" }, `network: ${mode}`),
     tool("search", "Search commands and files (Ctrl+K)", palette),
     tool("refresh", "Reload from disk", guard(refresh)),
-    tool("theme", "Toggle light / dark", toggleTheme)
+    tool("theme", "Change theme (Ink, Black, White)", toggleTheme)
   );
 }
 
@@ -1336,13 +1421,14 @@ function palette() {
     ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, "Run", () => commands[k]()]),
     ["Format file", "Edit", formatCurrent],
     ["New from algorithm…", "File", () => newFromAlgorithm()],
+    ["New project…", "File", newProjectDialog],
     ["Toolchain (Python and Rust)", "Tools", showToolchain],
     ...Object.entries(WORKSPACES).map(([id, [, label]]) => [`Go to ${label}`, "View", () => go(id)]),
     ["Open agent graph", "View", () => openView(GRAPH)],
     ["Open flow canvas", "View", () => openView(FLOW)],
     ["Add model", "Tools", () => editModel()],
     ["Check connections", "Tools", () => { state.right = "connections"; renderRail(); return checkConnections(); }],
-    ["Toggle light / dark", "View", toggleTheme],
+    ...Object.entries(THEMES).map(([id, [label]]) => [`Theme: ${label}`, "View", () => applyTheme(id)]),
     ...files.map((f) => [f, "File", () => openFile(f)]),
   ];
   dialog("Search commands and files", (done) => {
@@ -1442,6 +1528,7 @@ function renderAll() {
 
 async function init() {
   monaco = await loadMonaco();
+  monaco.editor.defineTheme("aide-black", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#000000" } });
   monaco.editor.defineTheme("aide-dark", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#12151c" } });
   applyTheme(localStorage.getItem("aide.theme") ?? "dark");
   editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });

@@ -268,6 +268,8 @@ agent.connect("t", "t")
       assert.equal(run.code, 0, run.stderr);
     }
     assert.equal(addSnippet(dir, "knn"), "src/knn_2.py");
+    fs.writeFileSync(path.join(dir, "src/graph.py"), '@aide.node(id="a", kind="tool", label="A")\ndef a(state):\n    return state\n');
+    await assert.rejects(() => runFile(dir, "src/graph.py"), /Run agent/);
     addSnippet(dir, "random-forest");
     assert.match(fs.readFileSync(path.join(dir, "requirements.txt"), "utf8"), /scikit-learn\npandas/);
     for (const snippet of SNIPPETS) {
@@ -295,5 +297,17 @@ agent.connect("t", "t")
     assert.match(run.stdout, /accuracy: 0\.[89]|accuracy: 1\./);
     assert.ok(lintFile("a.rs", "fn main( {\n").some((i) => i.severity === "error"));
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("sample projects", () => {
+  const examples = path.resolve(process.cwd(), "../../examples");
+  it("are all valid", () => {
+    const names = fs.readdirSync(fs.existsSync(examples) ? examples : path.resolve("examples"));
+    assert.ok(names.length >= 6);
+    for (const name of names) {
+      const dir = path.join(fs.existsSync(examples) ? examples : path.resolve("examples"), name);
+      assert.equal(validateAideProject(dir).valid, true, name);
+    }
   });
 });
