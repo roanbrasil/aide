@@ -1,0 +1,13 @@
+apiVersion: aide/v1
+id: smoke
+name: Smoke Suite
+agent: rag
+dataset: evals/datasets/smoke.jsonl
+passThreshold: 0.9
+assertions:
+  - id: status-ok
+    type: exact_field
+    field: status
+    value: ok
+  - id: no-pii
+    type: no_pii_leak

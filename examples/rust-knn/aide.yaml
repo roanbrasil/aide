@@ -1,0 +1,17 @@
+apiVersion: aide/v1
+name: rust-knn
+version: 0.1.0
+client:
+  name: Client Corp
+  environment: vpc
+  ticketPrefix: FDE
+network:
+  mode: closed
+  allowedEndpoints: []
+models:
+  - id: local
+    provider: local
+    model: llama3.1:8b-instruct-q4_K_M
+    endpoint: http://127.0.0.1:11434/v1
+    temperature: 0.1
+agents: []

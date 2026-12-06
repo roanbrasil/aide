@@ -299,3 +299,15 @@ agent.connect("t", "t")
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("sample projects", () => {
+  const examples = path.resolve(process.cwd(), "../../examples");
+  it("are all valid", () => {
+    const names = fs.readdirSync(fs.existsSync(examples) ? examples : path.resolve("examples"));
+    assert.ok(names.length >= 6);
+    for (const name of names) {
+      const dir = path.join(fs.existsSync(examples) ? examples : path.resolve("examples"), name);
+      assert.equal(validateAideProject(dir).valid, true, name);
+    }
+  });
+});

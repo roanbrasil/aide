@@ -301,7 +301,6 @@ tbody tr.on { background: var(--accent-soft); }
 @media (max-width: 1150px) {
   #left-window { width: 200px; }
   #right-window { width: 270px; }
-  #menubar { display: none; }
   .detail { grid-template-columns: 1fr; }
 }
 
@@ -332,3 +331,8 @@ tbody tr.on { background: var(--accent-soft); }
 @keyframes edge-flow { to { stroke-dashoffset: -13; } }
 @keyframes node-pulse { 50% { stroke-width: 6; stroke-opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .canvas .node.running rect.card, .canvas .edge { animation: none; } }
+/* The menu bar has its own row so it is there at any window width. */
+#header { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: 3px; }
+#menubar { flex-basis: 100%; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+#toolbar { height: 46px; flex-basis: 100%; }
+#toolbar > .sep:first-child { display: none; }

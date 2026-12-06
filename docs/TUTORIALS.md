@@ -1,0 +1,67 @@
+# Step-by-step tutorials
+
+Every tutorial uses a sample in `examples/`. Build once first, from the repository root:
+
+```bash
+npm install && npm run build
+alias aide="node $PWD/packages/cli/dist/index.js"
+```
+
+`aide studio` prints a URL ending in `#token=…`; open that exact URL.
+
+| Sample | What you learn | Needs |
+| --- | --- | --- |
+| [insurance-claims-agent](../examples/insurance-claims-agent) | Canvas, evals, guardrails, release | Python |
+| [ml-classification](../examples/ml-classification) | Train and test data, algorithms | Python |
+| [notebook-explore](../examples/notebook-explore) | Local notebook with AI help | Python, a local model for Ask AI |
+| [rag-assistant](../examples/rag-assistant) | Answers from your documents | Python, Ollama |
+| [agent-harness](../examples/agent-harness) | A tool-using agent loop | Python, Ollama |
+| [rust-knn](../examples/rust-knn) | Run and check Rust | Rust (rustup) |
+
+## 1. First agent (insurance claims)
+
+1. `aide studio --project examples/insurance-claims-agent`
+2. **Build → Visual**: three blocks, Triage, Lookup Policy and Respond.
+3. Press **Run agent**, keep the sample input and press **Run**. The blocks light up in order.
+4. Click `lookup_policy` in **Run** to see what went in and what came out.
+5. Double-click a block to see its code. Change the priority threshold, **Save** and run again.
+6. **Evals → Run evals**, then **Guard → Check now**, then **Ship → Pack release**. Eval results are simulated for now.
+
+## 2. Machine learning
+
+1. `aide studio --project examples/ml-classification`
+2. Open `src/logistic_regression.py` and press **Run file**. The accuracy appears in **Run**.
+3. Right-click `src` → **New from algorithm** → *k-nearest neighbours*. Run it and compare.
+4. Replace `data/train.csv` and `data/test.csv` with your data (header, numbers, target last).
+5. For scikit-learn or PyTorch versions: **Tools → Toolchain → Set up Python environment**.
+
+## 3. Notebook
+
+1. `aide studio --project examples/notebook-explore`
+2. Open `notebooks/main.ipynb`, press **Run all**.
+3. Add a **Code** cell, type `len(text)` and press Shift+Enter.
+4. With Ollama running, press **Ask AI** and describe the cell you want. Read the code before running it.
+
+## 4. Documents and local models (RAG)
+
+1. `ollama pull llama3.1:8b-instruct-q4_K_M`
+2. `aide studio --project examples/rag-assistant`
+3. Add your own Markdown files to `knowledge/`.
+4. **Run agent** with `{"question": "What is the refund policy?"}`. `retrieve` shows which files were used.
+
+## 5. Agent harness
+
+1. `aide studio --project examples/agent-harness`
+2. Read `prompts/system.md`, `agents/tools.py` and `skills/`.
+3. **Run agent** with `{"question": "What is today's date?"}`.
+4. Add a function to `TOOLS` in `agents/tools.py` and ask for it.
+
+## 6. Rust
+
+1. Install Rust from https://rustup.rs, then check with **Tools → Toolchain**.
+2. `aide studio --project examples/rust-knn`
+3. Open `src/main.rs`, press **Run file**. **Check crate** runs clippy.
+
+## Your own project
+
+**File → New project**, or `aide templates` and `aide init my-project --template <id>`.

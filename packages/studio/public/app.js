@@ -1269,12 +1269,31 @@ const toggle = (slot, value) => {
 const edit = (action) => () => state.active && editor.trigger("menu", action, null);
 const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 
+const newProjectDialog = guard(async () => {
+  const { templates } = await api("/api/templates");
+  const id = await dialog("New project", (done) => ({
+    body: h("div", { class: "snippet-list" }, templates.map((t) => h("button", { class: "item", title: t.description, onclick: () => done(t.id) }, icon("box"), h("span", { class: "name" }, t.name), h("span", { class: "dim small" }, t.id)))),
+    actions: [button("Cancel", () => done(null))],
+  }));
+  if (!id) return;
+  if (window.aideDesktop) return window.aideDesktop.newProject(id);
+  const command = `aide init ./my-project --template ${id}`;
+  navigator.clipboard.writeText(command).catch(() => {});
+  await dialog("Create it from a terminal", (done) => ({
+    body: h("div", {}, h("p", {}, "The browser cannot create folders on your machine. Run (copied to the clipboard):"), h("pre", { class: "selectable" }, `${command}\naide studio --project ./my-project`)),
+    actions: button("Close", () => done(true), "primary"),
+  }));
+});
+
 const MENUS = {
-  File: () => [[`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave], 
+  File: () => [
+    ["New project…", newProjectDialog],
     ...(window.aideDesktop ? [["Open project…", () => window.aideDesktop.openProject(), "Ctrl+O"], "-"] : []),
     ["New file…", () => newEntry("newFile")],
     ["New folder…", () => newEntry("newFolder")],
+    ["New from algorithm…", () => newFromAlgorithm()],
     "-",
+    [`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave],
     ["Save", guard(() => save()), "Ctrl+S"],
     ["Save all", guard(saveAll), "Ctrl+Shift+S"],
     ["Close tab", () => state.active && closeTab(state.active), "Alt+W"],
@@ -1392,6 +1411,7 @@ function palette() {
     ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, "Run", () => commands[k]()]),
     ["Format file", "Edit", formatCurrent],
     ["New from algorithm…", "File", () => newFromAlgorithm()],
+    ["New project…", "File", newProjectDialog],
     ["Toolchain (Python and Rust)", "Tools", showToolchain],
     ...Object.entries(WORKSPACES).map(([id, [, label]]) => [`Go to ${label}`, "View", () => go(id)]),
     ["Open agent graph", "View", () => openView(GRAPH)],
