@@ -268,6 +268,8 @@ agent.connect("t", "t")
       assert.equal(run.code, 0, run.stderr);
     }
     assert.equal(addSnippet(dir, "knn"), "src/knn_2.py");
+    fs.writeFileSync(path.join(dir, "src/graph.py"), '@aide.node(id="a", kind="tool", label="A")\ndef a(state):\n    return state\n');
+    await assert.rejects(() => runFile(dir, "src/graph.py"), /Run agent/);
     addSnippet(dir, "random-forest");
     assert.match(fs.readFileSync(path.join(dir, "requirements.txt"), "utf8"), /scikit-learn\npandas/);
     for (const snippet of SNIPPETS) {

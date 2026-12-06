@@ -21,7 +21,7 @@ export function renderCanvas(host, model, on) {
   let selectedEdge = null;
 
   const world = h("g");
-  const svg = h("svg", { class: "canvas", tabindex: "0" }, world);
+  const svg = h("svg", { class: `canvas ${model.busy ? "busy" : ""}`, tabindex: "0" }, world);
   const zoomLabel = h("span", { class: "dim small" });
   const positions = new Map(model.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
   const edgeEls = [];
@@ -50,7 +50,7 @@ export function renderCanvas(host, model, on) {
   };
 
   for (const edge of model.edges) {
-    const line = h("path", { class: `edge ${edge.error ? "err-edge" : ""}` });
+    const line = h("path", { class: `edge ${edge.error ? "err-edge" : ""} ${edge.active ? "active" : ""}` });
     const hit = h("path", { class: "edge-hit" });
     const label = edge.label ? h("text", { class: "sub", "text-anchor": "middle" }, edge.label) : null;
     const group = h("g", { class: "link" }, line, hit, label);

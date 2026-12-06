@@ -325,3 +325,10 @@ tbody tr.on { background: var(--accent-soft); }
 #build-bar { white-space: nowrap; overflow: hidden; min-height: 45px; }
 #build-bar > span { overflow: hidden; text-overflow: ellipsis; }
 .cell-source { white-space: pre-wrap; overflow-wrap: anywhere; field-sizing: content; }
+
+/* Motion while a graph runs */
+.canvas .node.running rect.card { stroke: var(--accent); stroke-width: 2.6; animation: node-pulse .8s ease-in-out infinite; }
+.canvas .edge.active, .canvas.busy .edge { stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 7 6; animation: edge-flow .5s linear infinite; }
+@keyframes edge-flow { to { stroke-dashoffset: -13; } }
+@keyframes node-pulse { 50% { stroke-width: 6; stroke-opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .canvas .node.running rect.card, .canvas .edge { animation: none; } }

@@ -364,11 +364,53 @@ function showConsole(res) {
   layout();
 }
 
+/** Waits for a run while the canvas shows activity. */
+async function whileRunning(work) {
+  stopReplay();
+  state.running = true;
+  drawCanvas();
+  try {
+    return await work;
+  } finally {
+    state.running = false;
+    drawCanvas();
+  }
+}
+
+let replayTimer;
+function stopReplay() {
+  clearInterval(replayTimer);
+  state.replay = null;
+}
+
+/** Walks the canvas through the executed steps, one at a time. */
+function replayRun() {
+  stopReplay();
+  const steps = state.run?.steps.filter((s) => s.nodeId).length ?? 0;
+  if (!steps || matchMedia("(prefers-reduced-motion: reduce)").matches) return drawCanvas();
+  state.replay = 0;
+  drawCanvas();
+  replayTimer = setInterval(() => {
+    if (state.replay === null || ++state.replay >= steps) stopReplay();
+    drawCanvas();
+  }, 800);
+}
+
+const isAgentFile = (path) => project().manifest.agents.find((a) => a.entry === path);
+
 const commands = {
-  file: (path = state.active) => (/\.(py|rs)$/.test(path ?? "") ? runTool("Running", "/api/run-file", path) : toast("Open a .py or .rs file first", "err")),
+  file(path = state.active) {
+    // An agent file only defines blocks; running it means running its graph.
+    const agent = isAgentFile(path);
+    if (agent) {
+      state.agentId = agent.id;
+      return commands.agent();
+    }
+    return /\.(py|rs)$/.test(path ?? "") ? runTool("Running", "/api/run-file", path) : toast("Open a .py or .rs file first", "err");
+  },
   check: (path) => runTool("Checking", "/api/crate-check", path),
   async flow(id = state.flowId) {
-    const res = await api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } });
+    const res = await whileRunning(api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } }));
     state.flowId = res.flowId;
     log(`flow ${res.flowId}: ${res.status}, ${res.steps.length} step(s)`);
     await openView(FLOW);
@@ -377,12 +419,13 @@ const commands = {
       title: `Flow: ${res.flowName} — ${res.status} (actions are simulated)`,
       steps: res.steps.map((s) => ({ nodeId: s.nodeId, name: s.label, meta: `${s.type} · ${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error })),
     });
+    replayRun();
   },
   async agent() {
     const input = await askJson("Run agent graph", "Initial state (JSON)", localStorage.getItem("aide.input") ?? '{\n  "policy_id": "POL-20001",\n  "claim_type": "auto",\n  "amount": 12500\n}');
     if (input === null) return;
     await saveAll();
-    const res = await api("/api/agent/run", { agentId: state.agentId, input });
+    const res = await whileRunning(api("/api/agent/run", { agentId: state.agentId, input }));
     log(`agent ${res.agentId}: ${res.status}${res.error ? ` — ${res.error}` : ""}`, ...(res.logs ? [res.logs] : []));
     await openView(GRAPH);
     showRun({
@@ -392,6 +435,7 @@ const commands = {
         ? res.steps.map((s) => ({ nodeId: s.nodeId, name: s.nodeId, meta: `${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error }))
         : [{ name: "runner", meta: "", status: "err", input, output: res.logs, error: res.error ?? "No nodes were executed" }],
     });
+    replayRun();
   },
   async eval(suiteId) {
     await saveAll();
@@ -587,7 +631,17 @@ async function saveGraph(next) {
 function drawCanvas() {
   const host = $("view-canvas");
   if (state.workspace !== "build" || state.view === "code") return;
-  const ran = new Map((state.run?.steps ?? []).filter((s) => s.nodeId).map((s, i) => [s.nodeId, { ...s, index: i }]));
+  const path = (state.run?.steps ?? []).filter((s) => s.nodeId);
+  const ran = new Map(path.map((s, i) => [s.nodeId, { ...s, index: i }]));
+  const replay = state.replay ?? null;
+  const look = (runState, id) => {
+    const step = runState.get(id);
+    if (!step || (replay !== null && step.index > replay)) return "";
+    if (replay !== null && step.index === replay) return "running";
+    return step.status === "ok" ? "ran" : "failed";
+  };
+  // The link the data is travelling through right now.
+  const moving = (e) => replay > 0 && e.from === path[replay - 1]?.nodeId && e.to === path[replay]?.nodeId;
   const pick = (id) => {
     const step = ran.get(id);
     if (!step) return false;
@@ -605,8 +659,9 @@ function drawCanvas() {
       {
         key: `flow:${f.id}`,
         editable: false,
-        nodes: f.nodes.map((n, i) => ({ id: n.id, label: n.label, sub: n.action ?? n.expression ?? n.type, kind: n.type, x: (n.position?.x ?? i * 200) * 1.3, y: (n.position?.y ?? 90) * 1.3, state: runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "" })),
-        edges: f.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, error: e.onError })),
+        nodes: f.nodes.map((n, i) => ({ id: n.id, label: n.label, sub: n.action ?? n.expression ?? n.type, kind: n.type, x: (n.position?.x ?? i * 200) * 1.3, y: (n.position?.y ?? 90) * 1.3, state: look(runState, n.id) })),
+        edges: f.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, error: e.onError, active: moving(e) })),
+        busy: state.running,
       },
       {
         open: (n) => pick(n.id) || openFile(f.filePath),
@@ -640,9 +695,10 @@ function drawCanvas() {
         kind: n.kind,
         x: n.position.x,
         y: n.position.y,
-        state: failures[n.id] ? "failed" : runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "",
+        state: replay === null && failures[n.id] ? "failed" : look(runState, n.id),
       })),
-      edges: g.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition })),
+      edges: g.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, active: moving(e) })),
+      busy: state.running,
     },
     {
       open: guard(async (n) => {
@@ -906,7 +962,7 @@ function renderBuildBar() {
     h("span", { class: "spacer" }),
     ...(state.view !== "visual" && /\.(py|rs)$/.test(state.active ?? "") ? [
       /\.rs$/.test(state.active) ? button("Check crate", () => commands.check(state.active)) : null,
-      button([icon("play", 12), "Run file"], () => commands.file(state.active), "primary"),
+      button([icon("play", 12), isAgentFile(state.active) ? "Run agent" : "Run file"], () => commands.file(state.active), "primary"),
     ] : []),
     ...(state.view === "visual" ? [] : [button([icon("magic", 13), "Format"], formatCurrent, "", { title: "Format file (Shift+Alt+F)" }), button([icon("save", 13), "Save"], guard(() => save()))])
   ];
