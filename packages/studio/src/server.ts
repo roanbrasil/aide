@@ -11,6 +11,8 @@ import {
   runEvalSuite,
   loadRecentEvalRuns,
   runPolicyChecks,
+  runSecurityScan,
+  toSarif,
   runFlow,
   triggerHooks,
   packDeployBundle,
@@ -338,6 +340,13 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const result = runPolicyChecks(project);
         return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/security/scan" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        const body = JSON.parse((await readBody(req)) || "{}") as { format?: string };
+        const result = runSecurityScan(project);
+        return sendJson(res, 200, body.format === "sarif" ? toSarif(result) : result);
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {

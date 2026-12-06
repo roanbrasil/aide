@@ -8,6 +8,8 @@ import {
   loadAideProject,
   validateAideProject,
   extractTextualToolCalls,
+  runSecurityScan,
+  toSarif,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -316,6 +318,49 @@ agent.connect("t", "t")
     const prose = extractTextualToolCalls("Your project has 3 nodes and all 50 evals pass.", known);
     assert.equal(prose.calls.length, 0);
     assert.equal(prose.looksLikeRawToolJson, false);
+  });
+
+  it("scans Python AST, YAML, secrets, suppressions and emits SARIF 2.1.0 (#95)", () => {
+    const cleanProject = loadAideProject(EXAMPLE_PROJECT);
+    const cleanScan = runSecurityScan(cleanProject);
+    assert.equal(cleanScan.passed, true, JSON.stringify(cleanScan.findings));
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-sec-"));
+    try {
+      createProject(dir, { name: "vuln-agent", template: "starter" });
+      fs.writeFileSync(
+        path.join(dir, "agents/vuln.py"),
+        [
+          "import os, pickle, subprocess",
+          'def bad(tool_output, api_key):',
+          '    prompt = f"Answer based on: {tool_output}"',
+          '    subprocess.run(tool_output, shell=True)',
+          '    pickle.loads(b"abc")',
+          '    print(api_key)',
+          '    # aide-ignore: AIDE-SEC-006 reason="Bounded by external watchdog"',
+          '    while True:',
+          '        break',
+        ].join("\n"),
+        "utf8"
+      );
+      const vulnProject = loadAideProject(dir);
+      const scan = runSecurityScan(vulnProject);
+      assert.equal(scan.passed, false);
+      const ids = new Set(scan.findings.map((f) => f.ruleId));
+      assert.ok(ids.has("AIDE-SEC-001"), "should flag OWASP-LLM01 prompt injection sink");
+      assert.ok(ids.has("AIDE-SEC-002"), "should flag shell=True");
+      assert.ok(ids.has("AIDE-SEC-003"), "should flag pickle.loads");
+      assert.ok(ids.has("AIDE-SEC-007"), "should flag sensitive logging");
+      assert.equal(ids.has("AIDE-SEC-006"), false, "suppressed rule should not fail");
+      assert.equal(scan.suppressions.length, 1);
+      assert.equal(scan.suppressions[0].ruleId, "AIDE-SEC-006");
+
+      const sarif = toSarif(scan) as { version: string; runs: Array<{ results: unknown[] }> };
+      assert.equal(sarif.version, "2.1.0");
+      assert.ok(sarif.runs[0].results.length >= 4);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
