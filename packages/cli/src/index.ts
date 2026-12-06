@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import {
@@ -9,6 +10,19 @@ import {
   runFlow,
   triggerHooks,
   packDeployBundle,
+  checkConnections,
+  testModel,
+  listModels,
+  runHarness,
+  runAgentGraph,
+  TEMPLATES,
+  lintFile,
+  listProjectTree,
+  checkToolchain,
+  SNIPPETS,
+  addSnippet,
+  runFile,
+  type FileNode,
   type HookEventName,
 } from "@aide-ide/core";
 import { startStudioServer } from "@aide-ide/studio";
@@ -39,7 +53,13 @@ function printHelp(): void {
   console.log(`AIDE — Artificial Intelligent Development Environment (Community Edition)
 
 Usage:
-  aide init [dir]                        Scaffold a new AIDE project
+  aide init [dir] [--template <id>]      Create a project (default template: starter)
+  aide templates                         List project templates
+  aide doctor                            Check Python and Rust tools
+  aide snippets                          List ready-made algorithms
+  aide add <snippet-id>                  Copy an algorithm into src/
+  aide run <file.py|file.rs>             Run one file of the project
+  aide lint [--project <dir>]            Check Python, YAML and JSON files
   aide validate [--project <dir>]        Validate all YAML files against JSON Schemas
   aide discover list [--project <dir>]   List client systems, datasets, and permissions
   aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
@@ -48,6 +68,10 @@ Usage:
   aide flow run <flowId>                 Execute an n8n-style automation flow step-by-step
   aide hooks trigger <event>             Trigger matching event -> action hooks
   aide deploy pack [--target <id>]       Validate gates & build air-gap deployment bundle
+  aide models list|test [id]             List or test the models declared in aide.yaml
+  aide connect check                     Probe connectors and tool servers
+  aide agent run [id] [--input <json>]   Execute the Python agent graph for real
+  aide harness "<question>"              Ask a model that can inspect the project
   aide studio [--port 4310]              Launch the local AIDE Studio IDE
 
 Global flags:
@@ -71,8 +95,57 @@ async function main(): Promise<void> {
 
   if (cmd === "init") {
     const target = sub ?? ".";
-    initAideProject(target, typeof flags.name === "string" ? flags.name : undefined);
+    initAideProject(
+      target,
+      typeof flags.name === "string" ? flags.name : undefined,
+      typeof flags.template === "string" ? flags.template : undefined
+    );
     console.log(`Initialized AIDE project at ${path.resolve(target)}`);
+    return;
+  }
+
+  if (cmd === "lint") {
+    const walk = (nodes: FileNode[]): string[] =>
+      nodes.flatMap((n) => (n.type === "dir" ? walk(n.children ?? []) : [n.path]));
+    let errors = 0;
+    for (const file of walk(listProjectTree(projectDir))) {
+      for (const i of lintFile(file, fs.readFileSync(path.join(projectDir, file), "utf8"))) {
+        if (i.severity === "error") errors++;
+        console.log(`${file}:${i.line}:${i.column} [${i.severity}] ${i.message}`);
+      }
+    }
+    console.log(errors ? `${errors} error(s)` : "No errors");
+    if (errors) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "doctor") {
+    for (const t of checkToolchain(projectDir)) {
+      console.log(`${t.version ? "ok     " : t.required ? "MISSING" : "-      "} ${t.language.padEnd(7)}${t.label}: ${t.version ?? t.hint}`);
+    }
+    return;
+  }
+
+  if (cmd === "snippets") {
+    for (const s of SNIPPETS) console.log(`${s.id.padEnd(20)}${s.category.padEnd(17)}${s.name}`);
+    return;
+  }
+
+  const target = sub;
+  if (cmd === "add" && target) {
+    console.log(`Created ${addSnippet(projectDir, target)}`);
+    return;
+  }
+  if (cmd === "run" && target) {
+    const result = await runFile(projectDir, target);
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    process.exitCode = result.code ?? 1;
+    return;
+  }
+
+  if (cmd === "templates") {
+    for (const t of TEMPLATES) console.log(`${t.id.padEnd(12)}${t.description}`);
     return;
   }
 
@@ -211,6 +284,52 @@ async function main(): Promise<void> {
       }
     }
     if (res.status !== "packaged") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "models" && (sub === "test" || sub === "list")) {
+    const project = loadAideProject(projectDir);
+    for (const model of project.manifest.models ?? []) {
+      if (arg3 && model.id !== arg3) continue;
+      if (sub === "list") {
+        console.log(`${model.id}  ${model.provider}  ${model.model}`);
+        const available = await listModels(project, model).catch((e: Error) => [`(unavailable: ${e.message})`]);
+        for (const name of available) console.log(`    ${name}`);
+        continue;
+      }
+      const res = await testModel(project, model);
+      console.log(`[${res.ok ? "OK" : "FAIL"}] ${res.id} ${res.latencyMs ?? "-"}ms ${res.detail}`);
+      if (!res.ok) process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (cmd === "connect" && sub === "check") {
+    const results = await checkConnections(loadAideProject(projectDir));
+    if (asJson) console.log(JSON.stringify(results, null, 2));
+    else for (const r of results) console.log(`[${r.status}] ${r.id} (${r.kind}) ${r.endpoint} ${r.detail}`);
+    return;
+  }
+
+  if (cmd === "agent" && sub === "run") {
+    const input = typeof flags.input === "string" ? JSON.parse(flags.input) : {};
+    const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
+    console.log(JSON.stringify(res, null, 2));
+    if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "harness") {
+    const prompt = positionals.slice(1).join(" ");
+    if (!prompt) throw new Error('Usage: aide harness "question" [--model <id>]');
+    const res = await runHarness(loadAideProject(projectDir), [{ role: "user", content: prompt }], {
+      modelId: typeof flags.model === "string" ? flags.model : undefined,
+    });
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else {
+      for (const s of res.steps) if (s.type === "tool") console.log(`  tool ${s.name} ${JSON.stringify(s.input)}`);
+      console.log(res.answer || `(stopped: ${res.stoppedBy})`);
+    }
     return;
   }
 

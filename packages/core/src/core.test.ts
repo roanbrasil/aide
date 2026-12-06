@@ -15,6 +15,18 @@ import {
   triggerHooks,
   packDeployBundle,
   createDefaultPluginRegistry,
+  assertEndpointAllowed,
+  runAgentGraph,
+  resolveInProject,
+  createProject,
+  TEMPLATES,
+  lintFile,
+  formatFile,
+  runFile,
+  addSnippet,
+  SNIPPETS,
+  NotebookKernel,
+  findTool,
 } from "./index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -190,5 +202,98 @@ agent.connect("t", "t")
 `;
     const tsOut = syncAgentGraphToSource(parseAgentGraphFromSource(tsAgent, ts), ts);
     assert.equal(tsOut.trim(), ts.trim());
+  });
+
+  it("enforces the network policy on model endpoints", () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    assert.doesNotThrow(() => assertEndpointAllowed(project, "http://127.0.0.1:11434/v1/models"));
+    assert.doesNotThrow(() => assertEndpointAllowed(project, "https://llm-gateway.meridian.internal/v1/models"));
+    assert.throws(() => assertEndpointAllowed(project, "https://llm-gateway.meridian.internal/v10"), /Blocked/);
+    assert.throws(() => assertEndpointAllowed(project, "https://api.openai.com/v1/models"), /Blocked/);
+  });
+
+  it("executes the real Python agent graph and reports handler errors", async () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const ok = await runAgentGraph(project, undefined, { policy_id: "POL-1", amount: 20000 });
+    assert.equal(ok.status, "completed", ok.error);
+    assert.deepEqual(ok.steps.map((s) => s.nodeId), ["triage", "lookup_policy", "respond"]);
+    assert.equal((ok.state as { priority: string }).priority, "high");
+
+    const broken = await runAgentGraph(project, undefined, { amount: "not-a-number" });
+    assert.equal(broken.status, "failed");
+    assert.equal(broken.steps[0].status, "error");
+  });
+
+  it("refuses paths that leave the project", () => {
+    assert.throws(() => resolveInProject(EXAMPLE_PROJECT, "../x"), /traversal/);
+    assert.throws(() => resolveInProject(EXAMPLE_PROJECT, "/etc/hosts"), /traversal/);
+  });
+
+  it("creates every template as a valid, loadable project and never overwrites", async () => {
+    for (const template of TEMPLATES) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), `aide-${template.id}-`));
+      createProject(dir, { name: "demo", template: template.id });
+      const validation = validateAideProject(dir);
+      assert.equal(validation.valid, true, `${template.id}: ${JSON.stringify(validation.issues)}`);
+      const project = loadAideProject(dir);
+      if (["starter", "harness", "langchain", "rag"].includes(template.id)) {
+        assert.ok(project.graphs[0].nodes.length >= 2, template.id);
+        assert.equal(runPolicyChecks(project).passed, true, template.id);
+      }
+      if (template.id === "starter") assert.equal((await runAgentGraph(project)).status, "completed");
+      assert.throws(() => createProject(dir, { template: template.id }), /already has/);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports Python and YAML problems with their position", () => {
+    const py = lintFile("agents/a.py", "import os\ndef f(:\n\tpass \n");
+    assert.ok(py.some((i) => i.severity === "error" && i.line === 2), JSON.stringify(py));
+    const messy = lintFile("agents/a.py", "import os\n\ndef f():\n   return 1\n");
+    assert.ok(messy.some((i) => /multiple of 4/.test(i.message)));
+    assert.ok(messy.some((i) => /never used/.test(i.message)));
+
+    assert.ok(lintFile("aide.yaml", "a: 1\n  b: 2\n").some((i) => i.severity === "error"));
+    const bad = "apiVersion: aide/v1\nid: p\nname: P\nrules:\n  - id: r\n    type: nope\n    severity: error\n";
+    assert.ok(lintFile("policies/p.yaml", bad).some((i) => i.line === 6 && /allowed values/.test(i.message)));
+    assert.throws(() => formatFile("x.yaml", "a: [1"), /Fix the YAML/);
+    assert.equal(formatFile("a.py", "def f():\n\treturn 1   \n").includes("\t"), false);
+  });
+
+  it("runs dependency-free algorithms, keeps notebook state and never overwrites a snippet", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-ml-run-"));
+    createProject(dir, { name: "ml-demo", template: "ml" });
+    for (const file of ["src/logistic_regression.py", "src/knn.py", "src/kmeans.py"]) {
+      const run = await runFile(dir, file);
+      assert.equal(run.code, 0, run.stderr);
+    }
+    assert.equal(addSnippet(dir, "knn"), "src/knn_2.py");
+    addSnippet(dir, "random-forest");
+    assert.match(fs.readFileSync(path.join(dir, "requirements.txt"), "utf8"), /scikit-learn\npandas/);
+    for (const snippet of SNIPPETS) {
+      const errors = lintFile(snippet.file, snippet.code).filter((i) => i.severity === "error");
+      assert.deepEqual(errors, [], snippet.id);
+    }
+
+    const kernel = new NotebookKernel(dir);
+    try {
+      assert.equal((await kernel.execute("value = 21")).ok, true);
+      assert.equal((await kernel.execute("print('hi')\nvalue * 2")).result, "42");
+      assert.match((await kernel.execute("1 / 0")).error ?? "", /ZeroDivisionError/);
+      assert.equal((await kernel.execute("value")).result, "21");
+    } finally {
+      kernel.restart();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("builds and runs the Rust template when cargo is installed", { skip: !findTool("cargo") }, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-rust-"));
+    createProject(dir, { name: "rust-demo", template: "rust-ml" });
+    const run = await runFile(dir, "src/main.rs");
+    assert.equal(run.code, 0, run.stderr);
+    assert.match(run.stdout, /accuracy: 0\.[89]|accuracy: 1\./);
+    assert.ok(lintFile("a.rs", "fn main( {\n").some((i) => i.severity === "error"));
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

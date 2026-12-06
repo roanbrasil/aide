@@ -34,7 +34,8 @@
           "provider": { "type": "string", "enum": ["local", "client_endpoint", "openai", "anthropic", "google", "bedrock", "azure"] },
           "model": { "type": "string" },
           "endpoint": { "type": "string" },
-          "temperature": { "type": "number", "minimum": 0, "maximum": 2 }
+          "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+          "apiKeyEnv": { "type": "string" }
         }
       }
     },

@@ -1,1274 +1,1472 @@
+import { $, h, icon, tool, button, api, toast, jsonTree, dialog, ask, confirmDialog, dismissOverlay, KINDS, kindChip } from "./ui.js";
+import { homePage, evalsPage, guardPage, shipPage } from "./pages.js";
+import { renderNotebook } from "./notebook.js";
+import { renderCanvas } from "./canvas.js";
+
+const GRAPH = "view:graph";
+const FLOW = "view:flow";
+
 const state = {
-  phase: "evaluate",
-  rightTool: "inspector", // "inspector" | "chat" | "harness" | "models" | "git"
-  canvasMode: "agent", // "agent" | "flow"
   data: null,
-  git: null,
-  chatHistory: [
-    {
-      role: "assistant",
-      provider: "aide-coworker",
-      text: "Hi! I'm your AIDE Coworker. Ask about your agent graph, how to configure SonarQube-style Eval Gates in YAML, guardrails, or connect Claude/Gemini/Ollama in the Models tab.",
-    },
-  ],
-  termHistory: [],
-  termHistoryIdx: -1,
-  collapsedDirs: new Set(),
-  openTabs: [],
-  activeFile: null,
+  tree: [],
+  expanded: new Set(["agents", "evals", "flows"]),
+  selected: null, // selected tree entry
+  tabs: [],
+  active: null,
+  workspace: "build",
+  view: "visual", // visual | split | code
+  canvas: "graph", // graph | flow
+  suiteId: null,
+  caseId: null,
+  evalFilter: "all",
+  recentRuns: [],
+  lint: new Map(), // path -> issues
+  files: new Map(), // path -> { model, saved }
+  agentId: null,
+  flowId: null,
+  runConfig: "flow",
+  left: true,
+  right: "assistant",
+  bottom: "run",
+  run: null, // { title, status, steps: [{name, status, meta, input, output, error, nodeId}] }
+  step: 0,
   evalRun: null,
-  harnessFilter: "all",
-  flowRun: null,
-  deployResult: null,
-  hookLog: [],
-  pingResults: {},
-  newFileMode: "file",
-  autoSave: localStorage.getItem("aide.autoSave") !== "false",
-  dirty: false,
-  autoSaveTimer: null,
-  zoom: 1,
-  dragging: null,
+  deploy: null,
+  log: ["AIDE terminal — runs `aide` commands for this project. Type `help`."],
+  history: [],
+  chat: [],
+  chatBusy: false,
+  modelId: null,
+  useTools: true,
+  modelStatus: new Map(),
+  connections: null,
+  busy: false,
 };
 
-const $ = (id) => document.getElementById(id);
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function toast(msg) {
-  const el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = msg;
-  $("toast-container").appendChild(el);
-  setTimeout(() => el.remove(), 3000);
-}
-
-async function api(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-  return json;
-}
-
-function logTerminal(msg) {
-  $("terminal-output").textContent = msg;
-}
-
-function updateLineNumbers() {
-  const lines = $("code-editor").value.split("\n").length;
-  $("line-numbers").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
-}
-
-function setPhase(phase) {
-  state.phase = phase;
-  state.rightTool = "inspector";
-  $("lifecycle-tabs").querySelectorAll(".phase-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.phase === phase);
-  });
-  syncRightToolTabs();
-  $("status-phase").textContent = phase[0].toUpperCase() + phase.slice(1);
-  renderRightPanel();
-}
-
-async function setRightTool(tool) {
-  state.rightTool = tool;
-  syncRightToolTabs();
-  if (tool === "git") {
-    state.git = await api("/api/git/status");
-  }
-  renderRightPanel();
-}
-
-function syncRightToolTabs() {
-  $("right-tool-tabs").querySelectorAll(".tool-tab").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tool === state.rightTool);
-  });
-}
-
-// --- Real Recursive File Explorer ---
-
-function fileIcon(name) {
-  if (name.endsWith(".py")) return "🐍";
-  if (name.endsWith(".ts") || name.endsWith(".js")) return "TS";
-  if (name.endsWith(".yaml") || name.endsWith(".yml")) return "⚙";
-  if (name.endsWith(".jsonl") || name.endsWith(".json")) return "{}";
-  return "📄";
-}
-
-function renderTreeNodes(nodes, depth = 0) {
-  return nodes
-    .map((node) => {
-      const pad = 8 + depth * 14;
-      if (node.type === "dir") {
-        const collapsed = state.collapsedDirs.has(node.path);
-        const arrow = collapsed ? "▸" : "▾";
-        return `
-          <div class="tree-dir-row" data-dir="${node.path}" title="${node.path}/" style="padding-left:${pad}px">
-            <span class="tree-label"><span>${arrow}</span><span>${node.name}</span></span>
-          </div>
-          ${collapsed ? "" : renderTreeNodes(node.children ?? [], depth + 1)}
-        `;
-      }
-      return `
-        <div class="tree-file-row ${node.path === state.activeFile ? "active" : ""}" data-file="${node.path}" title="${node.path}" style="padding-left:${pad + 10}px">
-          <span class="tree-label"><span class="muted">${fileIcon(node.name)}</span><span>${node.name}</span></span>
-          ${node.path !== "aide.yaml" ? `<button class="tree-del" data-del="${node.path}" title="Delete file">×</button>` : ""}
-        </div>
-      `;
-    })
-    .join("");
-}
-
-async function copyText(text, label) {
+const project = () => state.data.project;
+const graph = () => project().graphs.find((g) => g.agentId === state.agentId) ?? project().graphs[0];
+const flow = () => project().flows.find((f) => f.id === state.flowId) ?? project().flows[0];
+const isView = () => false;
+const dirty = (path) => {
+  const file = state.files.get(path);
+  return Boolean(file && file.model.getValue() !== file.saved);
+};
+const guard = (fn) => async (...args) => {
   try {
-    await navigator.clipboard.writeText(text);
-    toast(`Copied ${label}: ${text}`);
-  } catch {
-    const tmp = document.createElement("textarea");
-    tmp.value = text;
-    document.body.appendChild(tmp);
-    tmp.select();
-    document.execCommand("copy");
-    tmp.remove();
-    toast(`Copied ${label}: ${text}`);
-  }
-}
-
-function hideContextMenu() {
-  $("context-menu").classList.add("hidden");
-}
-
-function showContextMenu(x, y, items) {
-  const menu = $("context-menu");
-  menu.innerHTML = items
-    .map((it, idx) =>
-      it.sep
-        ? `<div class="ctx-sep"></div>`
-        : `<button class="ctx-item ${it.danger ? "ctx-danger" : ""}" data-ctx-idx="${idx}"><span>${escapeHtml(it.label)}</span>${it.hint ? `<span class="muted">${escapeHtml(it.hint)}</span>` : ""}</button>`
-    )
-    .join("");
-  menu.classList.remove("hidden");
-  const maxX = window.innerWidth - 210;
-  const maxY = window.innerHeight - 240;
-  menu.style.left = `${Math.min(x, maxX)}px`;
-  menu.style.top = `${Math.min(y, maxY)}px`;
-
-  menu.querySelectorAll(".ctx-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const item = items[Number(btn.dataset.ctxIdx)];
-      hideContextMenu();
-      item.run();
-    });
-  });
-}
-
-async function promptRename(relPath) {
-  const next = prompt("Rename / Move to (relative path):", relPath);
-  if (!next || next.trim() === relPath) return;
-  try {
-    const res = await api("/api/file/rename", {
-      method: "POST",
-      body: JSON.stringify({ oldPath: relPath, newPath: next.trim() }),
-    });
-    state.data.project = res.project;
-    state.data.tree = res.tree;
-    state.openTabs = state.openTabs.map((t) => (t === relPath ? res.newPath : t));
-    if (state.activeFile === relPath) state.activeFile = res.newPath;
-    renderFileTree();
-    renderEditorTabs();
-    toast(`Renamed → ${res.newPath}`);
+    await fn(...args);
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "err");
+  }
+};
+
+// ---------------------------------------------------------------- editor
+
+let monaco;
+let editor;
+
+function loadMonaco() {
+  return new Promise((resolve, reject) => {
+    window.require.config({ paths: { vs: "/monaco/vs" } });
+    window.require(["vs/editor/editor.main"], () => resolve(window.monaco), reject);
+  });
+}
+
+const LANGUAGES = { rs: "rust", toml: "ini", csv: "plaintext", py: "python", ts: "typescript", js: "javascript", json: "json", jsonl: "json", yaml: "yaml", yml: "yaml", md: "markdown", sh: "shell" };
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("aide.theme", theme);
+  monaco?.editor.setTheme(theme === "dark" ? "aide-dark" : "vs");
+}
+
+async function fileModel(path) {
+  let file = state.files.get(path);
+  if (!file) {
+    const { content } = await api(`/api/file?path=${encodeURIComponent(path)}`);
+    const model = monaco.editor.createModel(content, LANGUAGES[path.split(".").pop()] ?? "plaintext");
+    file = { model, saved: content };
+    state.files.set(path, file);
+    model.onDidChangeContent(() => {
+      scheduleAutoSave(path);
+      lint(path, 400);
+      renderTabs();
+      renderStatus();
+    });
+  }
+  return file;
+}
+
+async function openFile(path, line) {
+  await fileModel(path);
+  if (!state.tabs.includes(path)) state.tabs.push(path);
+  state.workspace = "build";
+  if (state.view === "visual") state.view = "code";
+  await activate(path);
+  if (line) {
+    editor.revealLineInCenter(line);
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.focus();
   }
 }
 
-function openCreateModalForDir(mode, dirPath = "") {
-  state.newFileMode = mode;
-  $("modal-file-title").textContent = mode === "dir" ? "New Folder" : "New File";
-  $("new-file-name-label").textContent = mode === "dir" ? "Folder Name" : "File Name";
-  const select = $("new-file-dir");
-  if (dirPath && !Array.from(select.options).some((o) => o.value === dirPath)) {
-    const opt = document.createElement("option");
-    opt.value = dirPath;
-    opt.textContent = `${dirPath}/`;
-    select.appendChild(opt);
-  }
-  select.value = dirPath;
-  $("new-file-name").value = "";
-  $("modal-new-file").classList.remove("hidden");
-  $("new-file-name").focus();
-}
-
-function renderFileTree() {
-  const tree = state.data.tree ?? [];
-  const rootDir = state.data.project?.rootDir ?? "";
-  $("file-tree").innerHTML = renderTreeNodes(tree, 0);
-
-  $("file-tree").querySelectorAll(".tree-dir-row").forEach((el) => {
-    const dirPath = el.dataset.dir;
-    el.addEventListener("click", () => {
-      if (state.collapsedDirs.has(dirPath)) state.collapsedDirs.delete(dirPath);
-      else state.collapsedDirs.add(dirPath);
-      renderFileTree();
-    });
-    el.addEventListener("contextmenu", (ev) => {
-      ev.preventDefault();
-      showContextMenu(ev.clientX, ev.clientY, [
-        { label: "New File Here…", run: () => openCreateModalForDir("file", dirPath) },
-        { label: "New Subfolder…", run: () => openCreateModalForDir("dir", dirPath) },
-        { sep: true },
-        { label: "Copy Relative Path", hint: dirPath, run: () => copyText(dirPath, "relative path") },
-        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${dirPath}`, "absolute path") },
-        { sep: true },
-        { label: "Rename Folder…", run: () => promptRename(dirPath) },
-        {
-          label: "Delete Folder",
-          danger: true,
-          run: async () => {
-            if (!confirm(`Delete folder "${dirPath}" and its contents?`)) return;
-            const res = await api(`/api/file?path=${encodeURIComponent(dirPath)}`, { method: "DELETE" });
-            state.data.project = res.project;
-            state.data.tree = res.tree;
-            renderFileTree();
-            toast(`Deleted ${dirPath}/`);
-          },
-        },
-      ]);
-    });
-  });
-
-  $("file-tree").querySelectorAll(".tree-file-row").forEach((el) => {
-    const filePath = el.dataset.file;
-    el.addEventListener("click", (ev) => {
-      if (ev.target.dataset.del) return;
-      openFile(filePath);
-    });
-    el.addEventListener("contextmenu", (ev) => {
-      ev.preventDefault();
-      const items = [
-        { label: "Open in Editor", run: () => openFile(filePath) },
-        { sep: true },
-        { label: "Copy Relative Path", run: () => copyText(filePath, "relative path") },
-        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${filePath}`, "absolute path") },
-      ];
-      if (filePath !== "aide.yaml") {
-        items.push(
-          { sep: true },
-          { label: "Rename…", run: () => promptRename(filePath) },
-          {
-            label: "Delete",
-            danger: true,
-            run: async () => {
-              if (!confirm(`Delete ${filePath}?`)) return;
-              const res = await api(`/api/file?path=${encodeURIComponent(filePath)}`, { method: "DELETE" });
-              state.data.project = res.project;
-              state.data.tree = res.tree;
-              state.openTabs = state.openTabs.filter((t) => t !== filePath);
-              if (state.activeFile === filePath && state.openTabs.length > 0) await openFile(state.openTabs[0]);
-              renderFileTree();
-              renderEditorTabs();
-              toast(`Deleted ${filePath}`);
-            },
-          }
-        );
-      }
-      showContextMenu(ev.clientX, ev.clientY, items);
-    });
-  });
-
-  $("file-tree").querySelectorAll(".tree-del").forEach((btn) => {
-    btn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      const target = btn.dataset.del;
-      if (!confirm(`Delete ${target}?`)) return;
-      const res = await api(`/api/file?path=${encodeURIComponent(target)}`, { method: "DELETE" });
-      state.data.project = res.project;
-      state.data.tree = res.tree;
-      state.openTabs = state.openTabs.filter((t) => t !== target);
-      if (state.activeFile === target && state.openTabs.length > 0) {
-        await openFile(state.openTabs[0]);
-      }
-      renderFileTree();
-      renderEditorTabs();
-      toast(`Deleted ${target}`);
-    });
-  });
-}
-
-function renderSidebarMeta() {
-  const { project } = state.data;
-  $("project-name").textContent = project.manifest.name;
-  const netMode = project.manifest.network?.mode ?? "closed";
-  $("status-network").textContent = `VPC: ${netMode}`;
-
-  const disc = project.discovery[0];
-  const cells = [
-    ["Systems", disc ? disc.systems.length : 0],
-    ["Models", project.manifest.models?.length ?? 0],
-    ["Tools/MCP", (project.manifest.tools?.length ?? 0) + (project.manifest.connectors?.length ?? 0)],
-    ["Ticket", disc?.ticketRef ?? "—"],
-  ];
-  $("client-env-list").innerHTML = cells
-    .map(([k, v]) => `<div class="env-cell"><span class="muted">${k}</span><strong>${v}</strong></div>`)
-    .join("");
-}
-
-// --- Editor Tabs ---
-
-function renderEditorTabs() {
-  const rootDir = state.data?.project?.rootDir ?? "";
-  $("editor-tabs").innerHTML = state.openTabs
-    .map(
-      (f) => `
-      <button class="editor-tab ${f === state.activeFile ? "active" : ""}" data-tab="${f}" title="${f}">
-        <span>${f.split("/").pop()}${f === state.activeFile && state.dirty ? '<span class="dirty-dot">●</span>' : ""}</span>
-        <span class="close-x" data-close="${f}">✕</span>
-      </button>`
-    )
-    .join("");
-
-  $("editor-tabs").querySelectorAll(".editor-tab").forEach((el) => {
-    const tabPath = el.dataset.tab;
-    el.addEventListener("contextmenu", (ev) => {
-      ev.preventDefault();
-      showContextMenu(ev.clientX, ev.clientY, [
-        { label: "Copy Relative Path", run: () => copyText(tabPath, "relative path") },
-        { label: "Copy Absolute Path", run: () => copyText(`${rootDir}/${tabPath}`, "absolute path") },
-      ]);
-    });
-    el.addEventListener("click", (ev) => {
-      if (ev.target.dataset.close) {
-        const t = ev.target.dataset.close;
-        state.openTabs = state.openTabs.filter((x) => x !== t);
-        if (state.activeFile === t && state.openTabs.length > 0) {
-          openFile(state.openTabs[state.openTabs.length - 1]);
-        } else {
-          renderEditorTabs();
-        }
-        return;
-      }
-      openFile(tabPath);
-    });
-  });
-}
-
-async function openFile(relPath, focusLine = 1) {
-  const file = await api(`/api/file?path=${encodeURIComponent(relPath)}`);
-  state.activeFile = relPath;
-  if (!state.openTabs.includes(relPath)) state.openTabs.push(relPath);
-  $("code-editor").value = file.content;
-  $("status-cursor").textContent = `Ln ${focusLine}, Col 1`;
-  updateLineNumbers();
-  renderEditorTabs();
-  renderFileTree();
-  renderDiagnosticBanner();
-  $("code-editor").scrollTop = Math.max(0, (focusLine - 3) * 18);
-}
-
-function renderDiagnosticBanner() {
-  const banner = $("diagnostic-banner");
-  const issues = (state.data?.policy?.diagnostics ?? []).filter((d) => d.file === state.activeFile);
-  if (issues.length === 0) {
-    banner.classList.add("hidden");
-    return;
-  }
-  banner.classList.remove("hidden");
-  banner.textContent = issues.map((i) => `L${i.line} [${i.ruleId}]: ${i.message}`).join(" · ");
-}
-
-// --- Visual Canvas (Agent Graph + n8n Flows) ---
-
-function applyZoom() {
-  const w = Math.round(920 / state.zoom);
-  const h = Math.round(260 / state.zoom);
-  $("graph-svg").setAttribute("viewBox", `0 0 ${w} ${h}`);
-  $("zoom-label").textContent = `${Math.round(state.zoom * 100)}%`;
-}
-
-function renderCanvas() {
-  const svg = $("graph-svg");
-  const { project } = state.data;
-  applyZoom();
-
-  if (state.canvasMode === "agent") {
-    $("btn-add-node").classList.remove("hidden");
-    $("btn-run-flow").classList.add("hidden");
-    const graph = project.graphs[0];
-    if (!graph) {
-      svg.innerHTML = `<text x="30" y="100" fill="#868a91">No agent graph found.</text>`;
-      return;
+async function activate(path) {
+  state.active = path;
+  const notebook = Boolean(path?.endsWith(".ipynb"));
+  $("view-code").hidden = !path || notebook;
+  $("view-notebook").hidden = !notebook;
+  $("view-empty").hidden = Boolean(path);
+  if (path) {
+    const { model } = await fileModel(path);
+    if (notebook) renderNotebook($("view-notebook"), path, model, () => state.modelId);
+    else {
+      editor.setModel(model);
+      markDiagnostics();
+      lint(path);
     }
-
-    const failures = state.evalRun?.failuresByNode ?? {};
-    const posMap = new Map(graph.nodes.map((n) => [n.id, n.position]));
-
-    const defs = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#6b7280"/></marker></defs>`;
-    const edges = graph.edges
-      .map((e) => {
-        const a = posMap.get(e.from);
-        const b = posMap.get(e.to);
-        if (!a || !b) return "";
-        const x1 = a.x + 178, y1 = a.y + 38, x2 = b.x - 5, y2 = b.y + 38, mx = (x1 + x2) / 2;
-        return `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="#6b7280" stroke-width="1.8" marker-end="url(#arr)"/>`;
-      })
-      .join("");
-
-    const nodes = graph.nodes
-      .map((n) => {
-        const fail = failures[n.id] ?? 0;
-        const stroke = fail > 0 ? "#db5c5c" : n.kind === "tool" ? "#3574f0" : n.kind === "model" ? "#57965c" : "#a78bfa";
-        return `
-          <g class="node-box" data-node-id="${n.id}" data-line="${n.line}" transform="translate(${n.position.x}, ${n.position.y})">
-            <rect width="178" height="76" rx="6" fill="#25272b" stroke="${stroke}" stroke-width="${fail > 0 ? 2 : 1.3}"/>
-            <rect x="0" y="0" width="4" height="76" rx="2" fill="${stroke}"/>
-            <circle cx="0" cy="38" r="3.5" fill="${stroke}"/>
-            <circle cx="178" cy="38" r="3.5" fill="${stroke}"/>
-            <text x="12" y="20" fill="${stroke}" font-size="9.5" font-weight="700">${n.kind.toUpperCase()}</text>
-            ${fail > 0 ? `<rect x="118" y="8" width="50" height="16" rx="3" fill="#db5c5c"/><text x="143" y="19" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">${fail} FAIL</text>` : ""}
-            <text x="12" y="42" fill="#dfe1e5" font-size="12.5" font-weight="600">${n.label}</text>
-            <text x="12" y="61" fill="#868a91" font-size="10" font-family="monospace">${n.handler}() · L${n.line}</text>
-          </g>`;
-      })
-      .join("");
-
-    svg.innerHTML = defs + edges + nodes;
-    svg.querySelectorAll(".node-box").forEach((el) => {
-      el.addEventListener("mousedown", (ev) => {
-        const node = graph.nodes.find((n) => n.id === el.dataset.nodeId);
-        if (!node) return;
-        state.dragging = { id: node.id, startX: ev.clientX, startY: ev.clientY, origX: node.position.x, origY: node.position.y, moved: false };
-      });
-    });
-  } else {
-    $("btn-add-node").classList.add("hidden");
-    $("btn-run-flow").classList.remove("hidden");
-    const flow = project.flows[0];
-    if (!flow) {
-      svg.innerHTML = `<text x="30" y="100" fill="#868a91">No flows found in flows/.</text>`;
-      return;
-    }
-    const execMap = new Map((state.flowRun?.steps ?? []).map((s) => [s.nodeId, s]));
-    const posMap = new Map(flow.nodes.map((n, i) => [n.id, n.position ?? { x: 30 + i * 180, y: 85 }]));
-    const defs = `<defs><marker id="farr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#3574f0"/></marker></defs>`;
-    const edges = flow.edges
-      .map((e) => {
-        const a = posMap.get(e.from), b = posMap.get(e.to);
-        if (!a || !b) return "";
-        const x1 = a.x + 150, y1 = a.y + 34, x2 = b.x - 5, y2 = b.y + 34, mx = (x1 + x2) / 2;
-        return `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="#3574f0" stroke-width="1.8" marker-end="url(#farr)"/>`;
-      })
-      .join("");
-    const nodes = flow.nodes
-      .map((n) => {
-        const p = posMap.get(n.id);
-        const step = execMap.get(n.id);
-        const stroke = step ? (step.status === "ok" ? "#57965c" : "#db5c5c") : "#525660";
-        return `
-          <g class="node-box" transform="translate(${p.x}, ${p.y})">
-            <rect width="150" height="68" rx="6" fill="#25272b" stroke="${stroke}" stroke-width="1.6"/>
-            <text x="10" y="19" fill="#e09f3e" font-size="9" font-weight="700">${n.type.toUpperCase()}</text>
-            <text x="10" y="39" fill="#dfe1e5" font-size="12" font-weight="600">${n.label}</text>
-            <text x="10" y="56" fill="#868a91" font-size="10">${step ? `✓ Step #${step.step} · ${step.durationMs}ms` : "Ready"}</text>
-          </g>`;
-      })
-      .join("");
-    svg.innerHTML = defs + edges + nodes;
   }
+  layout();
 }
 
-// --- Right Tool Window Renderer (Inspector / Harness / Models & MCP / Git) ---
-
-function renderRightPanel() {
-  if (state.rightTool === "chat") return renderChatTool();
-  if (state.rightTool === "harness") return renderHarnessTool();
-  if (state.rightTool === "models") return renderModelsTool();
-  if (state.rightTool === "git") return renderGitTool();
-  return renderLifecycleInspector();
+async function closeTab(tab) {
+  if (dirty(tab)) {
+    const discard = await confirmDialog("Unsaved changes", `Discard your changes to ${tab}?`, "Discard");
+    if (!discard) return;
+  }
+  const index = state.tabs.indexOf(tab);
+  state.tabs.splice(index, 1);
+  state.files.get(tab)?.model.dispose();
+  state.files.delete(tab);
+  state.lint.delete(tab);
+  if (state.active === tab) await activate(state.tabs[Math.max(0, index - 1)] ?? null);
+  else renderTabs();
 }
 
-function renderChatTool() {
-  $("inspector-title").textContent = "AI Coworker Chat";
-  $("inspector-subtitle").textContent = "Claude · Gemini · Local Ollama · Client VPC";
-  const models = state.data.project.manifest.models ?? [];
-  const options = [
-    ...models.map((m) => `<option value="${m.id}">${m.id} (${m.provider}: ${m.model})</option>`),
-    `<option value="claude-sonnet">Claude Sonnet (Anthropic)</option>`,
-    `<option value="gemini-pro">Gemini Pro (Google)</option>`,
-  ].join("");
+/** Opens the Build workspace on a canvas. */
+async function openView(which) {
+  state.canvas = which === FLOW ? "flow" : "graph";
+  state.workspace = "build";
+  if (state.view === "code") state.view = "visual";
+  layout();
+}
 
-  $("inspector-content").innerHTML = `
-    <div class="panel-box" style="display:flex;flex-direction:column;gap:6px;flex:1;">
-      <select id="chat-model-select" class="ide-select">${options}</select>
-      <div id="chat-messages" style="display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto;max-height:420px;">
-        ${state.chatHistory
-          .map(
-            (m) => `
-          <div class="panel-box ${m.role === "user" ? "" : "box-ok"}" style="background:var(--bg);margin:0;">
-            <div class="muted" style="margin-bottom:3px;font-weight:700;">${m.role === "user" ? "You" : `AI (${escapeHtml(m.provider || "aide")})`}</div>
-            <div style="white-space:pre-wrap;font-size:11.5px;line-height:1.45;user-select:text;">${escapeHtml(m.text)}</div>
-          </div>`
-          )
-          .join("")}
-      </div>
-      <div class="form-stack">
-        <input id="chat-input" class="ide-input" placeholder="Ask Claude/Gemini/AIDE Coworker… (Press Enter)" />
-        <button id="btn-chat-send" class="tb-btn tb-primary">Send Message</button>
-      </div>
-    </div>`;
+function setView(view) {
+  state.view = view;
+  state.workspace = "build";
+  if (view !== "visual" && !state.active) {
+    const entry = state.canvas === "flow" ? flow()?.filePath : graph()?.entryFile;
+    if (entry) return openFile(entry);
+  }
+  layout();
+}
 
-  const sendChat = async () => {
-    const input = $("chat-input");
-    const msg = input.value.trim();
-    if (!msg) return;
-    const modelId = $("chat-model-select").value;
-    state.chatHistory.push({ role: "user", text: msg });
-    input.value = "";
-    renderChatTool();
-    try {
-      const res = await api("/api/chat", {
-        method: "POST",
-        body: JSON.stringify({ message: msg, modelId, activeFile: state.activeFile }),
-      });
-      state.chatHistory.push({ role: "assistant", provider: res.provider, text: res.reply });
-    } catch (err) {
-      state.chatHistory.push({ role: "assistant", provider: "error", text: err.message });
-    }
-    renderChatTool();
-    const box = $("chat-messages");
-    if (box) box.scrollTop = box.scrollHeight;
+function go(workspace) {
+  state.workspace = workspace;
+  layout();
+}
+
+/** Applies the current workspace and view to the page. */
+function layout() {
+  const build = state.workspace === "build";
+  $("build").hidden = !build;
+  $("page").hidden = build;
+  $("canvas-pane").hidden = state.view === "code";
+  $("code-pane").hidden = state.view === "visual";
+  document.querySelector('[data-sash="split"]').hidden = state.view !== "split";
+  renderBuildBar();
+  renderToolbar();
+  renderRail();
+  renderTabs();
+  renderLeft();
+  renderBottom();
+  renderStatus();
+  if (build) drawCanvas();
+  else renderPage();
+}
+
+let pageSeq = 0;
+async function renderPage() {
+  const seq = ++pageSeq;
+  const workspace = state.workspace;
+  const ctx = {
+    project: project(),
+    policy: state.data.policy,
+    state,
+    actions: {
+      go,
+      refresh,
+      openFile: guard(openFile),
+      redraw: guard(renderPage),
+      runEval: guard((id) => commands.eval(id)),
+      runPolicy: guard(() => commands.policy()),
+      pack: guard(() => commands.deploy(false)),
+      forcePack: guard(async () => (await confirmDialog("Force pack", "Package even if quality gates fail?", "Force pack")) && commands.deploy(true)),
+    },
   };
-
-  $("btn-chat-send")?.addEventListener("click", sendChat);
-  $("chat-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); sendChat(); }
-  });
+  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage }[workspace];
+  if (!page) return;
+  const content = await page(ctx);
+  if (seq !== pageSeq || workspace !== state.workspace) return;
+  const scroll = $("page").scrollTop;
+  $("page").replaceChildren(...content.flat().filter(Boolean));
+  $("page").scrollTop = scroll;
 }
 
-function renderLifecycleInspector() {
-  const { project, policy } = state.data;
-  const el = $("inspector-content");
-  const title = $("inspector-title");
-  const sub = $("inspector-subtitle");
+// ---------------------------------------------------------------- validation
 
-  if (state.phase === "discover") {
-    title.textContent = "1. Discover";
-    sub.textContent = "Client systems, datasets & IAM permissions";
-    const disc = project.discovery[0];
-    el.innerHTML = `
-      <div class="panel-box">
-        <h4>Client Systems (${disc?.systems.length ?? 0})</h4>
-        ${(disc?.systems ?? [])
-          .map((s) => `<div class="kv-row"><span><strong>${s.name}</strong> <span class="muted">${s.kind}</span></span><span class="status-tag ${s.pii ? "tag-warn" : "tag-ok"}">${s.access}${s.pii ? " · PII" : ""}</span></div>`)
-          .join("")}
-      </div>
-      <div class="panel-box">
-        <h4>IAM Permissions</h4>
-        ${(disc?.permissions ?? [])
-          .map((p) => `<div class="kv-row"><span>${p.system}</span><span class="status-tag ${p.status === "approved" ? "tag-ok" : "tag-warn"}">${p.status}</span></div>`)
-          .join("")}
-      </div>`;
-    return;
-  }
+let lintTimer;
+function lint(path, delay = 0) {
+  clearTimeout(lintTimer);
+  lintTimer = setTimeout(async () => {
+    const file = state.files.get(path);
+    if (!file) return;
+    const content = file.model.getValue();
+    const res = await api("/api/lint", { path, content }).catch(() => null);
+    if (!res || file.model.isDisposed() || file.model.getValue() !== content) return;
+    state.lint.set(path, res.issues);
+    markDiagnostics();
+    renderTabs();
+    renderStatus();
+    renderBottom();
+  }, delay);
+}
 
-  if (state.phase === "build") {
-    title.textContent = "2. Build — Flow Step I/O";
-    sub.textContent = "Canvas ↔ Code sync & formatted JSON inspection";
-    const graph = project.graphs[0];
-    el.innerHTML = `
-      <div class="panel-box">
-        <h4>Agent Graph (${graph?.entryFile ?? "—"})</h4>
-        <div class="kv-row"><span>Nodes / Edges</span><strong>${graph?.nodes.length ?? 0} / ${graph?.edges.length ?? 0}</strong></div>
-        <div class="kv-row"><span>Runtime</span><strong>${graph?.runtime ?? "—"}</strong></div>
-      </div>
-      <div class="panel-box">
-        <h4>n8n Flow Step I/O <button id="btn-run-flow-inline" class="mini-btn mini-run">▶ Run</button></h4>
-        ${
-          state.flowRun
-            ? state.flowRun.steps
-                .map(
-                  (s) => `
-              <details class="step-accordion" open>
-                <summary>
-                  <span>#${s.step} ${escapeHtml(s.label)} <span class="muted">(${s.type})</span></span>
-                  <span class="status-tag tag-ok">${s.durationMs}ms</span>
-                </summary>
-                <div class="step-io-body">
-                  <div class="io-label">Input</div>
-                  <pre class="json-box">${escapeHtml(JSON.stringify(s.input, null, 2))}</pre>
-                  <div class="io-label">Output</div>
-                  <pre class="json-box">${escapeHtml(JSON.stringify(s.output, null, 2))}</pre>
-                </div>
-              </details>`
-                )
-                .join("")
-            : `<p class="muted">Click "▶ Run" to execute the n8n flow and inspect formatted Input/Output JSON per step.</p>`
-        }
-      </div>`;
-    $("btn-run-flow-inline")?.addEventListener("click", () => $("btn-run-flow").click());
-    return;
-  }
+const formatCurrent = guard(async () => {
+  const path = state.active;
+  if (!path) return;
+  const file = state.files.get(path);
+  const res = await api("/api/format", { path, content: file.model.getValue() });
+  if (res.content === file.model.getValue()) return toast("Already formatted");
+  file.model.pushEditOperations([], [{ range: file.model.getFullModelRange(), text: res.content }], () => null);
+  toast("Formatted");
+});
 
-  if (state.phase === "evaluate") {
-    title.textContent = "3. Evaluate";
-    sub.textContent = "Regression suite & canvas node attribution";
-    const run = state.evalRun;
-    if (!run) {
-      el.innerHTML = `<div class="panel-box"><p class="muted">Click "Run Evals" in the toolbar.</p></div>`;
-      return;
+const autoSaveTimers = new Map();
+const autoSaveOn = () => localStorage.getItem("aide.autosave") === "on";
+
+function scheduleAutoSave(path) {
+  clearTimeout(autoSaveTimers.get(path));
+  if (autoSaveOn()) autoSaveTimers.set(path, setTimeout(guard(() => state.files.has(path) && dirty(path) && save(path, true)), 1200));
+}
+
+function toggleAutoSave() {
+  localStorage.setItem("aide.autosave", autoSaveOn() ? "off" : "on");
+  toast(`Auto Save ${autoSaveOn() ? "on" : "off"}`);
+  if (autoSaveOn()) for (const path of state.files.keys()) scheduleAutoSave(path);
+}
+
+const absolutePath = (relPath) => `${project().rootDir.replace(/\/$/, "")}/${relPath}`;
+
+async function save(path = state.active, quiet = false) {
+  if (!path) return;
+  const file = state.files.get(path);
+  const content = file.model.getValue();
+  await api("/api/file", { path, content }, "PUT");
+  file.saved = content;
+  await refresh();
+  if (!quiet) toast(`Saved ${path}`);
+}
+
+async function saveAll() {
+  for (const path of [...state.files.keys()]) if (dirty(path)) await save(path);
+}
+
+/** Re-reads files that changed on disk (canvas sync, model settings) unless the user has edits. */
+async function reloadCleanFiles() {
+  for (const [path, file] of state.files) {
+    if (dirty(path)) continue;
+    const res = await api(`/api/file?path=${encodeURIComponent(path)}`).catch(() => null);
+    if (res && res.content !== file.saved) {
+      file.saved = res.content;
+      file.model.setValue(res.content);
     }
-    const pct = Math.round(run.passRate * 100);
-    const topFailure = Object.entries(run.failuresByNode)[0];
-    el.innerHTML = `
-      <div class="panel-box ${run.status === "passed" ? "box-ok" : "box-err"}">
-        <h4>${run.suiteName} <span class="status-tag ${run.status === "passed" ? "tag-ok" : "tag-err"}">${pct}%</span></h4>
-        <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${run.status === "passed" ? "var(--green)" : "var(--red)"}"></div></div>
-        <div class="kv-row"><span>Passed</span><strong>${run.passed} / ${run.total}</strong></div>
-        <div class="kv-row"><span>Threshold</span><strong>${Math.round(run.passThreshold * 100)}%</strong></div>
-        <div class="kv-row"><span>Latency / Cost</span><strong>${run.totalLatencyMs}ms · $${run.totalCostUsd}</strong></div>
-        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
-          <button id="btn-open-harness-link" class="tb-btn tb-primary">Open Harness</button>
-          <button id="btn-edit-eval-yaml" class="tb-btn">Edit Eval Gate (YAML)</button>
-          ${topFailure ? `<button id="btn-jira-hook" class="tb-btn">Open Jira Ticket</button>` : ""}
-        </div>
-      </div>
-      <div class="panel-box ${policy.passed ? "box-ok" : "box-err"}">
-        <h4>Guardrails &amp; PII <span class="status-tag ${policy.passed ? "tag-ok" : "tag-err"}">${policy.passed ? "OK" : `${policy.errors} ERR`}</span></h4>
-        <p class="muted">${policy.checkedRules} policy rules checked across policies/</p>
-      </div>`;
-    $("btn-open-harness-link")?.addEventListener("click", () => setRightTool("harness"));
-    $("btn-edit-eval-yaml")?.addEventListener("click", () => {
-      const evalPath = project.evals[0]?.filePath ?? "evals/claims.yaml";
-      openFile(evalPath, 1);
-    });
-    $("btn-jira-hook")?.addEventListener("click", async () => {
-      const res = await api("/api/hooks/trigger", {
-        method: "POST",
-        body: JSON.stringify({ event: "eval.failed", payload: { suiteId: run.suiteId, node: topFailure[0], failed: topFailure[1] } }),
-      });
-      toast(res.results[0]?.message ?? "Jira hook triggered");
-    });
-    return;
-  }
-
-  if (state.phase === "harden") {
-    title.textContent = "4. Harden";
-    sub.textContent = "Guardrails, policies & data contracts";
-    el.innerHTML = `
-      <div class="panel-box ${policy.passed ? "box-ok" : "box-err"}">
-        <h4>Guardrail Summary</h4>
-        <div class="kv-row"><span>Rules Checked</span><strong>${policy.checkedRules}</strong></div>
-        <div class="kv-row"><span>Errors / Warnings</span><strong>${policy.errors} / ${policy.warnings}</strong></div>
-      </div>
-      <div class="panel-box">
-        <h4>Data Contracts (${project.contracts.length})</h4>
-        ${project.contracts.map((c) => `<div class="kv-row"><span>${c.name}</span><span class="muted">v${c.version}</span></div>`).join("")}
-      </div>`;
-    return;
-  }
-
-  if (state.phase === "deploy") {
-    title.textContent = "5. Deploy";
-    sub.textContent = "Release gates & air-gap VPC packaging";
-    const target = project.deployTargets[0];
-    el.innerHTML = `
-      <div class="panel-box">
-        <h4>Target: ${target?.name ?? "—"}</h4>
-        <div class="kv-row"><span>Environment</span><strong>${target?.environment ?? "—"}</strong></div>
-        <div class="kv-row"><span>Namespace</span><strong>${target?.namespace ?? "—"}</strong></div>
-        <div style="display:flex;gap:6px;margin-top:8px;">
-          <button id="btn-deploy-pack" class="tb-btn tb-primary">Pack Release</button>
-          <button id="btn-deploy-force" class="tb-btn">Force Pack</button>
-        </div>
-      </div>
-      ${
-        state.deployResult
-          ? `<div class="panel-box ${state.deployResult.status === "packaged" ? "box-ok" : "box-err"}">
-              <h4>Status: ${state.deployResult.status}</h4>
-              ${state.deployResult.gates.map((g) => `<div class="kv-row"><span>${g.name}</span><span class="status-tag ${g.passed ? "tag-ok" : "tag-err"}">${g.passed ? "PASS" : "BLOCKED"}</span></div>`).join("")}
-              ${state.deployResult.files.length ? `<pre class="json-box" style="margin-top:6px;">${state.deployResult.files.join("\n")}</pre>` : ""}
-            </div>`
-          : ""
-      }`;
-    $("btn-deploy-pack")?.addEventListener("click", () => runDeploy(false));
-    $("btn-deploy-force")?.addEventListener("click", () => runDeploy(true));
-    return;
-  }
-
-  if (state.phase === "operate") {
-    title.textContent = "6. Operate";
-    sub.textContent = "Recent traces & cost telemetry";
-    const runs = state.data.recentRuns ?? [];
-    el.innerHTML = `
-      <div class="panel-box">
-        <h4>Recent Eval Runs (${runs.length})</h4>
-        ${runs.map((r) => `<div class="kv-row"><span>${r.suiteId}</span><span>${r.passed}/${r.total} · $${r.totalCostUsd}</span></div>`).join("") || `<p class="muted">No runs recorded yet.</p>`}
-      </div>`;
   }
 }
 
-function renderHarnessTool() {
-  $("inspector-title").textContent = "Test & Eval Harness";
-  $("inspector-subtitle").textContent = "Inspect individual test cases, inputs & node traces";
-  const run = state.evalRun;
-  if (!run) {
-    $("inspector-content").innerHTML = `<div class="panel-box"><p class="muted">Run Evals first to inspect test cases.</p></div>`;
-    return;
-  }
-  const filtered = run.cases.filter((c) =>
-    state.harnessFilter === "failed" ? !c.passed : state.harnessFilter === "passed" ? c.passed : true
-  );
-  $("inspector-content").innerHTML = `
-    <div class="panel-box">
-      <h4>
-        <span>Cases (${filtered.length}/${run.total})</span>
-        <div class="pane-actions">
-          <button class="mini-btn ${state.harnessFilter === "all" ? "mini-primary" : ""}" data-hf="all">All</button>
-          <button class="mini-btn ${state.harnessFilter === "passed" ? "mini-primary" : ""}" data-hf="passed">Pass</button>
-          <button class="mini-btn ${state.harnessFilter === "failed" ? "mini-primary" : ""}" data-hf="failed">Fail</button>
-        </div>
-      </h4>
-      ${filtered
-        .slice(0, 15)
-        .map(
-          (c) => `
-        <details class="step-accordion">
-          <summary>
-            <span>${c.caseId} <span class="muted">(${c.latencyMs}ms)</span></span>
-            <span class="status-tag ${c.passed ? "tag-ok" : "tag-err"}">${c.passed ? "PASS" : "FAIL"}</span>
-          </summary>
-          <div class="step-io-body">
-            <div class="io-label">Input</div>
-            <pre class="json-box">${escapeHtml(JSON.stringify(c.input, null, 2))}</pre>
-            <div class="io-label">Output</div>
-            <pre class="json-box">${escapeHtml(JSON.stringify(c.output, null, 2))}</pre>
-          </div>
-        </details>`
-        )
-        .join("")}
-    </div>`;
+const allProblems = () => {
+  const open = [...state.lint].flatMap(([file, issues]) => issues.map((i) => ({ ...i, file })));
+  const seen = new Set(open.map((i) => `${i.file}:${i.message}`));
+  const project_ = [
+    ...state.data.validation.issues.map((i) => ({ severity: i.severity, file: i.file, line: 1, column: 1, message: i.message })),
+    ...state.data.policy.diagnostics,
+  ].filter((i) => !seen.has(`${i.file}:${i.message}`));
+  return [...open, ...project_];
+};
 
-  $("inspector-content").querySelectorAll("[data-hf]").forEach((b) => {
-    b.addEventListener("click", () => {
-      state.harnessFilter = b.dataset.hf;
-      renderHarnessTool();
-    });
-  });
+function markDiagnostics() {
+  const file = state.files.get(state.active);
+  if (!file) return;
+  const markers = allProblems()
+    .filter((d) => d.file === state.active)
+    .map((d) => ({
+      startLineNumber: d.line,
+      endLineNumber: d.line,
+      startColumn: d.column,
+      endColumn: d.column + 40,
+      message: d.ruleId ? `${d.ruleId}: ${d.message}` : d.message,
+      severity: d.severity === "error" ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+    }));
+  monaco.editor.setModelMarkers(file.model, "aide", markers);
 }
 
-function renderModelsTool() {
-  $("inspector-title").textContent = "Models & MCP Connectivity";
-  $("inspector-subtitle").textContent = "Configure LLMs, VPC endpoints & MCP servers in aide.yaml";
-  const { manifest } = state.data.project;
-  const models = manifest.models ?? [];
-  const connectors = [...(manifest.tools ?? []), ...(manifest.connectors ?? [])];
+// ---------------------------------------------------------------- data
 
-  $("inspector-content").innerHTML = `
-    <div class="panel-box">
-      <h4>LLM Models (${models.length})</h4>
-      ${models
-        .map((m) => {
-          const ping = state.pingResults[m.id];
-          return `
-            <div class="kv-row">
-              <span><strong>${m.id}</strong> <span class="muted">${m.provider} · ${m.model}</span></span>
-              <button class="mini-btn" data-ping-id="${m.id}" data-ping-url="${m.endpoint ?? ""}">Ping</button>
-            </div>
-            ${ping ? `<div class="muted" style="padding-bottom:4px;color:${ping.ok ? "#74c476" : "var(--red)"}">${ping.detail} (${ping.latencyMs}ms)</div>` : ""}
-          `;
-        })
-        .join("")}
-      <div class="form-stack">
-        <input id="add-model-id" class="ide-input" placeholder="Model ID (e.g. ollama-local)" />
-        <select id="add-model-provider" class="ide-select">
-          <option value="local">Local (Ollama / vLLM)</option>
-          <option value="client_endpoint">Client VPC Endpoint</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI</option>
-          <option value="google">Google Gemini</option>
-        </select>
-        <input id="add-model-name" class="ide-input" placeholder="Model name (e.g. qwen2.5-coder:32b)" />
-        <input id="add-model-endpoint" class="ide-input" placeholder="Endpoint (e.g. http://127.0.0.1:11434/v1)" />
-        <button id="btn-add-model" class="tb-btn tb-primary">+ Add Model to aide.yaml</button>
-      </div>
-    </div>
-
-    <div class="panel-box">
-      <h4>Tools &amp; MCP Connectors (${connectors.length})</h4>
-      ${connectors
-        .map((c) => {
-          const ep = c.endpoint ?? c.server ?? "";
-          const ping = state.pingResults[c.id];
-          return `
-            <div class="kv-row">
-              <span><strong>${c.id}</strong> <span class="muted">${c.type}</span></span>
-              <button class="mini-btn" data-ping-id="${c.id}" data-ping-url="${ep}">Test</button>
-            </div>
-            ${ping ? `<div class="muted" style="padding-bottom:4px;color:${ping.ok ? "#74c476" : "var(--red)"}">${ping.detail} (${ping.latencyMs}ms)</div>` : ""}
-          `;
-        })
-        .join("")}
-      <div class="form-stack">
-        <input id="add-conn-id" class="ide-input" placeholder="Connector ID (e.g. github-mcp)" />
-        <select id="add-conn-type" class="ide-select">
-          <option value="mcp">MCP Server</option>
-          <option value="jira">Jira</option>
-          <option value="slack">Slack</option>
-          <option value="git">Git</option>
-          <option value="otel">OpenTelemetry</option>
-          <option value="webhook">Webhook</option>
-        </select>
-        <input id="add-conn-endpoint" class="ide-input" placeholder="Endpoint / URL" />
-        <button id="btn-add-conn" class="tb-btn tb-primary">+ Add Connector</button>
-      </div>
-    </div>`;
-
-  $("inspector-content").querySelectorAll("[data-ping-id]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const res = await api("/api/connectivity/test", {
-        method: "POST",
-        body: JSON.stringify({ id: btn.dataset.pingId, endpoint: btn.dataset.pingUrl }),
-      });
-      state.pingResults[btn.dataset.pingId] = res;
-      renderModelsTool();
-    });
-  });
-
-  $("btn-add-model")?.addEventListener("click", async () => {
-    const id = $("add-model-id").value.trim();
-    const model = $("add-model-name").value.trim();
-    if (!id || !model) return toast("Model ID and name are required");
-    const res = await api("/api/models/add", {
-      method: "POST",
-      body: JSON.stringify({
-        id,
-        provider: $("add-model-provider").value,
-        model,
-        endpoint: $("add-model-endpoint").value.trim() || undefined,
-      }),
-    });
-    state.data.project = res.project;
-    renderSidebarMeta();
-    renderModelsTool();
-    toast(`Added model "${id}" to aide.yaml`);
-  });
-
-  $("btn-add-conn")?.addEventListener("click", async () => {
-    const id = $("add-conn-id").value.trim();
-    if (!id) return toast("Connector ID is required");
-    const res = await api("/api/connectors/add", {
-      method: "POST",
-      body: JSON.stringify({
-        id,
-        type: $("add-conn-type").value,
-        endpoint: $("add-conn-endpoint").value.trim() || undefined,
-      }),
-    });
-    state.data.project = res.project;
-    renderSidebarMeta();
-    renderModelsTool();
-    toast(`Added connector "${id}" to aide.yaml`);
-  });
+async function refresh() {
+  const [data, tree] = await Promise.all([api("/api/project"), api("/api/tree")]);
+  state.data = data;
+  state.recentRuns = data.recentRuns;
+  state.tree = tree.tree;
+  state.agentId ??= data.project.graphs[0]?.agentId;
+  state.flowId ??= data.project.flows[0]?.id;
+  if (!data.project.manifest.models?.some((m) => m.id === state.modelId)) {
+    state.modelId = data.project.manifest.models?.[0]?.id ?? null;
+  }
+  await reloadCleanFiles();
+  renderAll();
 }
 
-function renderGitTool() {
-  $("inspector-title").textContent = "Git Version Control";
-  const g = state.git ?? { isRepo: false, branch: "—", changes: [], commits: [], diff: "" };
-  $("inspector-subtitle").textContent = g.isRepo ? `Branch: ${g.branch}` : "Not a git repository";
-  $("git-branch-top").textContent = `⎇ ${g.branch}`;
-  $("status-branch").textContent = `⎇ ${g.branch}`;
+// ---------------------------------------------------------------- commands
 
-  if (!g.isRepo) {
-    $("inspector-content").innerHTML = `<div class="panel-box"><p class="muted">Initialize git in this project folder to enable Source Control.</p></div>`;
-    return;
+const RUN_CONFIGS = {
+  file: "Run current file",
+  flow: "Run automation flow",
+  agent: "Run agent (Python)",
+  eval: "Run eval suite (simulated)",
+  policy: "Check guardrails",
+  deploy: "Pack release",
+};
+
+function showRun(run) {
+  state.run = run;
+  state.step = Math.max(0, run.steps.findIndex((s) => s.status === "err"));
+  // Pages already show their results; keep the dock for Build.
+  if (state.workspace === "build") state.bottom = "run";
+  renderBottom();
+  drawCanvas();
+}
+
+function log(...lines) {
+  state.log.push(...lines);
+  if (state.log.length > 500) state.log.splice(0, state.log.length - 500);
+  if (state.bottom === "terminal") renderBottom();
+}
+
+/** Runs a file or crate check and shows its console output. */
+const runTool = guard(async (verb, url, path) => {
+  if (dirty(path)) await save(path);
+  toast(`${verb} ${path}…`);
+  showConsole(await api(url, { path }));
+});
+
+function showConsole(res) {
+  state.run = { kind: "text", title: `${res.command} — ${res.code === 0 ? "ok" : `exit ${res.code}`} in ${(res.durationMs / 1000).toFixed(1)}s`, status: res.code === 0 ? "ok" : "err", steps: [], out: res.stdout, err: res.stderr };
+  state.workspace = "build";
+  state.bottom = "run";
+  layout();
+}
+
+const commands = {
+  file: (path = state.active) => (/\.(py|rs)$/.test(path ?? "") ? runTool("Running", "/api/run-file", path) : toast("Open a .py or .rs file first", "err")),
+  check: (path) => runTool("Checking", "/api/crate-check", path),
+  async flow(id = state.flowId) {
+    const res = await api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } });
+    state.flowId = res.flowId;
+    log(`flow ${res.flowId}: ${res.status}, ${res.steps.length} step(s)`);
+    await openView(FLOW);
+    showRun({
+      kind: "flow",
+      title: `Flow: ${res.flowName} — ${res.status} (actions are simulated)`,
+      steps: res.steps.map((s) => ({ nodeId: s.nodeId, name: s.label, meta: `${s.type} · ${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error })),
+    });
+  },
+  async agent() {
+    const input = await askJson("Run agent graph", "Initial state (JSON)", localStorage.getItem("aide.input") ?? '{\n  "policy_id": "POL-20001",\n  "claim_type": "auto",\n  "amount": 12500\n}');
+    if (input === null) return;
+    await saveAll();
+    const res = await api("/api/agent/run", { agentId: state.agentId, input });
+    log(`agent ${res.agentId}: ${res.status}${res.error ? ` — ${res.error}` : ""}`, ...(res.logs ? [res.logs] : []));
+    await openView(GRAPH);
+    showRun({
+      kind: "agent",
+      title: `Agent: ${res.agentId} — ${res.status}`,
+      steps: res.steps.length
+        ? res.steps.map((s) => ({ nodeId: s.nodeId, name: s.nodeId, meta: `${s.durationMs} ms`, status: s.status === "ok" ? "ok" : "err", input: s.input, output: s.output, error: s.error }))
+        : [{ name: "runner", meta: "", status: "err", input, output: res.logs, error: res.error ?? "No nodes were executed" }],
+    });
+  },
+  async eval(suiteId) {
+    await saveAll();
+    const run = await api("/api/eval/run", { suiteId: suiteId ?? project().evals[0]?.id });
+    state.evalRun = run;
+    log(`eval ${run.suiteId}: ${run.passed}/${run.total} passed (simulated runner)`);
+    state.evalFilter = run.failed ? "failed" : "all";
+    state.caseId = null;
+    await refresh();
+    const ordered = [...run.cases].sort((a, b) => Number(a.passed) - Number(b.passed));
+    showRun({
+      kind: "eval",
+      title: `Eval: ${run.suiteName} — ${run.passed}/${run.total} passed (simulated: agent code is not executed)`,
+      steps: ordered.map((c) => ({ name: c.caseId, meta: c.failedNode ?? "passed", status: c.passed ? "ok" : "err", input: c.input, output: c.output, error: c.failureReason })),
+    });
+  },
+  async policy() {
+    await saveAll();
+    state.data.policy = await api("/api/policy/check", {});
+    const p = state.data.policy;
+    log(`policy check: ${p.passed ? "passed" : "failed"} (${p.errors} error(s), ${p.warnings} warning(s))`);
+    if (state.workspace === "build") state.bottom = "problems";
+    else if (state.workspace === "guard") renderPage();
+    markDiagnostics();
+    renderBottom();
+    renderStatus();
+    toast(`Guardrails ${p.passed ? "passed" : "failed"} — ${p.checkedRules} rules`);
+  },
+  async deploy(force = false) {
+    await saveAll();
+    const res = await api("/api/deploy/pack", { targetId: project().deployTargets[0]?.id, force });
+    state.deploy = res;
+    log(`deploy ${res.targetId}: ${res.status}`);
+    await refresh();
+    showRun({
+      kind: "deploy",
+      title: `Release: ${res.targetId} — ${res.status}`,
+      steps: res.gates.map((g) => ({ name: g.name, meta: g.passed ? "passed" : "blocked", status: g.passed ? "ok" : "err", input: { gate: g.name }, output: { detail: g.detail, bundle: res.files.length ? res.bundleDir : null, files: res.files } })),
+    });
+  },
+};
+
+const runSelected = guard(async () => {
+  if (state.busy) return;
+  state.busy = true;
+  renderToolbar();
+  try {
+    await commands[state.runConfig]();
+  } finally {
+    state.busy = false;
+    renderToolbar();
   }
+});
 
-  $("inspector-content").innerHTML = `
-    <div class="panel-box">
-      <h4>Changes (${g.changes.length}) <button id="btn-git-refresh" class="mini-btn">↻</button></h4>
-      ${
-        g.changes.length === 0
-          ? `<p class="muted">Working tree clean.</p>`
-          : g.changes
-              .map((c) => `<div class="kv-row"><span style="font-family:var(--font-mono);font-size:11px;">${escapeHtml(c.file)}</span><span class="status-tag tag-warn">${escapeHtml(c.code)}</span></div>`)
-              .join("")
+function askJson(title, label, initial) {
+  return dialog(title, (done) => {
+    const input = h("textarea", { rows: 9, class: "mono", value: initial, spellcheck: "false" });
+    const error = h("div", { class: "err small" });
+    const submit = () => {
+      try {
+        const value = JSON.parse(input.value || "{}");
+        localStorage.setItem("aide.input", input.value);
+        done(value);
+      } catch (err) {
+        error.textContent = err.message;
       }
-      <div class="form-stack">
-        <input id="git-commit-msg" class="ide-input" placeholder="Commit message (e.g. feat: update policy)" />
-        <button id="btn-git-commit" class="tb-btn tb-primary">Commit All Changes</button>
-      </div>
-    </div>
-    ${
-      g.diff
-        ? `<div class="panel-box"><h4>Working Diff</h4><pre class="json-box">${escapeHtml(g.diff)}</pre></div>`
-        : ""
-    }
-    <div class="panel-box">
-      <h4>Recent Commits</h4>
-      ${g.commits
-        .map((c) => `<div class="kv-row"><span><strong style="font-family:var(--font-mono);color:var(--accent)">${c.hash}</strong> ${escapeHtml(c.message)}</span><span class="muted">${c.when}</span></div>`)
-        .join("")}
-    </div>`;
-
-  $("btn-git-refresh")?.addEventListener("click", () => setRightTool("git"));
-  $("btn-git-commit")?.addEventListener("click", async () => {
-    const message = $("git-commit-msg").value.trim();
-    if (!message) return toast("Enter a commit message");
-    try {
-      await api("/api/git/commit", { method: "POST", body: JSON.stringify({ message }) });
-      toast(`Committed: ${message}`);
-      await setRightTool("git");
-    } catch (err) {
-      toast(err.message);
-    }
+    };
+    return {
+      body: [h("label", { class: "field" }, h("span", {}, label), input), h("div", { class: "dim small" }, "This executes the agent's Python handlers on this machine."), error],
+      actions: [button("Cancel", () => done(null)), button("Run", submit, "primary")],
+      focus: input,
+    };
   });
 }
 
-// --- Actions ---
-
-async function runEvals() {
-  logTerminal("$ aide eval run --suite claims\nRunning...");
-  const run = await api("/api/eval/run", {
-    method: "POST",
-    body: JSON.stringify({ suiteId: state.data.project.evals[0]?.id }),
-  });
-  state.evalRun = run;
-  state.data = await api("/api/project");
-  $("status-eval").textContent = `Evals: ${run.passed}/${run.total} (${Math.round(run.passRate * 100)}%)`;
-  logTerminal(`$ aide eval run --suite ${run.suiteId}\nResult: ${run.passed}/${run.total} passed (${Math.round(run.passRate * 100)}%) — ${run.status.toUpperCase()}`);
-  renderCanvas();
-  renderRightPanel();
+async function terminal(line) {
+  const text = line.trim().replace(/^aide\s+/, "");
+  if (!text) return;
+  state.history.push(line);
+  log(`$ aide ${text}`);
+  const [cmd, sub, arg] = text.split(/\s+/);
+  if (cmd === "clear") {
+    state.log = [];
+    renderBottom();
+  } else if (cmd === "eval") await commands.eval(text.match(/--suite\s+(\S+)/)?.[1]);
+  else if (cmd === "policy") await commands.policy();
+  else if (cmd === "flow") await commands.flow(arg ?? state.flowId);
+  else if (cmd === "deploy") await commands.deploy(text.includes("--force"));
+  else if (cmd === "agent") await commands.agent();
+  else if (cmd === "models") await testModels();
+  else if (cmd === "connect") await checkConnections();
+  else if (cmd === "validate") {
+    await refresh();
+    const v = state.data.validation;
+    log(`validated ${v.checkedFiles} file(s): ${v.valid ? "OK" : "FAILED"}`, ...v.issues.map((i) => `  ${i.file}: ${i.message}`));
+  } else if (cmd === "help") {
+    log("validate · eval run [--suite id] · policy check · flow run <id> · agent run · deploy pack [--force] · models test · connect check · clear");
+  } else log(`Not an aide command: ${cmd}. This terminal only runs aide commands — type help.`);
 }
 
-async function runDeploy(force) {
-  const targetId = state.data.project.deployTargets[0]?.id;
-  const res = await api("/api/deploy/pack", { method: "POST", body: JSON.stringify({ targetId, force }) });
-  state.deployResult = res;
-  toast(`Deploy pack: ${res.status}`);
-  renderRightPanel();
-}
+// ---------------------------------------------------------------- context menus
 
-async function saveCurrentFile(silent = false) {
-  if (!state.activeFile) return;
-  if (state.autoSaveTimer) {
-    clearTimeout(state.autoSaveTimer);
-    state.autoSaveTimer = null;
+const contextMenu = (e, items) => {
+  e.preventDefault();
+  e.stopPropagation();
+  popupMenu(e.clientX, e.clientY, items);
+};
+const copyText = (text) => navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Clipboard is not available", "err"));
+
+function entryMenu(node) {
+  const p = project();
+  const items = [];
+  if (!node) {
+    return [["New file…", () => newEntry("newFile")], ["New folder…", () => newEntry("newFolder")], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Collapse all", () => { state.expanded.clear(); renderLeft(); }], ["Reload from disk", guard(refresh)]];
   }
-  const res = await api("/api/file", {
-    method: "PUT",
-    body: JSON.stringify({ path: state.activeFile, content: $("code-editor").value }),
-  });
-  state.dirty = false;
+  if (node.type === "file") {
+    items.push(["Open", guard(() => openFile(node.path))]);
+    const agent = p.manifest.agents.find((a) => a.entry === node.path);
+    const flowSpec = p.flows.find((x) => x.filePath === node.path);
+    const suite = p.evals.find((x) => x.filePath === node.path);
+    if (agent) items.push(["Run agent", guard(() => { state.agentId = agent.id; return commands.agent(); })], ["Show agent graph", () => { state.agentId = agent.id; openView(GRAPH); }]);
+    if (flowSpec) items.push(["Run flow", guard(() => commands.flow(flowSpec.id))], ["Show flow canvas", () => { state.flowId = flowSpec.id; openView(FLOW); }]);
+    if (suite) items.push(["Run this eval suite", guard(() => commands.eval(suite.id))]);
+    items.push("-");
+  }
+  if (node.type === "file" && /\.(py|rs)$/.test(node.path)) items.push(["Run file", () => commands.file(node.path)], "-");
+  if (node.type === "dir") items.push(["New from algorithm…", () => newFromAlgorithm(node.path)], "-");
+  items.push(["New file…", () => newEntry("newFile")], ["New folder…", () => newEntry("newFolder")], "-", ["Rename…", renameEntry, "F2"]);
+  if (node.type === "file") items.push(["Duplicate…", duplicateEntry]);
+  items.push(["Copy relative path", () => copyText(node.path)], ["Copy absolute path", () => copyText(absolutePath(node.path))], ["Copy name", () => copyText(node.name)], "-", ["Delete…", deleteEntry, "Del"]);
+  return items;
+}
+
+const duplicateEntry = guard(async () => {
+  const entry = state.selected;
+  if (!entry || entry.type !== "file") return;
+  const suggestion = entry.path.replace(/(\.[^./]+)?$/, "-copy$1");
+  const path = await ask("Duplicate", "Path of the copy", suggestion);
+  if (!path) return;
+  const { content } = await api(`/api/file?path=${encodeURIComponent(entry.path)}`);
+  await api("/api/fs", { op: "newFile", path });
+  await api("/api/file", { path, content }, "PUT");
+  await refresh();
+  await openFile(path);
+});
+
+async function closeMany(tabs) {
+  for (const tab of tabs) await closeTab(tab);
+}
+
+function tabMenu(tab) {
+  const items = [["Close", () => closeTab(tab), "Alt+W"], ["Close others", () => closeMany(state.tabs.filter((t) => t !== tab))], ["Close all", () => closeMany([...state.tabs])]];
+  items.push("-", ["Save", guard(() => save(tab)), "Ctrl+S"], ["Copy relative path", () => copyText(tab)], ["Copy absolute path", () => copyText(absolutePath(tab))], ["Reveal in Project", () => reveal(tab)]);
+  return items;
+}
+
+function reveal(path) {
+  const parts = path.split("/");
+  parts.slice(0, -1).forEach((_, i) => state.expanded.add(parts.slice(0, i + 1).join("/")));
+  state.selected = { path, name: parts.at(-1), type: "file" };
+  state.left = true;
+  renderLeft();
+  renderRail();
+  $("left-window").querySelector(".tree-row.on")?.scrollIntoView({ block: "nearest" });
+}
+
+function stepMenu(step, index) {
+  const items = [["Show input and output", () => { state.step = index; renderBottom(); }], "-", ["Copy input", () => copyText(JSON.stringify(step.input, null, 2))], ["Copy output", () => copyText(JSON.stringify(step.output ?? step.error ?? null, null, 2))]];
+  const node = step.nodeId && state.run.kind === "agent" ? graph()?.nodes.find((n) => n.id === step.nodeId) : null;
+  if (node) items.push("-", ["Go to code", guard(() => openFile(graph().entryFile, node.line))]);
+  return items;
+}
+
+async function editNode(g, id) {
+  const node = g.nodes.find((n) => n.id === id);
+  const label = await ask("Rename node", "Label", node.label);
+  if (!label) return;
+  const next = structuredClone(g);
+  next.nodes.find((n) => n.id === id).label = label;
+  await saveGraph(next);
+}
+
+// ---------------------------------------------------------------- canvas
+
+async function saveGraph(next) {
+  const entry = next.entryFile;
+  if (dirty(entry)) await save(entry);
+  const res = await api("/api/graph", next, "PUT");
   state.data.project = res.project;
-  state.data.policy = res.policy;
-  renderEditorTabs();
-  renderDiagnosticBanner();
-  renderCanvas();
-  renderRightPanel();
-  $("sync-indicator").textContent = "Saved";
-  if (!silent) toast(`Saved ${state.activeFile}`);
+  await refresh();
 }
 
-function setupDragAndResize() {
-  window.addEventListener("mousemove", (ev) => {
-    if (!state.dragging) return;
-    const dx = (ev.clientX - state.dragging.startX) / state.zoom;
-    const dy = (ev.clientY - state.dragging.startY) / state.zoom;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) state.dragging.moved = true;
-    const graph = state.data.project.graphs[0];
-    const node = graph.nodes.find((n) => n.id === state.dragging.id);
-    if (node) {
-      node.position.x = Math.max(10, Math.round(state.dragging.origX + dx));
-      node.position.y = Math.max(10, Math.round(state.dragging.origY + dy));
-      renderCanvas();
-    }
-  });
-
-  window.addEventListener("mouseup", async () => {
-    if (!state.dragging) return;
-    const d = state.dragging;
-    state.dragging = null;
-    const graph = state.data.project.graphs[0];
-    const node = graph.nodes.find((n) => n.id === d.id);
-    if (!node) return;
-    if (!d.moved) {
-      openFile(graph.entryFile, node.line);
-      return;
-    }
-    const res = await api("/api/graph", { method: "PUT", body: JSON.stringify(graph) });
-    state.data.project = res.project;
-    if (state.activeFile === graph.entryFile) {
-      $("code-editor").value = res.updatedSource;
-      updateLineNumbers();
-    }
-    toast(`Synced "${node.label}" → ${graph.entryFile}`);
-  });
-
-  let resizing = false;
-  $("resizer-canvas").addEventListener("mousedown", () => { resizing = true; });
-  window.addEventListener("mousemove", (ev) => {
-    if (!resizing) return;
-    const top = $("canvas-panel").getBoundingClientRect().top;
-    $("canvas-panel").style.height = `${Math.max(150, Math.min(500, ev.clientY - top))}px`;
-  });
-  window.addEventListener("mouseup", () => { resizing = false; });
-}
-
-function setupModalsAndShortcuts() {
-  $("btn-new-file").addEventListener("click", () => openCreateModalForDir("file", ""));
-  $("btn-new-folder").addEventListener("click", () => openCreateModalForDir("dir", ""));
-  window.addEventListener("click", hideContextMenu);
-  window.addEventListener("scroll", hideContextMenu, true);
-  $("close-new-file").addEventListener("click", () => $("modal-new-file").classList.add("hidden"));
-  $("cancel-new-file").addEventListener("click", () => $("modal-new-file").classList.add("hidden"));
-  $("confirm-new-file").addEventListener("click", async () => {
-    const dir = $("new-file-dir").value;
-    const name = $("new-file-name").value.trim();
-    if (!name) return toast("Enter a name");
-    const relPath = dir ? `${dir}/${name}` : name;
-    const res = await api("/api/file/create", {
-      method: "POST",
-      body: JSON.stringify({ path: relPath, type: state.newFileMode }),
-    });
-    state.data.project = res.project;
-    state.data.tree = res.tree;
-    $("modal-new-file").classList.add("hidden");
-    renderFileTree();
-    if (state.newFileMode === "file") await openFile(relPath);
-    toast(`Created ${relPath}`);
-  });
-
-  $("btn-refresh-tree").addEventListener("click", async () => {
-    const res = await api("/api/tree");
-    state.data.tree = res.tree;
-    renderFileTree();
-    toast("Refreshed project files");
-  });
-
-  // Command Palette
-  const modal = $("modal-palette");
-  const input = $("palette-input");
-  const list = $("palette-list");
-  const commands = [
-    { label: "New File…", hint: "Explorer", run: () => openCreateModalForDir("file", "") },
-    { label: "Run Eval Suite", hint: "Evaluate", run: runEvals },
-    { label: "Open Test Harness", hint: "Harness", run: () => setRightTool("harness") },
-    { label: "Open Models & MCP Connectivity", hint: "Models", run: () => setRightTool("models") },
-    { label: "Open Git Version Control", hint: "Git", run: () => setRightTool("git") },
-    { label: "Check Guardrails & Policies", hint: "Harden", run: () => $("btn-check-policy").click() },
-    { label: "Switch to n8n Automation Flow", hint: "Canvas", run: () => $("mode-flow-canvas").click() },
-    { label: "Toggle Dark / Light Theme", hint: "UI", run: () => $("btn-theme").click() },
-  ];
-
-  const renderPalette = () => {
-    const q = input.value.toLowerCase();
-    const items = commands.filter((c) => c.label.toLowerCase().includes(q));
-    list.innerHTML = items.map((c, i) => `<li class="palette-item" data-idx="${i}"><span>${c.label}</span><span class="muted">${c.hint}</span></li>`).join("");
-    list.querySelectorAll(".palette-item").forEach((el) => {
-      el.addEventListener("click", () => {
-        modal.classList.add("hidden");
-        items[Number(el.dataset.idx)].run();
-      });
-    });
+function drawCanvas() {
+  const host = $("view-canvas");
+  if (state.workspace !== "build" || state.view === "code") return;
+  const ran = new Map((state.run?.steps ?? []).filter((s) => s.nodeId).map((s, i) => [s.nodeId, { ...s, index: i }]));
+  const pick = (id) => {
+    const step = ran.get(id);
+    if (!step) return false;
+    state.step = step.index;
+    state.bottom = "run";
+    renderBottom();
+    return true;
   };
-  const openPalette = () => { modal.classList.remove("hidden"); input.value = ""; renderPalette(); input.focus(); };
-  $("btn-cmd-palette").addEventListener("click", openPalette);
-  input.addEventListener("input", renderPalette);
-  modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+  if (state.canvas === "flow") {
+    const f = flow();
+    if (!f) return host.replaceChildren(h("div", { class: "view empty dim" }, "No flows in flows/"));
+    const runState = state.run?.kind === "flow" ? ran : new Map();
+    renderCanvas(
+      host,
+      {
+        key: `flow:${f.id}`,
+        editable: false,
+        nodes: f.nodes.map((n, i) => ({ id: n.id, label: n.label, sub: n.action ?? n.expression ?? n.type, kind: n.type, x: (n.position?.x ?? i * 200) * 1.3, y: (n.position?.y ?? 90) * 1.3, state: runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "" })),
+        edges: f.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition, error: e.onError })),
+      },
+      {
+        open: (n) => pick(n.id) || openFile(f.filePath),
+        menu: (e, target) => {
+          const items = target.node
+            ? [["Show input and output", () => pick(target.node.id) || toast("Run the flow first")], ["Edit YAML", guard(() => openFile(f.filePath))]]
+            : [["Run flow", guard(() => commands.flow(f.id))], ["Edit YAML", guard(() => openFile(f.filePath))], ...(target.fit ? [["Fit to screen", target.fit]] : [])];
+          contextMenu(e, items);
+        },
+        edit: guard(() => openBeside(f.filePath)),
+        toolbar: [button([icon("play", 12), "Run flow"], guard(() => commands.flow(f.id)))],
+      }
+    );
+    return;
+  }
 
-  window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveCurrentFile(); }
-    else if (e.key === "Escape") {
-      modal.classList.add("hidden");
-      $("modal-new-file").classList.add("hidden");
-      $("modal-add-node").classList.add("hidden");
+  const g = graph();
+  if (!g) return host.replaceChildren(h("div", { class: "view empty dim" }, "No agent in aide.yaml"));
+  const failures = state.evalRun?.failuresByNode ?? {};
+  const runState = state.run?.kind === "agent" ? ran : new Map();
+  const copy = () => structuredClone(g);
+  renderCanvas(
+    host,
+    {
+      key: `graph:${g.agentId}`,
+      editable: true,
+      nodes: g.nodes.map((n) => ({
+        id: n.id,
+        label: n.label,
+        sub: failures[n.id] ? `${failures[n.id]} eval failure(s)` : `${n.handler}() · line ${n.line}`,
+        kind: n.kind,
+        x: n.position.x,
+        y: n.position.y,
+        state: failures[n.id] ? "failed" : runState.has(n.id) ? (runState.get(n.id).status === "ok" ? "ran" : "failed") : "",
+      })),
+      edges: g.edges.map((e) => ({ from: e.from, to: e.to, label: e.condition })),
+    },
+    {
+      open: guard(async (n) => {
+        if (state.run?.kind === "agent") pick(n.id);
+        if (state.view === "split") await openFile(g.entryFile, g.nodes.find((x) => x.id === n.id).line);
+      }),
+      edit: guard((n) => openBeside(g.entryFile, g.nodes.find((x) => x.id === n.id).line)),
+      drop: guard((kind, x, y) => addNode({ kind, x, y })),
+      menu: (e, target) => {
+        const drop = (match) => guard(async () => {
+          const next = copy();
+          next.edges = next.edges.filter((x) => !match(x));
+          await saveGraph(next);
+        });
+        if (target.node) {
+          const id = target.node.id;
+          const line = g.nodes.find((n) => n.id === id).line;
+          contextMenu(e, [
+            ["Go to code", guard(() => openBeside(g.entryFile, line))],
+            ["Rename…", guard(() => editNode(g, id))],
+            ["Copy node id", () => copyText(id)],
+            "-",
+            ["Disconnect all links", drop((x) => x.from === id || x.to === id)],
+          ]);
+        } else if (target.edge) {
+          contextMenu(e, [["Remove connection", drop((x) => x.from === target.edge.from && x.to === target.edge.to), "Del"]]);
+        } else {
+          contextMenu(e, [["Add block…", guard(() => addNode())], ["Run agent", guard(() => commands.agent())], ["Open code", guard(() => openBeside(g.entryFile))], "-", ...(target.fit ? [["Fit to screen", target.fit]] : [])]);
+        }
+      },
+      move: guard(async (n, x, y) => {
+        const next = copy();
+        next.nodes.find((i) => i.id === n.id).position = { x, y };
+        await saveGraph(next);
+      }),
+      connect: guard(async (from, to) => {
+        if (g.edges.some((e) => e.from === from && e.to === to)) return;
+        const next = copy();
+        next.edges.push({ from, to });
+        await saveGraph(next);
+        toast(`Connected ${from} → ${to}`);
+      }),
+      disconnect: guard(async (edge) => {
+        const next = copy();
+        next.edges = next.edges.filter((e) => !(e.from === edge.from && e.to === edge.to));
+        await saveGraph(next);
+        toast(`Removed ${edge.from} → ${edge.to}`);
+      }),
+      toolbar: [
+        button([icon("plus", 12), "Add block"], guard(() => addNode())),
+        button([icon("play", 12), "Run agent"], guard(() => commands.agent())),
+      ],
     }
+  );
+}
+
+/** Shows code next to the canvas. */
+async function openBeside(path, line) {
+  state.view = "split";
+  await openFile(path, line);
+}
+
+async function addNode(preset = {}) {
+  const g = graph();
+  if (!g) return toast("This project has no agent yet", "err");
+  const result = await dialog("Add block", (done) => {
+    const label = h("input", { placeholder: "e.g. Human Review", value: preset.kind ? KINDS[preset.kind].label : "" });
+    const kind = h("select", {}, ["model", "tool", "router", "memory", "human_in_loop"].map((k) => h("option", { value: k, selected: k === preset.kind }, KINDS[k].label)));
+    const from = h("select", {}, [h("option", { value: "" }, "(not connected)"), ...g.nodes.map((n, i) => h("option", { value: n.id, selected: i === g.nodes.length - 1 }, n.label))]);
+    const submit = () => done({ label: label.value.trim() || "New node", kind: kind.value, from: from.value });
+    label.addEventListener("keydown", (e) => e.key === "Enter" && submit());
+    return {
+      body: [["Name", label], ["Kind", kind], ["Connect from", from]].map(([t, el]) => h("label", { class: "field" }, h("span", {}, t), el)),
+      actions: [button("Cancel", () => done(null)), button("Add block", submit, "primary")],
+      focus: label,
+    };
   });
+  if (!result) return;
+  const next = structuredClone(g);
+  const base = result.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "node";
+  let id = base;
+  for (let i = 2; next.nodes.some((n) => n.id === id); i++) id = `${base}_${i}`;
+  const last = next.nodes[next.nodes.length - 1];
+  next.nodes.push({ id, label: result.label, kind: result.kind, handler: id, line: 0, position: { x: preset.x ?? (last?.position.x ?? 0) + 270, y: preset.y ?? last?.position.y ?? 100 } });
+  if (result.from) next.edges.push({ from: result.from, to: id });
+  await saveGraph(next);
+  toast(`Added ${result.label}`);
+}
+
+// ---------------------------------------------------------------- project tree
+
+const FOLDER_ICONS = { data: "database", notebooks: "doc", src: "code", agents: "robot", evals: "flask", flows: "loop", policies: "shield", deploy: "rocket", discovery: "globe", contracts: "doc", hooks: "bolt", datasets: "database" };
+
+const FILE_BADGES = { rs: ["RS", "#b7410e"], toml: ["T", "#7a6a58"], csv: ["CSV", "#2f855a"], ipynb: ["NB", "#e0731b"], py: ["PY", "#3572a5"], ts: ["TS", "#3178c6"], js: ["JS", "#b8a038"], yaml: ["Y", "#a8456b"], yml: ["Y", "#a8456b"], json: ["{}", "#8a6d3b"], jsonl: ["{}", "#8a6d3b"], md: ["M", "#4a7a8c"] };
+
+function treeRows(nodes, depth) {
+  return nodes.flatMap((node) => {
+    const open = state.expanded.has(node.path);
+    const [text, color] = FILE_BADGES[node.name.split(".").pop()] ?? ["·", "#6b7280"];
+    const row = h(
+      "div",
+      {
+        class: `tree-row ${state.selected?.path === node.path ? "on" : ""}`,
+        style: `padding-left:${depth * 14 + 4}px`,
+        title: node.path,
+        role: "treeitem",
+        tabindex: "0",
+        onclick: guard(async () => {
+          state.selected = node;
+          if (node.type === "dir") state.expanded[open ? "delete" : "add"](node.path);
+          else await openFile(node.path);
+          renderLeft();
+        }),
+        onkeydown: (e) => e.key === "Enter" && e.currentTarget.click(),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          state.selected = node;
+          renderLeft();
+          popupMenu(e.clientX, e.clientY, entryMenu(node));
+        },
+      },
+      h("span", { class: "twisty" }, node.type === "dir" ? icon(open ? "chevronDown" : "chevron", 12) : ""),
+      node.type === "dir" ? h("span", { class: "ficon dim" }, icon(FOLDER_ICONS[node.name] ?? "project", 15)) : h("span", { class: "ficon", style: `background:${color};color:#fff` }, text),
+      h("span", { class: "name" }, node.name),
+      dirty(node.path) ? h("span", { class: "warn" }, "●") : null
+    );
+    return [row, ...(node.type === "dir" && open ? treeRows(node.children ?? [], depth + 1) : [])];
+  });
+}
+
+const baseDir = () => {
+  const s = state.selected;
+  if (!s) return "";
+  if (s.type === "dir") return `${s.path}/`;
+  return s.path.includes("/") ? s.path.slice(0, s.path.lastIndexOf("/") + 1) : "";
+};
+
+const newEntry = guard(async (op) => {
+  const path = await ask(op === "newFile" ? "New file" : "New folder", "Path inside the project", baseDir());
+  if (!path) return;
+  await api("/api/fs", { op, path });
+  state.expanded.add(path.split("/").slice(0, -1).join("/"));
+  await refresh();
+  if (op === "newFile") await openFile(path);
+});
+
+const renameEntry = guard(async () => {
+  const entry = state.selected;
+  if (!entry) return;
+  const to = await ask("Rename", "New path", entry.path);
+  if (!to || to === entry.path) return;
+  await saveAll();
+  await api("/api/fs", { op: "rename", path: entry.path, to });
+  await dropTabs(entry.path);
+  state.selected = null;
+  await refresh();
+});
+
+const deleteEntry = guard(async () => {
+  const entry = state.selected;
+  if (!entry) return;
+  const what = entry.type === "dir" ? `the folder ${entry.path} and everything in it` : entry.path;
+  if (!(await confirmDialog("Delete", `Permanently delete ${what}? This cannot be undone.`, "Delete"))) return;
+  await api("/api/fs", { op: "delete", path: entry.path });
+  await dropTabs(entry.path);
+  state.selected = null;
+  await refresh();
+});
+
+async function dropTabs(path) {
+  for (const tab of [...state.tabs]) {
+    if (tab !== path && !tab.startsWith(`${path}/`)) continue;
+    const file = state.files.get(tab);
+    if (file) file.saved = file.model.getValue();
+    await closeTab(tab);
+  }
+}
+
+// ---------------------------------------------------------------- algorithms and toolchain
+
+const newFromAlgorithm = guard(async (folder = "src") => {
+  const { snippets } = await api("/api/snippets");
+  const id = await dialog(`New from algorithm in ${folder || "the project root"}/`, (done) => ({
+    body: h("div", { class: "snippet-list" }, [...new Set(snippets.map((x) => x.category))].map((category) => [
+      h("div", { class: "section" }, category),
+      snippets.filter((x) => x.category === category).map((x) =>
+        h("button", { class: "item", onclick: () => done(x.id) }, icon(x.file.endsWith(".rs") ? "code" : "sparkles"), h("span", { class: "name" }, x.name), h("span", { class: "dim small" }, x.requires.join(", ") || "no dependencies"))),
+    ])),
+    actions: [button("Cancel", () => done(null))],
+  }));
+  if (!id) return;
+  const { path } = await api("/api/snippets/add", { id, folder });
+  await refresh();
+  await openFile(path);
+  const needs = snippets.find((x) => x.id === id).requires;
+  toast(needs.length ? `Created ${path}. Needs ${needs.join(", ")}: Tools → Toolchain.` : `Created ${path}`);
+});
+
+const showToolchain = guard(async () => {
+  const { tools } = await api("/api/toolchain");
+  const setup = await dialog("Toolchain — Python and Rust", (done) => ({
+    body: h("div", { class: "snippet-list" }, ["python", "rust"].map((language) => [
+      h("div", { class: "section" }, language),
+      tools.filter((t) => t.language === language).map((t) =>
+        h("div", { class: "item", title: t.path ?? "" }, h("span", { class: t.version ? "ok" : t.required ? "err" : "dim" }, t.version ? "✓" : t.required ? "✗" : "–"), h("span", { class: "name" }, t.label), h("span", { class: "dim small" }, t.version ?? t.hint))),
+    ])),
+    actions: [button("Close", () => done(null)), button("Set up Python environment", () => done(true), "primary")],
+  }));
+  if (!setup) return;
+  if (!(await confirmDialog("Set up Python environment", "This creates .venv in the project and downloads the packages in requirements.txt from the internet.", "Create and install", "primary"))) return;
+  toast("Installing… this can take several minutes");
+  showConsole(await api("/api/toolchain/setup", {}));
+});
+
+// ---------------------------------------------------------------- left window
+
+const kv = (k, v, cls = "") => h("div", { class: "kv small" }, h("span", {}, k), h("span", { class: cls || "dim" }, v));
+const group = (...children) => h("div", { class: "group" }, children);
+
+function buildSide() {
+  const p = project();
+  const item = (on, chip, name, meta, onclick) => h("button", { class: `item ${on ? "on" : ""}`, onclick }, chip, h("span", { class: "name" }, name), h("span", { class: "dim small" }, meta));
+  const parts = [];
+  if (state.view !== "code") {
+    parts.push(
+      h("div", { class: "section" }, "Canvases"),
+      ...p.graphs.map((g) => item(state.canvas === "graph" && graph()?.agentId === g.agentId, icon("robot"), g.agentId, `${g.nodes.length}`, () => { state.agentId = g.agentId; openView(GRAPH); })),
+      ...p.flows.map((f) => item(state.canvas === "flow" && flow()?.id === f.id, icon("loop"), f.name, `${f.nodes.length}`, () => { state.flowId = f.id; openView(FLOW); }))
+    );
+  }
+  if (state.view === "visual" && state.canvas === "graph") {
+    parts.push(
+      h("div", { class: "section" }, "Blocks — drag onto the canvas"),
+      ...["router", "tool", "model", "memory", "human_in_loop"].map((kind) =>
+        h("button", { class: "block", draggable: "true", ondragstart: (e) => e.dataTransfer.setData("aide/kind", kind), onclick: guard(() => addNode({ kind })) }, kindChip(kind), KINDS[kind].label)
+      )
+    );
+  }
+  parts.push(h("div", { class: "section" }, "Files"), h("div", { class: "tree", role: "tree" }, treeRows(state.tree, 0)));
+  return parts;
+}
+
+function renderLeft() {
+  const host = $("left-window");
+  const visible = state.left && state.workspace === "build";
+  host.hidden = !visible;
+  if (!visible) return;
+  const scroll = host.querySelector(".tw-body")?.scrollTop ?? 0;
+  const head = h("div", { class: "tw-head" }, h("span", { class: "tw-title" }, "Project"), h("div", { class: "tw-actions" }, tool("newFile", "New file", () => newEntry("newFile")), tool("newFolder", "New folder", () => newEntry("newFolder")), tool("rename", "Rename (F2)", renameEntry), tool("trash", "Delete", deleteEntry), tool("close", "Close panel (Alt+1)", () => toggle("left", true))));
+  const body = h("div", { class: "tw-body", onclick: (e) => e.target === e.currentTarget && ((state.selected = null), renderLeft()), oncontextmenu: (e) => { state.selected = null; contextMenu(e, entryMenu(null)); } }, buildSide());
+  host.replaceChildren(head, body);
+  body.scrollTop = scroll;
+}
+
+function renderBuildBar() {
+  const option = (value, iconName, label) => h("button", { class: state.view === value ? "on" : "", onclick: guard(() => setView(value)) }, icon(iconName, 13), label);
+  const items = [
+    h("div", { class: "segmented" }, option("visual", "eye", "Visual"), option("split", "split", "Split"), option("code", "code", "Code")),
+    h("span", { class: "dim small" }, state.view === "code" ? "Editing files" : state.canvas === "flow" ? `Flow · ${flow()?.name ?? ""}` : `Agent · ${graph()?.agentId ?? "none"}`),
+    h("span", { class: "spacer" }),
+    ...(state.view !== "visual" && /\.(py|rs)$/.test(state.active ?? "") ? [
+      /\.rs$/.test(state.active) ? button("Check crate", () => commands.check(state.active)) : null,
+      button([icon("play", 12), "Run file"], () => commands.file(state.active), "primary"),
+    ] : []),
+    ...(state.view === "visual" ? [] : [button([icon("magic", 13), "Format"], formatCurrent, "", { title: "Format file (Shift+Alt+F)" }), button([icon("save", 13), "Save"], guard(() => save()))])
+  ];
+  $("build-bar").replaceChildren(...items.flat().filter(Boolean));
+}
+
+// ---------------------------------------------------------------- right window
+
+async function testModels(id) {
+  const models = (project().manifest.models ?? []).filter((m) => !id || m.id === id);
+  for (const m of models) state.modelStatus.set(m.id, { pending: true });
+  renderRight();
+  await Promise.all(
+    models.map(async (m) => {
+      const res = await api("/api/models/test", { id: m.id }).catch((e) => ({ ok: false, detail: e.message }));
+      state.modelStatus.set(m.id, res);
+      log(`model ${m.id}: ${res.ok ? "OK" : "FAIL"} ${res.detail}`);
+    })
+  );
+  renderRight();
+}
+
+async function checkConnections() {
+  state.connections = "pending";
+  renderRight();
+  const { results } = await api("/api/connections", {});
+  state.connections = results;
+  results.forEach((r) => log(`connection ${r.id}: ${r.status} ${r.detail}`));
+  renderRight();
+}
+
+const PRESETS = {
+  "Ollama (local)": { provider: "local", endpoint: "http://127.0.0.1:11434/v1", apiKeyEnv: "" },
+  "vLLM / LM Studio (local)": { provider: "local", endpoint: "http://127.0.0.1:8000/v1", apiKeyEnv: "" },
+  "Anthropic": { provider: "anthropic", endpoint: "https://api.anthropic.com/v1", apiKeyEnv: "ANTHROPIC_API_KEY" },
+  "OpenAI": { provider: "openai", endpoint: "https://api.openai.com/v1", apiKeyEnv: "OPENAI_API_KEY" },
+  "Client gateway (OpenAI-compatible)": { provider: "client_endpoint", endpoint: "", apiKeyEnv: "" },
+};
+
+async function editModel(model) {
+  const result = await dialog(model ? "Edit model" : "Add model", (done) => {
+    const preset = h("select", {}, Object.keys(PRESETS).map((k) => h("option", { value: k }, k)));
+    const id = h("input", { value: model?.id ?? "local-model" });
+    const endpoint = h("input", { value: model?.endpoint ?? PRESETS["Ollama (local)"].endpoint });
+    const keyEnv = h("input", { value: model?.apiKeyEnv ?? "", placeholder: "e.g. ANTHROPIC_API_KEY" });
+    const names = h("datalist", { id: "model-names" });
+    const name = h("input", { value: model?.model ?? "", list: "model-names", placeholder: "model name" });
+    let provider = model?.provider ?? "local";
+    preset.addEventListener("change", () => {
+      const p = PRESETS[preset.value];
+      provider = p.provider;
+      endpoint.value = p.endpoint;
+      keyEnv.value = p.apiKeyEnv;
+    });
+    const error = h("div", { class: "err small" });
+    const submit = () => {
+      if (!id.value.trim() || !name.value.trim()) return (error.textContent = "Id and model name are required");
+      done({ ...model, id: id.value.trim(), provider, model: name.value.trim(), endpoint: endpoint.value.trim() || undefined, apiKeyEnv: keyEnv.value.trim() || undefined });
+    };
+    const field = (label, el) => h("label", { class: "field" }, h("span", {}, label), el);
+    return {
+      body: [
+        model ? null : field("Provider preset", preset),
+        field("Id", id),
+        field("Endpoint", endpoint),
+        field("Model", name),
+        names,
+        field("API key environment variable (the key itself is never stored)", keyEnv),
+        error,
+      ],
+      actions: [button("Cancel", () => done(null)), button("Save to aide.yaml", submit, "primary")],
+      focus: id,
+    };
+  });
+  if (!result) return;
+  if (dirty("aide.yaml")) await save("aide.yaml");
+  await api("/api/models", result, "PUT");
+  state.modelId = result.id;
+  await refresh();
+  await testModels(result.id);
+}
+
+function modelsPanel() {
+  const models = project().manifest.models ?? [];
+  const network = project().manifest.network;
+  return [
+    group(h("div", { class: "small dim" }, `Network mode: ${network?.mode ?? "closed"}. Only loopback and allowed endpoints can be reached.`), h("div", { class: "row" }, button([icon("plus", 12), "Add model"], guard(() => editModel()), "primary"), button("Test all", guard(() => testModels())))),
+    ...models.map((m) => {
+      const s = state.modelStatus.get(m.id);
+      return group(
+        h("h4", {}, h("span", { class: `dot ${!s ? "" : s.pending ? "warn" : s.ok ? "ok" : "err"}` }), m.id),
+        kv("Model", m.model),
+        kv("Provider", m.provider),
+        kv("Endpoint", m.endpoint ?? "default"),
+        s && !s.pending ? h("div", { class: `small selectable ${s.ok ? "ok" : "err"}` }, s.ok ? `Connected · ${s.latencyMs} ms` : s.detail) : s ? h("div", { class: "small dim" }, "Testing…") : null,
+        h("div", { class: "row" }, button("Test", guard(() => testModels(m.id))), button("Edit", guard(() => editModel(m))))
+      );
+    }),
+  ];
+}
+
+function connectionsPanel() {
+  const declared = [...(project().manifest.connectors ?? []).map((c) => [c.id, c.type, c.endpoint]), ...(project().manifest.tools ?? []).map((t) => [t.id, t.type, t.server])];
+  const results = Array.isArray(state.connections) ? new Map(state.connections.map((r) => [r.id, r])) : new Map();
+  const cls = { connected: "ok", unreachable: "err", blocked: "warn", unsupported: "" };
+  return [
+    group(h("div", { class: "row" }, button(state.connections === "pending" ? "Checking…" : "Check all", guard(checkConnections), "primary", { disabled: state.connections === "pending" }), button("Edit in aide.yaml", guard(() => openFile("aide.yaml"))))),
+    ...declared.map(([id, type, endpoint]) => {
+      const r = results.get(id);
+      return group(h("h4", {}, h("span", { class: `dot ${r ? cls[r.status] : ""}` }), id, h("span", { class: "dim small" }, type)), h("div", { class: "small dim selectable" }, endpoint ?? "no endpoint"), r ? h("div", { class: `small selectable ${cls[r.status]}` }, `${r.status} — ${r.detail}`) : null);
+    }),
+  ];
+}
+
+const sendChat = guard(async (text) => {
+  if (!text.trim() || state.chatBusy) return;
+  state.chat.push({ role: "user", content: text.trim() });
+  state.chatBusy = true;
+  renderRight();
+  try {
+    const res = await api("/api/harness", { messages: state.chat.filter((m) => m.role === "user" || m.role === "assistant"), modelId: state.modelId, useTools: state.useTools });
+    for (const s of res.steps.filter((x) => x.type === "tool")) state.chat.push({ role: "tool", content: `${s.ok ? "✓" : "✗"} ${s.name} ${JSON.stringify(s.input)}` });
+    state.chat.push({ role: "assistant", content: res.answer || "(stopped after the step limit without an answer)" });
+    showRun({
+      kind: "harness",
+      title: `Assistant · ${res.model} · ${res.inputTokens} in / ${res.outputTokens} out tokens`,
+      steps: res.steps.map((s) => ({ name: s.type === "tool" ? s.name : "model turn", meta: `${s.durationMs} ms`, status: s.ok ? "ok" : "err", input: s.input, output: s.output })),
+    });
+  } catch (err) {
+    state.chat.push({ role: "error", content: err.message });
+  } finally {
+    state.chatBusy = false;
+    renderRight();
+  }
+});
+
+function assistantPanel() {
+  const models = project().manifest.models ?? [];
+  const input = h("textarea", {
+    rows: 3,
+    placeholder: "Ask about this project… (Enter to send, Shift+Enter for a new line)",
+    value: state.draft ?? "",
+    oninput: (e) => (state.draft = e.target.value),
+    onkeydown: (e) => {
+      if (e.key !== "Enter" || e.shiftKey) return;
+      e.preventDefault();
+      const text = input.value;
+      state.draft = "";
+      sendChat(text);
+    },
+  });
+  const logEl = h(
+    "div",
+    { class: "chat-log" },
+    state.chat.length ? state.chat.map((m) => h("div", { class: `msg ${m.role}` }, m.content)) : h("div", { class: "dim small" }, "The assistant can list and read project files, check guardrails and run evals. It cannot change anything."),
+    state.chatBusy ? h("div", { class: "msg tool" }, "Thinking…") : null
+  );
+  requestAnimationFrame(() => (logEl.scrollTop = logEl.scrollHeight));
+  return h(
+    "div",
+    { class: "chat" },
+    logEl,
+    h(
+      "div",
+      { class: "composer" },
+      input,
+      h(
+        "div",
+        { class: "row" },
+        h("select", { onchange: (e) => (state.modelId = e.target.value), title: "Model" }, models.map((m) => h("option", { value: m.id, selected: m.id === state.modelId }, `${m.id} · ${m.model}`))),
+        h("label", { class: "row small", title: "Needs a model with tool-calling support" }, h("input", { type: "checkbox", checked: state.useTools, onchange: (e) => (state.useTools = e.target.checked) }), "Tools"),
+        h("span", { class: "spacer" }),
+        button("Send", () => { const text = input.value; state.draft = ""; sendChat(text); }, "primary", { disabled: state.chatBusy || models.length === 0 })
+      )
+    )
+  );
+}
+
+function renderRight() {
+  const host = $("right-window");
+  host.hidden = !state.right;
+  if (!state.right) return;
+  const names = { assistant: "AI Assistant", models: "Models", connections: "Connections" };
+  const actions = [
+    state.right === "assistant" ? tool("clear", "Clear conversation", () => { state.chat = []; renderRight(); }) : null,
+    tool("close", "Close panel (Alt+3)", () => toggle("right", state.right)),
+  ];
+  const body = state.right === "assistant" ? assistantPanel() : state.right === "models" ? modelsPanel() : connectionsPanel();
+  const typing = document.activeElement?.closest?.(".composer textarea");
+  host.replaceChildren(h("div", { class: "tw-head" }, h("span", { class: "tw-title" }, names[state.right]), h("div", { class: "tw-actions" }, actions)), h("div", { class: "tw-body" }, body));
+  if (typing) host.querySelector(".composer textarea")?.focus();
+}
+
+// ---------------------------------------------------------------- bottom window
+
+function column(label, value) {
+  return h(
+    "div",
+    { class: "run-col" },
+    h("div", { class: "col-head" }, label, tool("copy", `Copy ${label.toLowerCase()}`, () => navigator.clipboard.writeText(JSON.stringify(value, null, 2)).then(() => toast("Copied")))),
+    h("div", { class: "col-body json" }, value === undefined || value === null ? h("span", { class: "dim" }, "—") : jsonTree(value))
+  );
+}
+
+function runView() {
+  const run = state.run;
+  if (!run) return h("div", { class: "pad dim" }, "Press ▶ to run something. Each step's input and output shows up here.");
+  if (run.kind === "text") {
+    return h("div", { class: "console" }, h("pre", {}, run.out || (run.err ? "" : "(no output)")), run.err ? h("pre", { class: run.status === "ok" ? "dim" : "err" }, run.err) : null);
+  }
+  const step = run.steps[state.step] ?? run.steps[0];
+  const output = step?.error ? { error: step.error, ...(step.output ? { output: step.output } : {}) } : step?.output;
+  return h(
+    "div",
+    { class: "run-grid" },
+    h(
+      "div",
+      { class: "run-col" },
+      h("div", { class: "col-head", title: run.title }, `Steps (${run.steps.length})`),
+      h("div", { class: "col-body" }, run.steps.map((s, i) => h("button", { class: `step ${i === state.step ? "on" : ""}`, title: `${s.name} — ${s.meta}`, oncontextmenu: (e) => contextMenu(e, stepMenu(s, i)), onclick: () => { state.step = i; renderBottom(); } }, h("span", { class: `dot ${s.status}` }), h("span", { class: "name" }, s.name), h("span", { class: "dim small" }, s.meta.split(" · ").pop()))))
+    ),
+    column("Input", step?.input),
+    column("Output", output)
+  );
+}
+
+function terminalView() {
+  let cursor = state.history.length;
+  const input = h("input", {
+    "aria-label": "aide command",
+    placeholder: "eval run",
+    spellcheck: "false",
+    onkeydown: guard(async (e) => {
+      if (e.key === "Enter") {
+        const line = input.value;
+        input.value = "";
+        await terminal(line);
+        $("bottom-body").querySelector(".prompt input")?.focus();
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        cursor = Math.max(0, Math.min(state.history.length, cursor + (e.key === "ArrowUp" ? -1 : 1)));
+        input.value = state.history[cursor] ?? "";
+      }
+    }),
+  });
+  const logEl = h("div", { class: "log", oncontextmenu: (e) => contextMenu(e, [["Copy selection", () => copyText(String(window.getSelection()))], ["Copy all", () => copyText(state.log.join("\n"))], "-", ["Clear", () => { state.log = []; renderBottom(); }]]) }, state.log.join("\n"));
+  requestAnimationFrame(() => (logEl.scrollTop = logEl.scrollHeight));
+  return h("div", { class: "terminal" }, logEl, h("div", { class: "prompt" }, h("span", { class: "ok" }, "aide ›"), input));
+}
+
+function problemsView() {
+  const items = allProblems();
+  if (!items.length) return h("div", { class: "pad ok" }, "No problems found.");
+  return h("div", {}, items.map((d) => h("button", { class: "list-row", onclick: guard(() => openFile(d.file, d.line)) }, h("span", { class: `dot ${d.severity === "error" ? "err" : "warn"}` }), h("span", {}, d.message), h("span", { class: "dim small" }, `${d.file}:${d.line}`))));
+}
+
+function renderBottom() {
+  const body = $("bottom-body");
+  const visible = Boolean(state.bottom) && state.workspace === "build";
+  $("bottom-window").hidden = !visible;
+  if (!visible) return;
+  // Re-rendering the terminal would drop what is being typed.
+  if (state.bottom === "terminal" && document.activeElement?.closest(".prompt")) return;
+  const problems = allProblems().length;
+  $("bottom-tabs").replaceChildren(
+    ...["run", "terminal", "problems"].map((t) => h("button", { class: `tw-tab ${state.bottom === t ? "on" : ""}`, onclick: () => { state.bottom = t; renderBottom(); } }, t[0].toUpperCase() + t.slice(1), t === "problems" ? h("span", { class: "badge" }, problems) : null))
+  );
+  $("bottom-actions").replaceChildren(
+    h("span", { class: "dim small" }, state.bottom === "run" ? state.run?.title ?? "" : ""),
+    tool("close", "Hide panel", () => { state.bottom = null; renderBottom(); })
+  );
+  body.replaceChildren(state.bottom === "run" ? runView() : state.bottom === "terminal" ? terminalView() : problemsView());
+}
+
+// ---------------------------------------------------------------- chrome
+
+function popupMenu(x, y, items, onClose) {
+  const close = () => {
+    $("overlay").replaceChildren();
+    document.removeEventListener("pointerdown", outside, true);
+    onClose?.();
+  };
+  const outside = (e) => !e.target.closest(".menu") && close();
+  const menu = h(
+    "div",
+    { class: "menu", role: "menu" },
+    items.map((item) => (item === "-" ? h("hr") : h("button", { role: "menuitem", onclick: () => { close(); item[1](); } }, h("span", {}, item[0]), h("span", { class: "key" }, item[2] ?? ""))))
+  );
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  $("overlay").replaceChildren(menu);
+  const box = menu.getBoundingClientRect();
+  if (box.bottom > innerHeight) menu.style.top = `${Math.max(4, innerHeight - box.height - 4)}px`;
+  if (box.right > innerWidth) menu.style.left = `${innerWidth - box.width - 4}px`;
+  document.addEventListener("pointerdown", outside, true);
+}
+
+const toggle = (slot, value) => {
+  state[slot] = state[slot] === value ? null : value;
+  ({ left: renderLeft, right: renderRight, bottom: renderBottom })[slot]();
+  renderRail();
+  drawCanvas();
+};
+const edit = (action) => () => state.active && editor.trigger("menu", action, null);
+const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+
+const MENUS = {
+  File: () => [[`Auto Save${autoSaveOn() ? "  ✓" : ""}`, toggleAutoSave], 
+    ...(window.aideDesktop ? [["Open project…", () => window.aideDesktop.openProject(), "Ctrl+O"], "-"] : []),
+    ["New file…", () => newEntry("newFile")],
+    ["New folder…", () => newEntry("newFolder")],
+    "-",
+    ["Save", guard(() => save()), "Ctrl+S"],
+    ["Save all", guard(saveAll), "Ctrl+Shift+S"],
+    ["Close tab", () => state.active && closeTab(state.active), "Alt+W"],
+  ],
+  Edit: () => [["Undo", edit("undo"), "Ctrl+Z"], ["Redo", edit("redo"), "Ctrl+Y"], "-", ["Find", edit("actions.find"), "Ctrl+F"], ["Replace", edit("editor.action.startFindReplaceAction"), "Ctrl+H"], ["Format file", formatCurrent, "Shift+Alt+F"], ["New from algorithm…", () => newFromAlgorithm()]],
+  View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ["Toggle light / dark", toggleTheme]],
+  Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
+  Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
+  Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment. Apache-2.0."), actions: button("Close", () => done(true), "primary") }))]],
+};
+
+function renderMenubar() {
+  $("menubar").replaceChildren(
+    ...Object.keys(MENUS).map((name) =>
+      h("button", {
+        class: "menu-title",
+        onclick: (e) => {
+          const el = e.currentTarget;
+          const box = el.getBoundingClientRect();
+          el.classList.add("open");
+          popupMenu(box.left, box.bottom + 2, MENUS[name](), () => el.classList.remove("open"));
+        },
+      }, name)
+    )
+  );
+}
+
+function renderToolbar() {
+  const mode = project().manifest.network?.mode ?? "closed";
+  $("toolbar").replaceChildren(
+    h("span", { class: "sep" }),
+    h("div", { class: "project-chip" }, h("b", {}, "AI"), project().manifest.name),
+    h("span", { class: "spacer" }),
+    h("div", { class: "runner" },
+      h("select", { title: "What to run", onchange: (e) => (state.runConfig = e.target.value) }, Object.entries(RUN_CONFIGS).map(([k, v]) => h("option", { value: k, selected: k === state.runConfig }, v))),
+      tool("play", "Run (Shift+F10)", runSelected, { class: "tool run", disabled: state.busy })),
+    h("span", { class: "spacer" }),
+    h("span", { class: "dim small", title: "Network policy from aide.yaml" }, `network: ${mode}`),
+    tool("search", "Search commands and files (Ctrl+K)", palette),
+    tool("refresh", "Reload from disk", guard(refresh)),
+    tool("theme", "Toggle light / dark", toggleTheme)
+  );
+}
+
+const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
+
+function renderRail() {
+  $("rail").replaceChildren(
+    ...Object.entries(WORKSPACES).map(([id, [iconName, label]]) =>
+      h("button", { class: `station ${state.workspace === id ? "on" : ""}`, onclick: () => go(id) }, icon(iconName, 20), label)
+    )
+  );
+  const side = (slot, value, iconName, label) => tool(iconName, label, () => toggle(slot, value), { class: `tool ${state[slot] === value ? "on" : ""}` });
+  $("dock").replaceChildren(
+    side("right", "assistant", "assistant", "AI Assistant (Alt+3)"),
+    side("right", "models", "models", "Models"),
+    side("right", "connections", "plug", "Connections"),
+    h("span", { class: "spacer" }),
+    side("left", true, "project", "Project panel (Alt+1)"),
+    side("bottom", "run", "play", "Run results (Alt+4)"),
+    side("bottom", "terminal", "terminal", "Terminal")
+  );
+}
+
+function renderTabs() {
+  renderBuildBar();
+  $("editor-tabs").replaceChildren(
+    ...state.tabs.map((tab) => {
+      const name = tab.split("/").pop();
+      const errors = (state.lint.get(tab) ?? []).some((i) => i.severity === "error");
+      return h(
+        "div",
+        {
+          class: `tab ${tab === state.active ? "on" : ""}`,
+          role: "tab",
+          tabindex: "0",
+          title: tab,
+          onclick: guard(() => activate(tab)),
+          onauxclick: (e) => e.button === 1 && closeTab(tab),
+          oncontextmenu: (e) => contextMenu(e, tabMenu(tab)),
+        },
+        icon("doc", 13),
+        h("span", { class: errors ? "err" : "" }, name),
+        dirty(tab) ? h("span", { class: "warn", title: "Unsaved" }, "●") : null,
+        h("button", { class: "close", "aria-label": `Close ${name}`, onclick: (e) => { e.stopPropagation(); closeTab(tab); } }, icon("close", 11))
+      );
+    })
+  );
+  $("view-empty").replaceChildren(h("p", {}, "No file open"), h("p", { class: "dim" }, "Pick a file on the left, or press Ctrl+K."));
+}
+
+function renderStatus() {
+  const p = state.data.policy;
+  const position = state.active && state.view !== "visual" ? editor.getPosition() : null;
+  const issues = state.lint.get(state.active) ?? [];
+  const errors = issues.filter((i) => i.severity === "error").length;
+  const parts = [
+    h("span", {}, position ? state.active : project().manifest.name),
+    position ? h("span", { class: errors ? "err" : issues.length ? "warn" : "ok" }, errors ? `${errors} error(s)` : issues.length ? `${issues.length} warning(s)` : "✓ valid") : null,
+    h("span", { class: "spacer" }),
+    h("span", { class: p.passed ? "" : "err" }, `Guardrails: ${p.passed ? "OK" : `${p.errors} error(s)`}`),
+    state.evalRun ? h("span", {}, `Evals: ${state.evalRun.passed}/${state.evalRun.total}`) : null,
+    h("span", {}, `Model: ${state.modelId ?? "none"}`),
+    position ? h("span", {}, `Ln ${position.lineNumber}, Col ${position.column}`) : null,
+    h("span", {}, "AIDE CE 0.1.0"),
+  ];
+  $("statusbar").replaceChildren(...parts.filter(Boolean));
+}
+
+function palette() {
+  const files = [];
+  const walk = (nodes) => nodes.forEach((n) => (n.type === "dir" ? walk(n.children ?? []) : files.push(n.path)));
+  walk(state.tree);
+  const items = [
+    ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, "Run", () => commands[k]()]),
+    ["Format file", "Edit", formatCurrent],
+    ["New from algorithm…", "File", () => newFromAlgorithm()],
+    ["Toolchain (Python and Rust)", "Tools", showToolchain],
+    ...Object.entries(WORKSPACES).map(([id, [, label]]) => [`Go to ${label}`, "View", () => go(id)]),
+    ["Open agent graph", "View", () => openView(GRAPH)],
+    ["Open flow canvas", "View", () => openView(FLOW)],
+    ["Add model", "Tools", () => editModel()],
+    ["Check connections", "Tools", () => { state.right = "connections"; renderRail(); return checkConnections(); }],
+    ["Toggle light / dark", "View", toggleTheme],
+    ...files.map((f) => [f, "File", () => openFile(f)]),
+  ];
+  dialog("Search commands and files", (done) => {
+    const list = h("div", {});
+    let shown = [];
+    let index = 0;
+    const run = (item) => {
+      done(true);
+      if (item) guard(item[2])();
+    };
+    const draw = () => {
+      list.replaceChildren(...shown.map((item, i) => h("button", { class: `step ${i === index ? "on" : ""}`, onclick: () => run(item) }, h("span", { class: "name" }, item[0]), h("span", { class: "dim small" }, item[1]))));
+      list.children[index]?.scrollIntoView({ block: "nearest" });
+    };
+    const input = h("input", {
+      placeholder: "Type to filter…",
+      oninput: () => {
+        shown = items.filter((i) => i[0].toLowerCase().includes(input.value.toLowerCase()));
+        index = 0;
+        draw();
+      },
+      onkeydown: (e) => {
+        if (e.key === "Enter") run(shown[index]);
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          index = Math.max(0, Math.min(shown.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
+          draw();
+        }
+      },
+    });
+    shown = items;
+    draw();
+    return { body: [input, list], focus: input };
+  });
+}
+
+function setupSashes() {
+  const targets = { left: ["left-window", "width", 1, 160, 520], right: ["right-window", "width", -1, 220, 640], bottom: ["bottom-window", "height", -1, 90, 640], split: ["canvas-pane", "width", 1, 220, 2000] };
+  document.querySelectorAll(".sash").forEach((sash) => {
+    const [id, dim, sign, min, max] = targets[sash.dataset.sash];
+    sash.addEventListener("pointerdown", (start) => {
+      start.preventDefault();
+      const el = $(id);
+      const initial = el.getBoundingClientRect()[dim];
+      const move = (e) => {
+        const delta = dim === "width" ? e.clientX - start.clientX : e.clientY - start.clientY;
+        el.style[dim] = `${Math.max(min, Math.min(max, initial + sign * delta))}px`;
+        el.style.flex = "none";
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+  });
+}
+
+function setupKeys() {
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      let action = null;
+      if (mod && key === "s") action = e.shiftKey ? guard(saveAll) : guard(() => save());
+      else if (mod && key === "k") action = palette;
+      else if (e.shiftKey && e.key === "F10") action = runSelected;
+      else if (e.altKey && key === "w") action = () => state.active && closeTab(state.active);
+      else if (e.altKey && "134".includes(key)) action = () => toggle(...{ 1: ["left", true], 3: ["right", "assistant"], 4: ["bottom", "run"] }[key]);
+      else if (e.shiftKey && e.altKey && key === "f") action = formatCurrent;
+      else if (e.key === "F2" && state.left && !e.target.closest("#monaco")) action = renameEntry;
+      else if (e.key === "Delete" && state.selected && e.target.closest("#left-window")) action = deleteEntry;
+      else if (e.key === "Escape") action = $("overlay").childElementCount ? () => { dismissOverlay(); $("overlay").replaceChildren(); } : null;
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    },
+    true
+  );
+  // Desktop behaviour: no browser context menu, except where text is edited.
+  window.addEventListener("contextmenu", (e) => {
+    if (!e.target.closest("input, textarea, #monaco, .selectable, .msg, .json")) e.preventDefault();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if ([...state.files.keys()].some(dirty)) e.preventDefault();
+  });
+}
+
+function renderAll() {
+  renderRight();
+  markDiagnostics();
+  layout();
 }
 
 async function init() {
-  state.data = await api("/api/project");
-  state.git = await api("/api/git/status");
-  if (state.git?.branch) {
-    $("git-branch-top").textContent = `⎇ ${state.git.branch}`;
-    $("status-branch").textContent = `⎇ ${state.git.branch}`;
+  monaco = await loadMonaco();
+  monaco.editor.defineTheme("aide-dark", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#12151c" } });
+  applyTheme(localStorage.getItem("aide.theme") ?? "dark");
+  editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });
+  editor.onDidChangeCursorPosition(() => renderStatus());
+  for (const [id, label, run] of [
+    ["aide.save", "Save File", () => save()],
+    ["aide.agent", "Run Agent", () => commands.agent()],
+    ["aide.eval", "Run Eval Suite", () => commands.eval()],
+    ["aide.policy", "Check Guardrails", () => commands.policy()],
+    ["aide.format", "Format File", () => formatCurrent()],
+    ["aide.reveal", "Reveal in Project", () => reveal(state.active)],
+  ]) {
+    editor.addAction({ id, label, contextMenuGroupId: "1_aide", run: guard(run) });
   }
-
-  renderSidebarMeta();
-  renderFileTree();
-  await openFile(state.data.project.manifest.agents[0]?.entry ?? "aide.yaml", 1);
-
-  const diagCount = state.data.policy.diagnostics.length;
-  $("diagnostics-badge").textContent = `${diagCount} issues`;
-  $("diagnostics-badge").className = `status-tag ${diagCount === 0 ? "tag-ok" : "tag-err"}`;
-  $("status-policy").textContent = `Guardrails: ${state.data.policy.passed ? "OK" : `${state.data.policy.errors} err`}`;
-
-  await runEvals();
-  setupDragAndResize();
-  setupModalsAndShortcuts();
-
-  // Bind Toolbar, Rail & Right Tabs
-  $("lifecycle-tabs").querySelectorAll(".phase-btn").forEach((b) => b.addEventListener("click", () => setPhase(b.dataset.phase)));
-  $("right-tool-tabs").querySelectorAll(".tool-tab").forEach((b) => b.addEventListener("click", () => setRightTool(b.dataset.tool)));
-  $("activity-bar").querySelectorAll(".rail-btn").forEach((b) => {
-    b.addEventListener("click", () => {
-      if (b.dataset.tool) setRightTool(b.dataset.tool);
-      else if (b.dataset.phase) setPhase(b.dataset.phase);
-    });
-  });
-
-  $("btn-open-models").addEventListener("click", () => setRightTool("models"));
-  $("btn-open-harness").addEventListener("click", () => setRightTool("harness"));
-  $("btn-open-git").addEventListener("click", () => setRightTool("git"));
-  $("btn-theme").addEventListener("click", () => {
-    document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  });
-
-  $("mode-agent-graph").addEventListener("click", () => {
-    state.canvasMode = "agent";
-    $("mode-agent-graph").classList.add("active");
-    $("mode-flow-canvas").classList.remove("active");
-    renderCanvas();
-  });
-  $("mode-flow-canvas").addEventListener("click", () => {
-    state.canvasMode = "flow";
-    $("mode-flow-canvas").classList.add("active");
-    $("mode-agent-graph").classList.remove("active");
-    renderCanvas();
-  });
-
-  $("zoom-in").addEventListener("click", () => { state.zoom = Math.min(1.6, +(state.zoom + 0.1).toFixed(1)); applyZoom(); });
-  $("zoom-out").addEventListener("click", () => { state.zoom = Math.max(0.6, +(state.zoom - 0.1).toFixed(1)); applyZoom(); });
-  $("zoom-reset").addEventListener("click", () => { state.zoom = 1; applyZoom(); });
-
-  $("btn-add-node").addEventListener("click", () => {
-    const graph = state.data.project.graphs[0];
-    $("new-node-from").innerHTML = graph.nodes.map((n) => `<option value="${n.id}">${n.label}</option>`).join("");
-    $("new-node-from").value = graph.nodes[graph.nodes.length - 1]?.id ?? "";
-    $("modal-add-node").classList.remove("hidden");
-  });
-  $("close-add-node").addEventListener("click", () => $("modal-add-node").classList.add("hidden"));
-  $("cancel-add-node").addEventListener("click", () => $("modal-add-node").classList.add("hidden"));
-  $("confirm-add-node").addEventListener("click", async () => {
-    const label = $("new-node-label").value.trim() || "New Node";
-    const kind = $("new-node-kind").value;
-    const fromId = $("new-node-from").value;
-    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const graph = structuredClone(state.data.project.graphs[0]);
-    const last = graph.nodes[graph.nodes.length - 1];
-    graph.nodes.push({ id, label, kind, handler: id, line: 0, position: { x: (last?.position.x ?? 60) + 215, y: 95 } });
-    if (fromId) graph.edges.push({ from: fromId, to: id });
-    const res = await api("/api/graph", { method: "PUT", body: JSON.stringify(graph) });
-    state.data.project = res.project;
-    if (state.activeFile === graph.entryFile) { $("code-editor").value = res.updatedSource; updateLineNumbers(); }
-    $("modal-add-node").classList.add("hidden");
-    renderCanvas();
-    toast(`Added "${label}" & synced`);
-  });
-
-  $("btn-run-eval").addEventListener("click", runEvals);
-  $("btn-check-policy").addEventListener("click", async () => {
-    const res = await api("/api/policy/check", { method: "POST" });
-    state.data.policy = res;
-    $("diagnostics-badge").textContent = `${res.diagnostics.length} issues`;
-    $("diagnostics-badge").className = `status-tag ${res.errors === 0 ? "tag-ok" : "tag-err"}`;
-    $("status-policy").textContent = `Guardrails: ${res.passed ? "OK" : `${res.errors} err`}`;
-    renderDiagnosticBanner();
-    renderRightPanel();
-    toast(`Guardrails: ${res.passed ? "PASSED" : "FAILED"}`);
-  });
-
-  $("btn-run-flow").addEventListener("click", async () => {
-    const flowId = state.data.project.flows[0]?.id;
-    const res = await api("/api/flow/run", { method: "POST", body: JSON.stringify({ flowId, payload: { failed: 0, suiteId: "claims" } }) });
-    state.flowRun = res;
-    renderCanvas();
-    setPhase("build");
-    toast(`Flow completed (${res.steps.length} steps)`);
-  });
-
-  $("btn-save-file").addEventListener("click", () => saveCurrentFile(false));
-
-  const syncAutoSaveBtn = () => {
-    const btn = $("btn-autosave");
-    btn.textContent = state.autoSave ? "Auto Save: ON" : "Auto Save: OFF";
-    btn.className = `mini-btn ${state.autoSave ? "mini-run" : ""}`;
-  };
-  syncAutoSaveBtn();
-  $("btn-autosave").addEventListener("click", () => {
-    state.autoSave = !state.autoSave;
-    localStorage.setItem("aide.autoSave", String(state.autoSave));
-    syncAutoSaveBtn();
-    toast(`Auto Save ${state.autoSave ? "enabled" : "disabled"}`);
-  });
-
-  $("code-editor").addEventListener("input", () => {
-    updateLineNumbers();
-    if (!state.dirty) {
-      state.dirty = true;
-      renderEditorTabs();
-    }
-    if (state.autoSave) {
-      $("sync-indicator").textContent = "Saving…";
-      if (state.autoSaveTimer) clearTimeout(state.autoSaveTimer);
-      state.autoSaveTimer = setTimeout(() => {
-        void saveCurrentFile(true);
-      }, 800);
-    }
-  });
-  $("code-editor").addEventListener("blur", () => {
-    if (state.autoSave && state.dirty) void saveCurrentFile(true);
-  });
-
-  const execTerminalCommand = async () => {
-    const input = $("terminal-cmd");
-    const cmd = input.value.trim();
-    if (!cmd) return;
-    if (cmd === "clear") {
-      $("terminal-output").textContent = "";
-      input.value = "";
-      return;
-    }
-    state.termHistory.unshift(cmd);
-    state.termHistoryIdx = -1;
-    const prev = $("terminal-output").textContent;
-    $("terminal-output").textContent = `${prev}\n$ ${cmd}\n...`;
-    input.value = "";
-    try {
-      const res = await api("/api/terminal/exec", {
-        method: "POST",
-        body: JSON.stringify({ command: cmd }),
-      });
-      const out = res.output ? res.output : `(exit ${res.exitCode})`;
-      $("terminal-output").textContent = `${prev}\n$ ${cmd}\n${out}`.trim();
-    } catch (err) {
-      $("terminal-output").textContent = `${prev}\n$ ${cmd}\nError: ${err.message}`;
-    }
-    $("terminal-output").scrollTop = $("terminal-output").scrollHeight;
-  };
-
-  $("btn-run-cmd").addEventListener("click", execTerminalCommand);
-  $("terminal-cmd").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      execTerminalCommand();
-    } else if (e.key === "ArrowUp" && state.termHistory.length > 0) {
-      e.preventDefault();
-      state.termHistoryIdx = Math.min(state.termHistory.length - 1, state.termHistoryIdx + 1);
-      $("terminal-cmd").value = state.termHistory[state.termHistoryIdx];
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      state.termHistoryIdx = Math.max(-1, state.termHistoryIdx - 1);
-      $("terminal-cmd").value = state.termHistoryIdx >= 0 ? state.termHistory[state.termHistoryIdx] : "";
-    }
-  });
+  renderMenubar();
+  setupSashes();
+  setupKeys();
+  await refresh();
+  // Data and notebook projects have nothing to draw, so start in the code view.
+  if (!project().graphs.length && !project().flows.length) {
+    state.view = "code";
+    state.workspace = "home";
+    state.runConfig = "file";
+    layout();
+  }
 }
 
-init().catch((err) => logTerminal(`Error: ${err.message}`));
+init().catch((err) => toast(`AIDE failed to start: ${err.message}`, "err"));

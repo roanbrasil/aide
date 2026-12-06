@@ -33,6 +33,8 @@ export interface ModelConfig {
   model: string;
   endpoint?: string;
   temperature?: number;
+  /** Name of the environment variable holding the API key. */
+  apiKeyEnv?: string;
 }
 
 export interface AgentConfig {

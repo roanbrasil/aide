@@ -1,0 +1,181 @@
+// Full-page workspaces: Home, Evals, Guard and Ship.
+import { h, icon, button, tool, api, jsonTree, ask, toast } from "./ui.js";
+
+const head = (title, ...actions) => h("div", { class: "page-head" }, h("h2", {}, title), actions);
+const tile = (label, value, cls = "") => h("div", { class: "tile" }, h("span", { class: "dim small" }, label), h("b", { class: cls }, value));
+
+/** Small Markdown renderer (headings, lists, tables, code). Builds DOM nodes only. */
+export function markdown(text) {
+  const out = h("div", { class: "markdown" });
+  const inline = (line) =>
+    line.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/).map((part) => {
+      if (part.startsWith("`")) return h("code", {}, part.slice(1, -1));
+      if (part.startsWith("**")) return h("strong", {}, part.slice(2, -2));
+      const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      return link ? h("span", { title: link[2] }, link[1]) : part;
+    });
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      const code = [];
+      while (++i < lines.length && !lines[i].startsWith("```")) code.push(lines[i]);
+      out.append(h("pre", {}, h("code", {}, code.join("\n"))));
+    } else if (/^#{1,3} /.test(line)) {
+      const level = line.indexOf(" ");
+      out.append(h(`h${level}`, {}, inline(line.slice(level + 1))));
+    } else if (/^\s*([-*]|\d+\.) /.test(line)) {
+      const list = h(/^\s*\d/.test(line) ? "ol" : "ul");
+      for (; i < lines.length && /^\s*([-*]|\d+\.) /.test(lines[i]); i++) list.append(h("li", {}, inline(lines[i].replace(/^\s*([-*]|\d+\.) /, ""))));
+      i--;
+      out.append(list);
+    } else if (line.startsWith("|")) {
+      const rows = [];
+      for (; i < lines.length && lines[i].startsWith("|"); i++) rows.push(lines[i].split("|").slice(1, -1).map((c) => c.trim()));
+      i--;
+      out.append(h("table", {}, rows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c))).map((r, n) => h("tr", {}, r.map((c) => h(n ? "td" : "th", {}, inline(c)))))));
+    } else if (line.trim()) {
+      out.append(h("p", {}, inline(line)));
+    }
+  }
+  return out;
+}
+
+export async function homePage(ctx) {
+  const { project, actions } = ctx;
+  const { templates } = await api("/api/templates");
+  const readme = await api("/api/file?path=README.md").catch(() => null);
+  const useTemplate = (t) => {
+    if (window.aideDesktop) return window.aideDesktop.newProject(t.id);
+    const command = `aide init ./my-project --template ${t.id}`;
+    navigator.clipboard.writeText(command).catch(() => {});
+    toast(`Run in a terminal (copied): ${command}`);
+  };
+  return [
+    head(project.manifest.name, window.aideDesktop ? button("Open project…", () => window.aideDesktop.openProject()) : null, button([icon("build", 13), "Go to Build"], () => actions.go("build"), "primary")),
+    h(
+      "div",
+      { class: "page-body" },
+      h("div", { class: "tiles" }, tile("Agents", project.manifest.agents.length), tile("Eval suites", project.evals.length), tile("Flows", project.flows.length), tile("Models", project.manifest.models?.length ?? 0), tile("Guardrails", ctx.policy.passed ? "OK" : `${ctx.policy.errors} errors`, ctx.policy.passed ? "ok" : "err")),
+      h("h3", {}, "New project from a template"),
+      h("div", { class: "tiles" }, templates.map((t) => h("button", { class: "tile pick", onclick: () => useTemplate(t) }, h("b", {}, t.name), h("span", { class: "dim small" }, t.description)))),
+      readme ? h("h3", {}, "Project guide (README.md)") : null,
+      readme ? markdown(readme.content) : h("p", { class: "dim" }, "This project has no README.md.")
+    ),
+  ];
+}
+
+export async function evalsPage(ctx) {
+  const { project, state, actions } = ctx;
+  const suite = project.evals.find((e) => e.id === state.suiteId) ?? project.evals[0];
+  if (!suite) return [head("Evals"), h("div", { class: "page-body dim" }, "No eval suite yet. Create evals/<name>.yaml and a JSONL dataset.")];
+  state.suiteId = suite.id;
+  const file = await api(`/api/file?path=${encodeURIComponent(suite.dataset)}`).catch(() => ({ content: "" }));
+  const dataset = file.content.split("\n").filter((l) => l.trim()).map((l) => {
+    try {
+      return JSON.parse(l);
+    } catch {
+      return { id: "(invalid line)", input: l };
+    }
+  });
+  const run = state.evalRun?.suiteId === suite.id ? state.evalRun : state.recentRuns.find((r) => r.suiteId === suite.id);
+  const results = new Map((run?.cases ?? []).map((c) => [c.caseId, c]));
+  const rows = dataset.filter((c) => state.evalFilter !== "failed" || results.get(c.id)?.passed === false);
+  const selected = dataset.find((c) => c.id === state.caseId) ?? rows[0];
+  const result = selected && results.get(selected.id);
+  const pct = run ? Math.round(run.passRate * 100) : 0;
+  const redraw = (changes) => {
+    Object.assign(state, changes);
+    actions.redraw();
+  };
+
+  const addCase = async () => {
+    const question = await ask("Add eval case", "Input (JSON)", '{"question": ""}');
+    if (!question) return;
+    let input;
+    try {
+      input = JSON.parse(question);
+    } catch (err) {
+      return toast(err.message, "err");
+    }
+    const id = `case-${String(dataset.length + 1).padStart(3, "0")}-${Date.now().toString(36).slice(-3)}`;
+    const content = `${file.content.replace(/\n*$/, "\n")}${JSON.stringify({ id, input, expected: { status: "ok" } })}\n`;
+    await api("/api/file", { path: suite.dataset, content }, "PUT");
+    state.caseId = id;
+    await actions.refresh();
+  };
+
+  return [
+    head(
+      suite.name,
+      project.evals.length > 1 ? h("select", { onchange: (e) => redraw({ suiteId: e.target.value, caseId: null }) }, project.evals.map((e) => h("option", { value: e.id, selected: e.id === suite.id }, e.id))) : null,
+      button([icon("plus", 13), "Add case"], addCase),
+      button("Edit suite", () => actions.openFile(suite.filePath)),
+      button("Edit dataset", () => actions.openFile(suite.dataset)),
+      button([icon("play", 12), "Run evals"], () => actions.runEval(suite.id), "primary")
+    ),
+    h(
+      "div",
+      { class: "page-body" },
+      h("div", { class: "warn small" }, "Results are simulated today: the runner does not execute the agent yet (issue #9)."),
+      h("div", { class: "tiles" }, tile("Cases", dataset.length), tile("Passed", run ? run.passed : "—", "ok"), tile("Failed", run ? run.failed : "—", run?.failed ? "err" : ""), tile("Pass rate", run ? `${pct}%` : "—"), tile("Threshold", `${Math.round((suite.passThreshold ?? 0.95) * 100)}%`)),
+      run ? h("div", { class: "bar" }, h("i", { style: `width:${pct}%;background:var(--${run.status === "passed" ? "ok" : "err"})` })) : null,
+      h("div", { class: "row" }, h("b", {}, "Assertions:"), suite.assertions.map((a) => h("span", { class: "badge" }, `${a.id} (${a.type})`))),
+      h("div", { class: "segmented", style: "align-self:flex-start" }, ["all", "failed"].map((f) => h("button", { class: state.evalFilter === f ? "on" : "", onclick: () => redraw({ evalFilter: f }) }, f === "all" ? "All cases" : "Failed only"))),
+      selected
+        ? h("div", { class: "detail" }, [["Input", selected.input], ["Expected", selected.expected], ["Output", result ? (result.passed ? result.output : { failure: result.failureReason, node: result.failedNode, output: result.output }) : null]].map(([label, value]) => h("div", { class: "json" }, h("div", { class: "dim small" }, label), value == null ? "Run the suite to see it" : jsonTree(value))))
+        : null,
+      h(
+        "table",
+        {},
+        h("thead", {}, h("tr", {}, ["Result", "Case", "Failed at", "Tags"].map((c) => h("th", {}, c)))),
+        h("tbody", {}, rows.map((c) => {
+          const r = results.get(c.id);
+          return h("tr", { class: c.id === selected?.id ? "on" : "", onclick: () => redraw({ caseId: c.id }) }, h("td", {}, h("span", { class: r ? (r.passed ? "ok" : "err") : "dim" }, r ? (r.passed ? "✓ passed" : "✗ failed") : "not run")), h("td", {}, c.id), h("td", {}, r?.failedNode ?? "—"), h("td", { class: "dim" }, (c.tags ?? []).join(", ")));
+        }))
+      ),
+      state.recentRuns.length ? h("h3", {}, "History") : null,
+      state.recentRuns.length ? h("table", {}, h("tbody", {}, state.recentRuns.filter((r) => r.suiteId === suite.id).slice(0, 8).map((r) => h("tr", { onclick: () => redraw({ evalRun: r }) }, h("td", {}, new Date(r.timestamp).toLocaleString()), h("td", { class: r.failed ? "err" : "ok" }, `${r.passed}/${r.total} passed`))))) : null
+    ),
+  ];
+}
+
+export function guardPage(ctx) {
+  const { project, policy, actions } = ctx;
+  const rules = project.policies.flatMap((p) => p.rules.map((r) => ({ ...r, file: p.filePath })));
+  const found = (id) => policy.diagnostics.filter((d) => d.ruleId === id);
+  return [
+    head("Guardrails", button([icon("shield", 13), "Check now"], () => actions.runPolicy(), "primary")),
+    h(
+      "div",
+      { class: "page-body" },
+      h("table", {}, h("thead", {}, h("tr", {}, ["Result", "Rule", "Type", "Severity"].map((c) => h("th", {}, c)))), h("tbody", {}, rules.map((r) => h("tr", { onclick: () => actions.openFile(r.file) }, h("td", { class: found(r.id).length ? "err" : "ok" }, found(r.id).length ? `✗ ${found(r.id).length}` : "✓ ok"), h("td", {}, r.id), h("td", { class: "dim" }, r.type), h("td", { class: "dim" }, r.severity))))),
+      policy.diagnostics.length ? h("h3", {}, "Findings") : null,
+      policy.diagnostics.map((d) => h("button", { class: "list-row", onclick: () => actions.openFile(d.file, d.line) }, h("span", { class: "err" }, d.message), h("span", { class: "dim small" }, `${d.file}:${d.line}`))),
+      h("h3", {}, "Data contracts"),
+      h("div", { class: "tiles" }, project.contracts.map((c) => h("button", { class: "tile pick", onclick: () => actions.openFile(c.filePath) }, h("b", {}, c.name), h("span", { class: "dim small" }, `v${c.version} · ${(c.piiFields ?? []).length} PII fields`))))
+    ),
+  ];
+}
+
+export function shipPage(ctx) {
+  const { project, state, actions } = ctx;
+  const res = state.deploy;
+  return [
+    head("Ship"),
+    h(
+      "div",
+      { class: "page-body" },
+      project.deployTargets.length ? null : h("p", { class: "dim" }, "No deploy target in deploy/."),
+      project.deployTargets.map((t) =>
+        h(
+          "div",
+          { class: "tile" },
+          h("div", { class: "row" }, h("b", { style: "font-size:15px;margin-right:auto" }, t.name), tool("doc", "Edit target", () => actions.openFile(t.filePath)), button("Force pack", () => actions.forcePack()), button([icon("rocket", 13), "Pack release"], () => actions.pack(), "primary")),
+          h("span", { class: "dim small" }, `${t.environment} · ${t.strategy} · namespace ${t.namespace ?? "—"}`),
+          res?.targetId === t.id ? [h("b", { class: res.status === "packaged" ? "ok" : "err", style: "font-size:14px" }, res.status === "packaged" ? "Packaged" : "Blocked by gates"), res.gates.map((g) => h("div", { class: "small" }, h("span", { class: g.passed ? "ok" : "err" }, g.passed ? "✓ " : "✗ "), `${g.name}: ${g.detail}`)), res.files.length ? h("div", { class: "small dim selectable" }, `${res.bundleDir}: ${res.files.join(", ")}`) : null] : null
+        )
+      )
+    ),
+  ];
+}
