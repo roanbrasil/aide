@@ -29,6 +29,7 @@ const scopeDir = path.join(vendorDir, "node_modules", "@aide-ide");
 copyDir(path.join(repoRoot, "packages/core/dist"), path.join(scopeDir, "core/dist"));
 copyDir(path.join(repoRoot, "packages/core/schemas"), path.join(scopeDir, "core/schemas"));
 copyDir(path.join(repoRoot, "packages/core/runtime"), path.join(scopeDir, "core/runtime"));
+copyDir(path.join(repoRoot, "packages/core/runtime"), path.join(scopeDir, "core/runtime"));
 fs.copyFileSync(path.join(repoRoot, "packages/core/package.json"), path.join(scopeDir, "core/package.json"));
 
 copyDir(path.join(repoRoot, "packages/studio/dist"), path.join(scopeDir, "studio/dist"));

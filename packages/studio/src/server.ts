@@ -13,6 +13,8 @@ import {
   runPolicyChecks,
   runSecurityScan,
   toSarif,
+  searchProject,
+  replaceInProject,
   runFlow,
   triggerHooks,
   packDeployBundle,
@@ -347,6 +349,31 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const body = JSON.parse((await readBody(req)) || "{}") as { format?: string };
         const result = runSecurityScan(project);
         return sendJson(res, 200, body.format === "sarif" ? toSarif(result) : result);
+      }
+
+      if (pathname === "/api/search" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          query?: string;
+          regex?: boolean;
+          caseSensitive?: boolean;
+          includeGlob?: string;
+          excludeGlob?: string;
+          buffers?: Record<string, string>;
+        };
+        return sendJson(res, 200, searchProject(projectDir, body.query ?? "", body));
+      }
+
+      if (pathname === "/api/replace" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          query: string;
+          replacement: string;
+          regex?: boolean;
+          caseSensitive?: boolean;
+          includeGlob?: string;
+          excludeGlob?: string;
+          dryRun?: boolean;
+        };
+        return sendJson(res, 200, replaceInProject(projectDir, body.query ?? "", body.replacement ?? "", body));
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {

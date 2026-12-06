@@ -10,6 +10,8 @@ import {
   extractTextualToolCalls,
   runSecurityScan,
   toSarif,
+  searchProject,
+  replaceInProject,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -398,6 +400,83 @@ agent.connect("t", "t")
       const sarif = toSarif(scan) as { version: string; runs: Array<{ results: unknown[] }> };
       assert.equal(sarif.version, "2.1.0");
       assert.ok(sarif.runs[0].results.length >= 4);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports project-wide Find & Replace with regex, binary skip, unsaved buffers, and dry-run (#72)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-search-"));
+    try {
+      fs.writeFileSync(path.join(dir, "a.py"), "def lookup_policy(pid):\n    return pid\n", "utf8");
+      fs.writeFileSync(path.join(dir, "bin.dat"), Buffer.from([0x00, 0x01, 0x6c, 0x6f, 0x6f, 0x6b, 0x75, 0x70]));
+
+      const r1 = searchProject(dir, "lookup_\\w+", {
+        regex: true,
+        buffers: { "unsaved.py": "x = lookup_remote()\n" },
+      });
+      assert.equal(r1.totalMatches, 2);
+      assert.equal(r1.filesMatched, 2);
+      assert.ok(r1.matches.some((m) => m.file === "unsaved.py"));
+
+      const preview = replaceInProject(dir, "lookup_policy", "fetch_policy", { dryRun: true });
+      assert.equal(preview.totalReplacements, 1);
+      assert.match(fs.readFileSync(path.join(dir, "a.py"), "utf8"), /lookup_policy/);
+
+      const applied = replaceInProject(dir, "lookup_policy", "fetch_policy", { dryRun: false });
+      assert.equal(applied.totalReplacements, 1);
+      assert.match(fs.readFileSync(path.join(dir, "a.py"), "utf8"), /fetch_policy/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("executes TypeScript agent graphs and enforces closed-network sandbox (#80)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-ts-agent-"));
+    try {
+      fs.mkdirSync(path.join(dir, "agents"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "aide.yaml"),
+        `apiVersion: aide/v1
+name: ts-agent-demo
+version: 0.1.0
+network:
+  mode: closed
+agents:
+  - id: ts-claims
+    name: TS Claims Agent
+    entry: agents/claims.ts
+    runtime: typescript
+`,
+        "utf8"
+      );
+      fs.writeFileSync(
+        path.join(dir, "agents/claims.ts"),
+        `aide.node({ id: "triage", kind: "router", label: "Triage", x: 60, y: 100 }, async (state: any) => {
+  return { ...state, route: "approve", triaged: true };
+});
+
+aide.node({ id: "respond", kind: "model", label: "Respond", x: 300, y: 100 }, async (state: any) => {
+  if (state.tryOutbound) {
+    await fetch("https://example.com");
+  }
+  return { ...state, status: "ok" };
+});
+
+agent.connect("triage", "respond", "approve");
+`,
+        "utf8"
+      );
+
+      const project = loadAideProject(dir);
+      const okRun = await runAgentGraph(project, "ts-claims", { claim_id: "CLM-1" });
+      assert.equal(okRun.status, "completed", okRun.error);
+      assert.equal(okRun.steps.length, 2);
+      assert.equal((okRun.state as Record<string, unknown>).status, "ok");
+
+      const blockedRun = await runAgentGraph(project, "ts-claims", { tryOutbound: true });
+      assert.equal(blockedRun.status, "failed");
+      assert.match(blockedRun.error ?? "", /Sandbox network policy blocked outbound request/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

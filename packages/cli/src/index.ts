@@ -9,6 +9,7 @@ import {
   runPolicyChecks,
   runSecurityScan,
   toSarif,
+  searchProject,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -218,6 +219,26 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "search") {
+    const query = sub ?? "";
+    if (!query) throw new Error("Usage: aide search <query> [--regex] [--case-sensitive]");
+    const res = searchProject(projectDir, query, {
+      regex: Boolean(flags.regex),
+      caseSensitive: Boolean(flags["case-sensitive"]),
+      includeGlob: typeof flags.include === "string" ? flags.include : undefined,
+      excludeGlob: typeof flags.exclude === "string" ? flags.exclude : undefined,
+    });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Found ${res.totalMatches} match(es) across ${res.filesMatched} file(s) (${res.filesSearched} searched):`);
+      for (const m of res.matches.slice(0, 100)) {
+        console.log(`  ${m.file}:${m.line}:${m.column}  ${m.preview}`);
+      }
+    }
     return;
   }
 

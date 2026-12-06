@@ -31,6 +31,7 @@ async function main() {
   assert.match(runCli(["eval", "run", "--suite", "claims"]), /50\/50 passed \(100%/);
   assert.match(runCli(["policy", "check"]), /Policy Check: PASSED/);
   assert.match(runCli(["scan"]), /Security Scan: PASSED/);
+  assert.match(runCli(["search", "lookup_policy"]), /claims_agent\.py/);
   assert.match(runCli(["flow", "run", "claim-escalation"]), /COMPLETED/);
   assert.match(runCli(["hooks", "trigger", "eval.failed"]), /jira\.create_ticket|Created Jira ticket/);
   assert.match(runCli(["deploy", "pack", "--target", "client-vpc"]), /PACKAGED/);

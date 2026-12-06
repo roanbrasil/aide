@@ -5,10 +5,12 @@ import type { LoadedAideProject } from "../types.js";
 import { resolveInProject } from "./files.js";
 import { pythonFor } from "../toolchain/index.js";
 
-const RUNNER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../runtime/aide_runner.py");
+const PY_RUNNER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../runtime/aide_runner.py");
+const TS_RUNNER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../runtime/aide_runner.mjs");
 
 export interface GraphRunResult {
   agentId: string;
+  runtime?: "python" | "typescript";
   status: "completed" | "failed";
   steps: Array<{ nodeId: string; status: "ok" | "error"; input: unknown; output: unknown; error?: string; durationMs: number }>;
   state: unknown;
@@ -16,7 +18,7 @@ export interface GraphRunResult {
   logs: string;
 }
 
-/** Runs the Python handlers of an agent graph with the given initial state. */
+/** Runs the Python or TypeScript handlers of an agent graph with the given initial state (#80). */
 export function runAgentGraph(
   project: LoadedAideProject,
   agentId?: string,
@@ -25,24 +27,33 @@ export function runAgentGraph(
 ): Promise<GraphRunResult> {
   const agent = agentId ? project.manifest.agents.find((a) => a.id === agentId) : project.manifest.agents[0];
   if (!agent) throw new Error(`Agent "${agentId}" not found in aide.yaml`);
-  if (agent.runtime !== "python") throw new Error("Running agents is only supported for Python so far");
   const entry = resolveInProject(project.rootDir, agent.entry);
-  const python = pythonFor(project.rootDir);
+  const isTs = agent.runtime === "typescript";
+  const bin = isTs ? process.execPath : pythonFor(project.rootDir);
+  const runner = isTs ? TS_RUNNER : PY_RUNNER;
 
   return new Promise((resolve) => {
-    const child = spawn(python, [RUNNER, entry], { cwd: project.rootDir, timeout: timeoutMs });
+    const child = spawn(bin, [runner, entry], {
+      cwd: project.rootDir,
+      timeout: timeoutMs,
+      env: {
+        ...process.env,
+        AIDE_NETWORK_MODE: project.manifest.network?.mode ?? "closed",
+      },
+    });
     let stdout = "";
     let stderr = "";
     const fail = (error: string) =>
-      resolve({ agentId: agent.id, status: "failed", steps: [], state: input, error, logs: stderr });
+      resolve({ agentId: agent.id, runtime: agent.runtime, status: "failed", steps: [], state: input, error, logs: stderr });
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-20_000)));
-    child.on("error", (err) => fail(`Could not start ${python}: ${err.message}`));
+    child.on("error", (err) => fail(`Could not start ${bin}: ${err.message}`));
     child.on("close", (code, signal) => {
       try {
         const out = JSON.parse(stdout);
         resolve({
           agentId: agent.id,
+          runtime: agent.runtime,
           status: out.error ? "failed" : "completed",
           steps: out.steps,
           state: out.state,
