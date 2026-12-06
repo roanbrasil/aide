@@ -22,7 +22,9 @@ fs.mkdirSync(userData, { recursive: true });
 fs.writeFileSync(path.join(userData, "recent.json"), JSON.stringify([other]));
 
 const port = 9300 + Math.floor(Math.random() * 500);
-const app = spawn(electron, [path.join(root, "packages/desktop"), "--no-sandbox", `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`], {
+// ELECTRON_APP points at another app folder (for example an installed copy to be checked before it replaces the real one).
+const appDir = process.env.ELECTRON_APP ?? path.join(root, "packages/desktop");
+const app = spawn(electron, [appDir, "--no-sandbox", `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`], {
   stdio: "ignore",
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
