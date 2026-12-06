@@ -25,7 +25,7 @@ alias aide="node $PWD/packages/cli/dist/index.js"
 3. Press **Run agent**, keep the sample input and press **Run**. The blocks light up in order.
 4. Click `lookup_policy` in **Run** to see what went in and what came out.
 5. Double-click a block to see its code. Change the priority threshold, **Save** and run again.
-6. **Evals → Run evals**, then **Guard → Check now**, then **Ship → Pack release**. Eval results are simulated for now.
+6. **Evals → Run evals**, then **Guard → Check now**, then **Ship → Pack release**. Evals run the agent for real; `aide eval run --simulate` keeps the old dataset-only mode, which deploy gates reject.
 
 ## 2. Machine learning
 

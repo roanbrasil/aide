@@ -67,7 +67,7 @@ Instead of bolting governance on at the end, AIDE organizes the workspace around
 
 AIDE ships with a complete reference project (`examples/insurance-claims-agent`) modeling an insurance claims triage agent (`Triage` → `Lookup Policy` → `Respond`) deployed inside a closed client VPC with 12 discovered systems.
 
-![AIDE Evaluate Phase](../assets/screenshot-evaluate.png)
+![AIDE Evals](../assets/screenshot-evaluate.png)
 
 When an eval suite runs, failures aren't buried in a terminal log—**they light up the exact failing node on the canvas**. Clicking the node jumps straight to the handler line in `agents/claims_agent.py`, and one click triggers the `eval.failed` hook to open a Jira ticket. Once the bug is fixed and all **50/50 evals** and **5 guardrail policies** pass, `aide deploy pack` clears the release gates and generates the Dockerfile, Kubernetes manifest, and air-gap release bundle.
 

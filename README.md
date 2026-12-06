@@ -28,14 +28,14 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 
 ## Screenshots
 
-### Evaluate Phase — Failing Evals Light Up the Exact Canvas Node & Code Line
-![AIDE Evaluate Phase](assets/screenshot-evaluate.png)
+### Build: agent graph with a real run, input and output of every step
+![AIDE Build](assets/screenshot-build.png)
 
-### Build Phase — n8n-Style Automation Flows with Step-by-Step I/O Inspector
-![AIDE n8n Automation Flows](assets/screenshot-flow.png)
+### Evals: each case runs the agent and the output is checked against the assertions
+![AIDE Evals](assets/screenshot-evaluate.png)
 
-### Discover Phase — Living Map of Client Systems, Datasets & IAM Permissions
-![AIDE Discover Phase](assets/screenshot-discover.png)
+### Automation flows with step-by-step input and output
+![AIDE Automation Flows](assets/screenshot-flow.png)
 
 ---
 
@@ -134,7 +134,7 @@ npm run studio
 ```
 
 Open `http://127.0.0.1:4310` in your browser (or launch the native **AIDE** desktop app). You will immediately see:
-- **Evaluate Phase**: `50 of 50 passed (100%)` after `Lookup Policy` normalizes legacy `LEGACY-POL-*` IDs, with all deployment gates green.
+- **Evals**: `50 of 50 passed (100%)`, each case runs the agent code for real; `Lookup Policy` normalizes legacy `LEGACY-POL-*` IDs, and a second suite checks a claim without a policy is not approved.
 - Click any node on the canvas (`Triage`, `Lookup Policy`, `Respond`) to jump straight to its handler line in `agents/claims_agent.py`.
 - Drag nodes on the canvas or click **+ Add Node** and watch `agents/claims_agent.py` update in real time.
 - Switch to **Automation Flow (n8n)** and click **▶ Run Flow** to inspect each node's input and output.
