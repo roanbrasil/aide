@@ -73,10 +73,14 @@ function loadMonaco() {
 
 const LANGUAGES = { rs: "rust", toml: "ini", csv: "plaintext", py: "python", ts: "typescript", js: "javascript", json: "json", jsonl: "json", yaml: "yaml", yml: "yaml", md: "markdown", sh: "shell" };
 
+// id -> [menu label, editor theme]. "dark" (ink) is the default.
+const THEMES = { dark: ["Ink (default)", "aide-dark"], black: ["Black", "aide-black"], light: ["White", "vs"] };
+
 function applyTheme(theme) {
+  if (!THEMES[theme]) theme = "dark";
   document.documentElement.dataset.theme = theme;
   localStorage.setItem("aide.theme", theme);
-  monaco?.editor.setTheme(theme === "dark" ? "aide-dark" : "vs");
+  monaco?.editor.setTheme(THEMES[theme][1]);
 }
 
 async function fileModel(path) {
@@ -1267,7 +1271,13 @@ const toggle = (slot, value) => {
   drawCanvas();
 };
 const edit = (action) => () => state.active && editor.trigger("menu", action, null);
-const toggleTheme = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+const currentTheme = () => document.documentElement.dataset.theme;
+const toggleTheme = () => {
+  const ids = Object.keys(THEMES);
+  applyTheme(ids[(ids.indexOf(currentTheme()) + 1) % ids.length]);
+  toast(`Theme: ${THEMES[currentTheme()][0]}`);
+};
+const themeItems = () => Object.entries(THEMES).map(([id, [label]]) => [`Theme: ${label}${currentTheme() === id ? "  ✓" : ""}`, () => applyTheme(id)]);
 
 const newProjectDialog = guard(async () => {
   const { templates } = await api("/api/templates");
@@ -1299,7 +1309,7 @@ const MENUS = {
     ["Close tab", () => state.active && closeTab(state.active), "Alt+W"],
   ],
   Edit: () => [["Undo", edit("undo"), "Ctrl+Z"], ["Redo", edit("redo"), "Ctrl+Y"], "-", ["Find", edit("actions.find"), "Ctrl+F"], ["Replace", edit("editor.action.startFindReplaceAction"), "Ctrl+H"], ["Format file", formatCurrent, "Shift+Alt+F"], ["New from algorithm…", () => newFromAlgorithm()]],
-  View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ["Toggle light / dark", toggleTheme]],
+  View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ...themeItems()],
   Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
   Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
   Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment. Apache-2.0."), actions: button("Close", () => done(true), "primary") }))]],
@@ -1334,7 +1344,7 @@ function renderToolbar() {
     h("span", { class: "dim small", title: "Network policy from aide.yaml" }, `network: ${mode}`),
     tool("search", "Search commands and files (Ctrl+K)", palette),
     tool("refresh", "Reload from disk", guard(refresh)),
-    tool("theme", "Toggle light / dark", toggleTheme)
+    tool("theme", "Change theme (Ink, Black, White)", toggleTheme)
   );
 }
 
@@ -1418,7 +1428,7 @@ function palette() {
     ["Open flow canvas", "View", () => openView(FLOW)],
     ["Add model", "Tools", () => editModel()],
     ["Check connections", "Tools", () => { state.right = "connections"; renderRail(); return checkConnections(); }],
-    ["Toggle light / dark", "View", toggleTheme],
+    ...Object.entries(THEMES).map(([id, [label]]) => [`Theme: ${label}`, "View", () => applyTheme(id)]),
     ...files.map((f) => [f, "File", () => openFile(f)]),
   ];
   dialog("Search commands and files", (done) => {
@@ -1518,6 +1528,7 @@ function renderAll() {
 
 async function init() {
   monaco = await loadMonaco();
+  monaco.editor.defineTheme("aide-black", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#000000" } });
   monaco.editor.defineTheme("aide-dark", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#12151c" } });
   applyTheme(localStorage.getItem("aide.theme") ?? "dark");
   editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });
