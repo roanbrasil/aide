@@ -89,27 +89,78 @@ export async function evalsPage(ctx) {
     actions.redraw();
   };
 
-  const addCase = async () => {
-    const question = await ask("Add eval case", "Input (JSON)", '{"question": ""}');
-    if (!question) return;
-    let input;
-    try {
-      input = JSON.parse(question);
-    } catch (err) {
-      return toast(err.message, "err");
-    }
-    const id = `case-${String(dataset.length + 1).padStart(3, "0")}-${Date.now().toString(36).slice(-3)}`;
-    const content = `${file.content.replace(/\n*$/, "\n")}${JSON.stringify({ id, input, expected: { status: "ok" } })}\n`;
-    await api("/api/file", { path: suite.dataset, content }, "PUT");
-    state.caseId = id;
-    await actions.refresh();
+  const openCaseDialog = (seed = null) => {
+    const inputArea = h("textarea", {
+      rows: "5",
+      spellcheck: "false",
+      style: "width:100%;font-family:var(--mono);font-size:12px;",
+      value: JSON.stringify(seed?.input ?? { question: "" }, null, 2),
+    });
+    const expectedArea = h("textarea", {
+      rows: "4",
+      spellcheck: "false",
+      style: "width:100%;font-family:var(--mono);font-size:12px;",
+      value: JSON.stringify(seed?.expected ?? { status: "ok" }, null, 2),
+    });
+    const tagsInput = h("input", {
+      type: "text",
+      placeholder: "regression, smoke",
+      value: Array.isArray(seed?.tags) ? seed.tags.join(", ") : "",
+    });
+    const errLine = h("div", { class: "err small" });
+    const dialog = h(
+      "dialog",
+      { class: "modal" },
+      h("h3", {}, seed ? `Duplicate case (${seed.id})` : "Add eval case"),
+      h("label", { class: "field" }, h("span", {}, "Input (JSON)"), inputArea),
+      h("label", { class: "field" }, h("span", {}, "Expected (JSON)"), expectedArea),
+      h("label", { class: "field" }, h("span", {}, "Tags (comma-separated)"), tagsInput),
+      errLine,
+      h(
+        "div",
+        { class: "row", style: "justify-content:flex-end;margin-top:10px;gap:8px" },
+        button("Cancel", () => { dialog.close(); dialog.remove(); }),
+        button(
+          "Save case",
+          async () => {
+            let input;
+            let expected;
+            try {
+              input = JSON.parse(inputArea.value);
+            } catch (err) {
+              errLine.textContent = `Invalid Input JSON: ${err.message}`;
+              return;
+            }
+            try {
+              expected = JSON.parse(expectedArea.value);
+            } catch (err) {
+              errLine.textContent = `Invalid Expected JSON: ${err.message}`;
+              return;
+            }
+            const tags = tagsInput.value.split(",").map((t) => t.trim()).filter(Boolean);
+            const id = `case-${String(dataset.length + 1).padStart(3, "0")}-${Date.now().toString(36).slice(-3)}`;
+            const entry = tags.length ? { id, input, expected, tags } : { id, input, expected };
+            const content = `${file.content.replace(/\n*$/, "\n")}${JSON.stringify(entry)}\n`;
+            await api("/api/file", { path: suite.dataset, content }, "PUT");
+            state.caseId = id;
+            dialog.close();
+            dialog.remove();
+            await actions.refresh();
+          },
+          "primary"
+        )
+      )
+    );
+    document.body.append(dialog);
+    dialog.showModal();
   };
 
   return [
     head(
       suite.name,
       project.evals.length > 1 ? h("select", { onchange: (e) => redraw({ suiteId: e.target.value, caseId: null }) }, project.evals.map((e) => h("option", { value: e.id, selected: e.id === suite.id }, e.id))) : null,
-      button([icon("plus", 13), "Add case"], addCase),
+      button([icon("plus", 13), "Add case"], () => openCaseDialog()),
+      selected ? button([icon("copy", 13), "Duplicate"], () => openCaseDialog(selected)) : null,
       button("Edit suite", () => actions.openFile(suite.filePath)),
       button("Edit dataset", () => actions.openFile(suite.dataset)),
       button([icon("play", 12), "Run evals"], () => actions.runEval(suite.id), "primary")

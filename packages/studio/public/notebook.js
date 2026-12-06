@@ -1,8 +1,18 @@
-// Notebook view over an .ipynb file. The file's text model stays the source of truth, so Save and undo work as usual.
+// Notebook view over an .ipynb file. Cells update in-place so typing never resets scroll or undo history.
 import { h, icon, button, tool, api, toast, ask } from "./ui.js";
 
 const text = (value) => (Array.isArray(value) ? value.join("") : value ?? "");
 const lines = (value) => value.split("\n").map((l, i, all) => (i < all.length - 1 ? `${l}\n` : l));
+
+export function nextExecutionCount(cells) {
+  let max = 0;
+  for (const c of cells ?? []) {
+    if (typeof c.execution_count === "number" && c.execution_count > max) {
+      max = c.execution_count;
+    }
+  }
+  return max;
+}
 
 export function renderNotebook(host, path, model, getModelId) {
   let doc;
@@ -13,22 +23,47 @@ export function renderNotebook(host, path, model, getModelId) {
     host.replaceChildren(h("div", { class: "pad err" }, `Not a valid notebook: ${err.message}`));
     return;
   }
-  const write = () => model.setValue(`${JSON.stringify(doc, null, 1)}\n`);
+
+  let writeTimer = null;
+  const writeNow = () => {
+    clearTimeout(writeTimer);
+    writeTimer = null;
+    model.setValue(`${JSON.stringify(doc, null, 1)}\n`);
+  };
+  const scheduleWrite = () => {
+    clearTimeout(writeTimer);
+    writeTimer = setTimeout(writeNow, 600);
+  };
+
   const redraw = () => {
     const scroll = host.scrollTop;
     draw();
     host.scrollTop = scroll;
   };
   const change = () => {
-    write();
+    writeNow();
     redraw();
   };
-  const newCell = (type, source = "") => ({ cell_type: type, metadata: {}, source: lines(source), ...(type === "code" ? { execution_count: null, outputs: [] } : {}) });
-  let counter = 0;
+  const newCell = (type, source = "") => ({
+    cell_type: type,
+    metadata: {},
+    source: lines(source),
+    ...(type === "code" ? { execution_count: null, outputs: [] } : {}),
+  });
+
+  // Continue execution counts from existing cells in the file (#90)
+  let counter = nextExecutionCount(doc.cells);
+  const cellUpdaters = new WeakMap();
+
+  const output = (o) => {
+    if (o.output_type === "error") return h("pre", { class: "err" }, o.traceback.join("\n").replace(/\u001b\[[0-9;]*m/g, ""));
+    if (o.data?.["image/png"]) return h("img", { src: `data:image/png;base64,${text(o.data["image/png"]).trim()}`, alt: "Cell output" });
+    return h("pre", {}, text(o.text ?? o.data?.["text/plain"]));
+  };
 
   const run = async (cell) => {
     cell.running = true;
-    redraw();
+    cellUpdaters.get(cell)?.();
     try {
       const reply = await api("/api/notebook/run", { path, code: text(cell.source) });
       cell.execution_count = ++counter;
@@ -44,7 +79,8 @@ export function renderNotebook(host, path, model, getModelId) {
       return false;
     } finally {
       delete cell.running;
-      change();
+      writeNow();
+      cellUpdaters.get(cell)?.();
     }
   };
 
@@ -62,26 +98,38 @@ export function renderNotebook(host, path, model, getModelId) {
     }
   };
 
-  const output = (o) => {
-    if (o.output_type === "error") return h("pre", { class: "err" }, o.traceback.join("\n").replace(/\u001b\[[0-9;]*m/g, ""));
-    if (o.data?.["image/png"]) return h("img", { src: `data:image/png;base64,${text(o.data["image/png"]).trim()}`, alt: "Cell output" });
-    return h("pre", {}, text(o.text ?? o.data?.["text/plain"]));
-  };
-
   const cellView = (cell, index) => {
     const isCode = cell.cell_type === "code";
     const problems = h("div", { class: "cell-problems small" });
+    const countLabel = h("span", { class: "dim small" });
+    const runBtn = isCode ? tool("play", "Run cell (Shift+Enter)", () => run(cell)) : null;
+    const outHost = h("div", { class: "cell-out" });
+
+    const refreshCellChrome = () => {
+      if (runBtn) runBtn.disabled = Boolean(cell.running);
+      countLabel.textContent = cell.running ? "…" : isCode ? `[${cell.execution_count ?? " "}]` : "";
+      if (isCode && cell.outputs?.length) {
+        outHost.hidden = false;
+        outHost.replaceChildren(...cell.outputs.map(output));
+      } else {
+        outHost.hidden = true;
+        outHost.replaceChildren();
+      }
+    };
+    cellUpdaters.set(cell, refreshCellChrome);
+    refreshCellChrome();
+
     let timer;
     const check = () => {
       if (!isCode) return;
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const res = await api("/api/lint", { path: "cell.py", content: `${text(cell.source)}\n` }).catch(() => null);
-        // Imports are often used by later cells.
         const issues = (res?.issues ?? []).filter((i) => !/never used/.test(i.message));
         problems.replaceChildren(...issues.map((i) => h("div", { class: i.severity === "error" ? "err" : "warn" }, `Line ${i.line}: ${i.message}`)));
       }, 400);
     };
+
     const area = h("textarea", {
       class: `cell-source ${isCode ? "" : "prose"}`,
       spellcheck: "false",
@@ -90,8 +138,11 @@ export function renderNotebook(host, path, model, getModelId) {
       oninput: (e) => {
         cell.source = lines(e.target.value);
         e.target.rows = e.target.value.split("\n").length;
-        write();
+        scheduleWrite();
         check();
+      },
+      onblur: () => {
+        if (writeTimer) writeNow();
       },
       onkeydown: (e) => {
         if (e.key === "Enter" && e.shiftKey && isCode) {
@@ -106,11 +157,12 @@ export function renderNotebook(host, path, model, getModelId) {
     });
     area.value = text(cell.source);
     check();
+
     return h(
       "div",
       { class: `cell ${cell.cell_type}` },
-      h("div", { class: "cell-gutter" }, isCode ? tool("play", "Run cell (Shift+Enter)", () => run(cell), { disabled: cell.running }) : h("span", { class: "dim" }, icon("doc", 15)), h("span", { class: "dim small" }, cell.running ? "…" : isCode ? `[${cell.execution_count ?? " "}]` : "")),
-      h("div", { class: "cell-body" }, area, problems, isCode && cell.outputs?.length ? h("div", { class: "cell-out" }, cell.outputs.map(output)) : null),
+      h("div", { class: "cell-gutter" }, isCode ? runBtn : h("span", { class: "dim" }, icon("doc", 15)), countLabel),
+      h("div", { class: "cell-body" }, area, problems, outHost),
       h("div", { class: "cell-actions" }, tool("trash", "Delete cell", () => { doc.cells.splice(index, 1); change(); }))
     );
   };

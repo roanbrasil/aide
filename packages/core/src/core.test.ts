@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   loadAideProject,
   validateAideProject,
+  extractTextualToolCalls,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -297,6 +298,24 @@ agent.connect("t", "t")
     assert.match(run.stdout, /accuracy: 0\.[89]|accuracy: 1\./);
     assert.ok(lintFile("a.rs", "fn main( {\n").some((i) => i.severity === "error"));
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("detects and parses textual JSON tool calls from small local models (#91)", () => {
+    const known = new Set(["list_files", "read_file", "check_policies", "run_evals"]);
+    const fenced = '```json\n{"name": "read_file", "arguments": {"path": "aide.yaml"}}\n```';
+    const r1 = extractTextualToolCalls(fenced, known);
+    assert.equal(r1.calls.length, 1);
+    assert.equal(r1.calls[0].name, "read_file");
+    assert.deepEqual(r1.calls[0].arguments, { path: "aide.yaml" });
+
+    const unknown = '{"tool": "delete_database", "args": {}}';
+    const r2 = extractTextualToolCalls(unknown, known);
+    assert.equal(r2.calls.length, 0);
+    assert.equal(r2.looksLikeRawToolJson, true);
+
+    const prose = extractTextualToolCalls("Your project has 3 nodes and all 50 evals pass.", known);
+    assert.equal(prose.calls.length, 0);
+    assert.equal(prose.looksLikeRawToolJson, false);
   });
 });
 

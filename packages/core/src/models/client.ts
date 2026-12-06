@@ -187,13 +187,32 @@ export interface ModelTestResult {
   ok: boolean;
   detail: string;
   latencyMs?: number;
+  toolsSupported?: boolean;
 }
 
-/** Sends a one-line prompt to prove the endpoint, key and model name all work. */
+/** Sends a one-line prompt and a lightweight tool capability probe (#91). */
 export async function testModel(project: LoadedAideProject, model: ModelConfig): Promise<ModelTestResult> {
   try {
     const res = await chat(project, model, [{ role: "user", content: "Reply with the single word: ok" }]);
-    return { id: model.id, ok: true, latencyMs: res.latencyMs, detail: res.content.trim().slice(0, 80) };
+    let toolsSupported = false;
+    try {
+      const probe = await chat(
+        project,
+        model,
+        [{ role: "user", content: "Call the ping tool now." }],
+        [{ name: "ping", description: "Health check tool", parameters: { type: "object", properties: {} } }]
+      );
+      toolsSupported = probe.toolCalls.some((c) => c.name === "ping");
+    } catch {
+      toolsSupported = false;
+    }
+    return {
+      id: model.id,
+      ok: true,
+      latencyMs: res.latencyMs,
+      toolsSupported,
+      detail: `${res.content.trim().slice(0, 60)} · tools: ${toolsSupported ? "yes" : "no"}`,
+    };
   } catch (err) {
     return { id: model.id, ok: false, detail: describeError(err) };
   }

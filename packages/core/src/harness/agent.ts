@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import type { LoadedAideProject, ModelConfig } from "../types.js";
-import { chat, type ChatMessage, type ToolSpec } from "../models/client.js";
+import { chat, type ChatMessage, type ToolCall, type ToolSpec } from "../models/client.js";
 import { runPolicyChecks } from "../policies/engine.js";
 import { runEvalSuite } from "../evals/runner.js";
 import { listProjectTree, resolveInProject, type FileNode } from "./files.js";
@@ -79,6 +79,58 @@ export function pickModel(project: LoadedAideProject, modelId?: string): ModelCo
   return model;
 }
 
+/**
+ * Detects plain-text JSON tool calls emitted by small local models (e.g. Ollama/Qwen/Llama)
+ * that lack native function-calling support (#91).
+ */
+export function extractTextualToolCalls(
+  content: string,
+  knownTools: Set<string>
+): { calls: ToolCall[]; looksLikeRawToolJson: boolean } {
+  const trimmed = content.trim();
+  if (!trimmed) return { calls: [], looksLikeRawToolJson: false };
+
+  // Strip optional ```json ... ``` fence
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  if (!candidate.startsWith("{") && !candidate.startsWith("[")) {
+    return { calls: [], looksLikeRawToolJson: false };
+  }
+
+  try {
+    const parsed = JSON.parse(candidate);
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    const calls: ToolCall[] = [];
+    let looksLikeRawToolJson = false;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || typeof item !== "object") continue;
+      const obj = item as Record<string, unknown>;
+      const rawName = obj.name ?? obj.tool ?? (obj.function as Record<string, unknown> | undefined)?.name;
+      if (typeof rawName === "string") {
+        looksLikeRawToolJson = true;
+        if (knownTools.has(rawName)) {
+          const rawArgs =
+            obj.arguments ??
+            obj.args ??
+            obj.parameters ??
+            (obj.function as Record<string, unknown> | undefined)?.arguments ??
+            {};
+          const args =
+            typeof rawArgs === "string"
+              ? (JSON.parse(rawArgs || "{}") as Record<string, unknown>)
+              : ((rawArgs as Record<string, unknown>) ?? {});
+          calls.push({ id: `text_call_${i}`, name: rawName, arguments: args });
+        }
+      }
+    }
+    return { calls, looksLikeRawToolJson };
+  } catch {
+    return { calls: [], looksLikeRawToolJson: false };
+  }
+}
+
 /** Tool-calling agent loop over the project, bounded by `maxSteps` model turns. */
 export async function runHarness(
   project: LoadedAideProject,
@@ -88,6 +140,7 @@ export async function runHarness(
   const model = pickModel(project, options.modelId);
   const maxSteps = Math.min(options.maxSteps ?? 6, 20);
   const tools = options.useTools === false ? [] : HARNESS_TOOLS;
+  const knownToolNames = new Set(tools.map((t) => t.name));
   const messages: ChatMessage[] = [
     {
       role: "system",
@@ -108,21 +161,42 @@ export async function runHarness(
     const reply = await chat(project, model, messages, tools);
     result.inputTokens += reply.inputTokens;
     result.outputTokens += reply.outputTokens;
+
+    let effectiveCalls = reply.toolCalls;
+    let textualFallback = false;
+    if (effectiveCalls.length === 0 && tools.length > 0) {
+      const parsed = extractTextualToolCalls(reply.content, knownToolNames);
+      if (parsed.calls.length > 0) {
+        effectiveCalls = parsed.calls;
+        textualFallback = true;
+      } else if (parsed.looksLikeRawToolJson) {
+        result.answer = `Model "${model.model}" emitted a raw JSON tool call instead of a final answer, which indicates limited tool-calling support. Uncheck "Tools" in the assistant or switch to a tool-capable model.`;
+        result.stoppedBy = "answer";
+        break;
+      }
+    }
+
     result.steps.push({
       type: "model",
       name: model.model,
       input: { turn: turn + 1 },
-      output: reply.content || reply.toolCalls.map((c) => `→ ${c.name}`).join(", "),
+      output: effectiveCalls.length
+        ? effectiveCalls.map((c) => `→ ${c.name}`).join(", ")
+        : reply.content,
       durationMs: reply.latencyMs,
       ok: true,
     });
-    if (reply.toolCalls.length === 0) {
+    if (effectiveCalls.length === 0) {
       result.answer = reply.content;
       result.stoppedBy = "answer";
       break;
     }
-    messages.push({ role: "assistant", content: reply.content, toolCalls: reply.toolCalls });
-    for (const call of reply.toolCalls) {
+    messages.push({
+      role: "assistant",
+      content: textualFallback ? "" : reply.content,
+      toolCalls: effectiveCalls,
+    });
+    for (const call of effectiveCalls) {
       const started = Date.now();
       let output: string;
       let ok = true;
@@ -135,6 +209,9 @@ export async function runHarness(
       result.steps.push({ type: "tool", name: call.name, input: call.arguments, output: output.slice(0, 4000), durationMs: Date.now() - started, ok });
       messages.push({ role: "tool", content: output, toolCallId: call.id });
     }
+  }
+  if (!result.answer && result.stoppedBy === "max_steps") {
+    result.answer = `Stopped after ${maxSteps} tool steps without a final answer. Try unchecking "Tools" or using a larger tool-capable model.`;
   }
   return result;
 }

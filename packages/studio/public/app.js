@@ -321,6 +321,11 @@ async function refresh() {
   state.tree = tree.tree;
   state.agentId ??= data.project.graphs[0]?.agentId;
   state.flowId ??= data.project.flows[0]?.id;
+  const modelKey = `aide.model.${data.project.manifest.name}`;
+  const savedModel = localStorage.getItem(modelKey);
+  if (!state.modelId && savedModel && data.project.manifest.models?.some((m) => m.id === savedModel)) {
+    state.modelId = savedModel;
+  }
   if (!data.project.manifest.models?.some((m) => m.id === state.modelId)) {
     state.modelId = data.project.manifest.models?.[0]?.id ?? null;
   }
@@ -1136,7 +1141,19 @@ function assistantPanel() {
       h(
         "div",
         { class: "row" },
-        h("select", { onchange: (e) => (state.modelId = e.target.value), title: "Model" }, models.map((m) => h("option", { value: m.id, selected: m.id === state.modelId }, `${m.id} · ${m.model}`))),
+        h(
+          "select",
+          {
+            onchange: (e) => {
+              state.modelId = e.target.value;
+              const name = state.data?.project?.manifest?.name;
+              if (name) localStorage.setItem(`aide.model.${name}`, state.modelId);
+              renderStatus();
+            },
+            title: "Model",
+          },
+          models.map((m) => h("option", { value: m.id, selected: m.id === state.modelId }, `${m.id} · ${m.model}`))
+        ),
         h("label", { class: "row small", title: "Needs a model with tool-calling support" }, h("input", { type: "checkbox", checked: state.useTools, onchange: (e) => (state.useTools = e.target.checked) }), "Tools"),
         h("span", { class: "spacer" }),
         button("Send", () => { const text = input.value; state.draft = ""; sendChat(text); }, "primary", { disabled: state.chatBusy || models.length === 0 })
