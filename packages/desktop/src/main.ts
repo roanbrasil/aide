@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -49,6 +49,14 @@ async function loadStudioModule(): Promise<{
   return import(pathToFileURL(devEntry).href);
 }
 
+async function loadCoreModule(): Promise<{
+  createProject: (dir: string, options: { template?: string }) => unknown;
+}> {
+  const vendorEntry = path.resolve(__dirname, "../vendor/node_modules/@aide-ide/core/dist/index.js");
+  const entry = fs.existsSync(vendorEntry) ? vendorEntry : path.resolve(__dirname, "../../core/dist/index.js");
+  return import(pathToFileURL(entry).href);
+}
+
 async function openProject(projectDir: string): Promise<void> {
   if (studioServer) {
     studioServer.close();
@@ -68,12 +76,14 @@ async function openProject(projectDir: string): Promise<void> {
     mainWindow = new BrowserWindow({
       width: 1480,
       height: 920,
-      minWidth: 1080,
-      minHeight: 700,
+      minWidth: 720,
+      minHeight: 480,
       title: `AIDE — ${path.basename(projectDir)}`,
       icon: resolveIconPath(),
       backgroundColor: "#0c0e14",
+      autoHideMenuBar: true,
       webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
         contextIsolation: true,
         nodeIntegration: false,
       },
@@ -88,6 +98,44 @@ async function openProject(projectDir: string): Promise<void> {
   await mainWindow.loadURL(url);
 }
 
+async function chooseProject(): Promise<void> {
+  if (!mainWindow) return;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: "Select AIDE Project Directory (containing aide.yaml)",
+    properties: ["openDirectory"],
+  });
+  const chosen = res.filePaths[0];
+  if (res.canceled || !chosen) return;
+  if (!fs.existsSync(path.join(chosen, "aide.yaml"))) {
+    await dialog.showMessageBox(mainWindow, {
+      type: "warning",
+      title: "No aide.yaml found",
+      message: `The folder "${chosen}" does not contain an aide.yaml manifest.`,
+      detail: 'Run "aide init" in that directory first, or select an existing AIDE project.',
+    });
+    return;
+  }
+  await openProject(chosen);
+}
+
+/** The folder is always picked in a native dialog, never taken from page content. */
+async function newProject(template: string): Promise<void> {
+  if (!mainWindow) return;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose or create an empty folder for the new project",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  const dir = res.filePaths[0];
+  if (res.canceled || !dir) return;
+  try {
+    const core = await loadCoreModule();
+    core.createProject(dir, { template });
+    await openProject(dir);
+  } catch (err) {
+    dialog.showErrorBox("Could not create the project", (err as Error).message);
+  }
+}
+
 function buildAppMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [
     {
@@ -96,26 +144,7 @@ function buildAppMenu(): void {
         {
           label: "Open AIDE Project Folder…",
           accelerator: "CmdOrCtrl+O",
-          click: async () => {
-            if (!mainWindow) return;
-            const res = await dialog.showOpenDialog(mainWindow, {
-              title: "Select AIDE Project Directory (containing aide.yaml)",
-              properties: ["openDirectory"],
-            });
-            if (!res.canceled && res.filePaths[0]) {
-              const chosen = res.filePaths[0];
-              if (!fs.existsSync(path.join(chosen, "aide.yaml"))) {
-                await dialog.showMessageBox(mainWindow, {
-                  type: "warning",
-                  title: "No aide.yaml found",
-                  message: `The folder "${chosen}" does not contain an aide.yaml manifest.`,
-                  detail: 'Run "aide init" in that directory first, or select an existing AIDE project.',
-                });
-                return;
-              }
-              await openProject(chosen);
-            }
-          },
+          click: () => void chooseProject(),
         },
         { type: "separator" },
         { role: "quit" },
@@ -170,6 +199,8 @@ function buildAppMenu(): void {
 
 app.whenReady().then(async () => {
   buildAppMenu();
+  ipcMain.handle("aide:open-project", () => chooseProject());
+  ipcMain.handle("aide:new-project", (_event, template: string) => newProject(template));
   try {
     await openProject(resolveDefaultProjectDir());
   } catch (err) {

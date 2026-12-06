@@ -7,256 +7,48 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="ide-shell">
-    <!-- Native Desktop IDE Top Toolbar (IntelliJ / VS Code style) -->
-    <header class="ide-toolbar">
-      <div class="toolbar-left">
-        <div class="project-switcher" title="Active AIDE Git Project">
-          <span class="brand-dot">A</span>
-          <span id="project-name" class="project-title">Loading…</span>
-          <span id="git-branch-top" class="branch-tag">⎇ main</span>
-        </div>
-
-        <div class="toolbar-sep"></div>
-
-        <nav class="phase-strip" id="lifecycle-tabs" aria-label="FDE Lifecycle">
-          <button class="phase-btn" data-phase="discover">1 Discover</button>
-          <button class="phase-btn" data-phase="build">2 Build</button>
-          <button class="phase-btn active" data-phase="evaluate">3 Evaluate</button>
-          <button class="phase-btn" data-phase="harden">4 Harden</button>
-          <button class="phase-btn" data-phase="deploy">5 Deploy</button>
-          <button class="phase-btn" data-phase="operate">6 Operate</button>
-        </nav>
-      </div>
-
-      <div class="toolbar-right">
-        <button id="btn-run-eval" class="tb-btn tb-run" title="Run Eval Suite">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>
-          <span>Run Evals</span>
-        </button>
-        <button id="btn-check-policy" class="tb-btn" title="Check Guardrails & Policies">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5l5.5 2.5v4c0 3.5-2.3 5.8-5.5 6.5-3.2-.7-5.5-3-5.5-6.5V4L8 1.5z"/></svg>
-          <span>Guardrails</span>
-        </button>
-        <div class="toolbar-sep"></div>
-        <button id="btn-open-models" class="tb-btn" title="Models & MCP Connectivity">Models &amp; MCP</button>
-        <button id="btn-open-harness" class="tb-btn" title="Eval & Test Harness">Harness</button>
-        <button id="btn-open-git" class="tb-btn" title="Git Version Control">Git</button>
-        <div class="toolbar-sep"></div>
-        <button id="btn-cmd-palette" class="tb-icon-btn" title="Command Palette (Ctrl+K)">⌘K</button>
-        <button id="btn-theme" class="tb-icon-btn" title="Toggle Dark/Light">◐</button>
-      </div>
+  <div id="ide">
+    <header id="header">
+      <div id="menubar" role="menubar"></div>
+      <div id="toolbar" role="toolbar"></div>
     </header>
-
-    <!-- Main 4-Zone Desktop Layout -->
-    <div class="ide-body">
-      <!-- Left Activity Bar -->
-      <aside class="activity-bar" id="activity-bar">
-        <button class="rail-btn active" data-rail="explorer" title="Project Files">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        </button>
-        <button class="rail-btn" data-tool="git" title="Git Version Control">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8.5v7a2.5 2.5 0 0 0 2.5 2.5H15.5M18 8.5v7"/></svg>
-        </button>
-        <button class="rail-btn" data-tool="harness" title="Test Harness">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 3h6M10 3v5l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>
-        </button>
-        <button class="rail-btn" data-tool="models" title="Models & MCP Connectivity">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="9" y="14" width="6" height="6" rx="1"/><path d="M10 7h4M12 10v4"/></svg>
-        </button>
-        <div class="rail-spacer"></div>
-        <button class="rail-btn" data-phase="operate" title="Operate & Telemetry">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
-        </button>
-      </aside>
-
-      <!-- Project Explorer Sidebar -->
-      <aside class="sidebar">
-        <div class="pane-titlebar">
-          <span>PROJECT</span>
-          <div class="pane-actions">
-            <button id="btn-new-file" class="mini-btn" title="Create New File">+ File</button>
-            <button id="btn-new-folder" class="mini-btn" title="Create New Folder">+ Dir</button>
-            <button id="btn-refresh-tree" class="mini-btn" title="Refresh Project Tree">↻</button>
-          </div>
-        </div>
-
-        <div class="file-tree-scroll" id="file-tree"></div>
-
-        <div class="sidebar-footer">
-          <div class="pane-titlebar"><span>CLIENT ENV</span></div>
-          <div class="env-strip" id="client-env-list"></div>
-        </div>
-      </aside>
-
-      <!-- Center Workspace: Canvas + Editor + Terminal -->
-      <main class="center-pane">
-        <!-- Visual Canvas -->
-        <section class="canvas-panel" id="canvas-panel">
-          <div class="pane-titlebar">
-            <div class="seg-tabs">
-              <button class="seg-tab active" id="mode-agent-graph">Agent Graph</button>
-              <button class="seg-tab" id="mode-flow-canvas">Automation Flow (n8n)</button>
-            </div>
-            <div class="pane-actions">
-              <button id="btn-add-node" class="mini-btn">+ Node</button>
-              <button id="btn-run-flow" class="mini-btn mini-run hidden">▶ Run Flow</button>
-              <span id="sync-indicator" class="status-tag tag-ok">Synced</span>
-            </div>
-          </div>
-          <div class="canvas-stage">
-            <svg id="graph-svg" class="graph-svg" viewBox="0 0 920 260"></svg>
-            <div class="canvas-zoom">
-              <button id="zoom-out" class="mini-btn">−</button>
-              <span id="zoom-label">100%</span>
-              <button id="zoom-in" class="mini-btn">+</button>
-              <button id="zoom-reset" class="mini-btn">Fit</button>
+    <div id="workbench">
+      <nav id="rail" aria-label="Workspaces"></nav>
+      <aside class="card side" id="left-window"></aside>
+      <div class="sash v" data-sash="left"></div>
+      <main id="center">
+        <section class="card" id="build">
+          <div id="build-bar"></div>
+          <div id="panes">
+            <div id="canvas-pane"><div id="view-canvas"></div></div>
+            <div class="sash v" data-sash="split"></div>
+            <div id="code-pane">
+              <div class="tabs" id="editor-tabs" role="tablist"></div>
+              <div id="view-code" class="view"><div id="monaco"></div></div>
+              <div id="view-notebook" class="view" hidden></div>
+              <div id="view-empty" class="view empty" hidden></div>
             </div>
           </div>
         </section>
-
-        <div class="resizer-h" id="resizer-canvas"></div>
-
-        <!-- Code Editor -->
-        <section class="editor-panel">
-          <div class="editor-tabs-bar">
-            <div class="editor-tabs" id="editor-tabs"></div>
-            <div class="pane-actions" style="padding-right:8px;">
-              <span id="diagnostics-badge" class="status-tag tag-ok">0 issues</span>
-              <button id="btn-save-file" class="mini-btn mini-primary" title="Save & Sync (Ctrl+S)">Save</button>
-            </div>
+        <section class="card page" id="page" hidden></section>
+        <div class="sash h" data-sash="bottom"></div>
+        <section class="card" id="bottom-window">
+          <div class="tw-head">
+            <div class="tw-tabs" id="bottom-tabs"></div>
+            <div class="tw-actions" id="bottom-actions"></div>
           </div>
-          <div id="diagnostic-banner" class="diagnostic-banner hidden"></div>
-          <div class="editor-body">
-            <pre id="line-numbers" class="line-numbers" aria-hidden="true"></pre>
-            <textarea id="code-editor" class="code-editor" spellcheck="false"></textarea>
-          </div>
-        </section>
-
-        <!-- Integrated Terminal -->
-        <section class="terminal-panel">
-          <div class="terminal-bar">
-            <span class="term-label">TERMINAL</span>
-            <span class="term-prompt">$</span>
-            <input id="terminal-cmd" class="term-input" value="aide eval run --suite claims" />
-            <button id="btn-run-cmd" class="mini-btn">Run</button>
-          </div>
-          <pre id="terminal-output" class="term-output">AIDE ready. Single Git project model loaded.</pre>
+          <div class="tw-body" id="bottom-body"></div>
         </section>
       </main>
-
-      <!-- Right Tool Window (Inspector / Test Harness / Models & MCP / Git) -->
-      <aside class="tool-window">
-        <div class="tool-tabs" id="right-tool-tabs">
-          <button class="tool-tab active" data-tool="inspector">Inspector</button>
-          <button class="tool-tab" data-tool="chat">AI Chat</button>
-          <button class="tool-tab" data-tool="harness">Harness</button>
-          <button class="tool-tab" data-tool="models">Models</button>
-          <button class="tool-tab" data-tool="git">Git</button>
-        </div>
-        <div class="tool-header">
-          <span id="inspector-title" class="tool-title">3. Evaluate</span>
-          <span id="inspector-subtitle" class="muted">Regression &amp; Node Attribution</span>
-        </div>
-        <div id="inspector-content" class="tool-content"></div>
-      </aside>
+      <div class="sash v" data-sash="right"></div>
+      <aside class="card side" id="right-window"></aside>
+      <nav id="dock" aria-label="Side panels"></nav>
     </div>
-
-    <!-- Bottom Status Bar -->
-    <footer class="statusbar">
-      <div class="status-group">
-        <span id="status-branch" class="sb-item sb-accent">⎇ main</span>
-        <span id="status-phase" class="sb-item">Evaluate</span>
-        <span id="status-eval" class="sb-item">Evals: —</span>
-        <span id="status-policy" class="sb-item">Guardrails: OK</span>
-      </div>
-      <div class="status-group">
-        <span id="status-cursor" class="sb-item">Ln 1, Col 1</span>
-        <span id="status-network" class="sb-item">VPC: closed</span>
-        <span class="sb-item">AIDE CE v0.1.0 · Daath AI</span>
-      </div>
-    </footer>
+    <footer id="statusbar"></footer>
   </div>
-
-  <!-- New File / Folder Modal -->
-  <div id="modal-new-file" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <span id="modal-file-title">New File</span>
-        <button class="mini-btn" id="close-new-file">✕</button>
-      </div>
-      <div class="modal-body">
-        <label class="field">
-          <span>Folder</span>
-          <select id="new-file-dir">
-            <option value="">(project root)</option>
-            <option value="agents">agents/</option>
-            <option value="flows">flows/</option>
-            <option value="evals">evals/</option>
-            <option value="evals/datasets">evals/datasets/</option>
-            <option value="policies">policies/</option>
-            <option value="contracts">contracts/</option>
-            <option value="discovery">discovery/</option>
-            <option value="hooks">hooks/</option>
-            <option value="deploy">deploy/</option>
-          </select>
-        </label>
-        <label class="field">
-          <span id="new-file-name-label">File Name</span>
-          <input id="new-file-name" type="text" placeholder="e.g. billing_agent.py or triage.yaml" />
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button class="tb-btn" id="cancel-new-file">Cancel</button>
-        <button class="tb-btn tb-primary" id="confirm-new-file">Create</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Add Node Modal -->
-  <div id="modal-add-node" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-header">
-        <span>Add Agent Graph Node</span>
-        <button class="mini-btn" id="close-add-node">✕</button>
-      </div>
-      <div class="modal-body">
-        <label class="field">
-          <span>Node Label</span>
-          <input id="new-node-label" type="text" value="Human Review" />
-        </label>
-        <label class="field">
-          <span>Node Kind</span>
-          <select id="new-node-kind">
-            <option value="human_in_loop">Human in the Loop</option>
-            <option value="model">LLM Model</option>
-            <option value="tool">MCP / Tool</option>
-            <option value="router">Router</option>
-            <option value="memory">Memory</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Connect From</span>
-          <select id="new-node-from"></select>
-        </label>
-      </div>
-      <div class="modal-footer">
-        <button class="tb-btn" id="cancel-add-node">Cancel</button>
-        <button class="tb-btn tb-primary" id="confirm-add-node">Add &amp; Sync</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Command Palette (Ctrl+K) -->
-  <div id="modal-palette" class="modal-backdrop hidden">
-    <div class="modal-card palette-card">
-      <input id="palette-input" class="palette-input" placeholder="Search commands or files…" autocomplete="off" />
-      <ul id="palette-list" class="palette-list"></ul>
-    </div>
-  </div>
-
-  <div id="toast-container" class="toast-container"></div>
-
+  <div id="overlay"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="/monaco/vs/loader.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

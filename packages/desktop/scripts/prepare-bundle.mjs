@@ -28,10 +28,15 @@ function copyDir(src, dest) {
 const scopeDir = path.join(vendorDir, "node_modules", "@aide-ide");
 copyDir(path.join(repoRoot, "packages/core/dist"), path.join(scopeDir, "core/dist"));
 copyDir(path.join(repoRoot, "packages/core/schemas"), path.join(scopeDir, "core/schemas"));
+copyDir(path.join(repoRoot, "packages/core/runtime"), path.join(scopeDir, "core/runtime"));
 fs.copyFileSync(path.join(repoRoot, "packages/core/package.json"), path.join(scopeDir, "core/package.json"));
 
 copyDir(path.join(repoRoot, "packages/studio/dist"), path.join(scopeDir, "studio/dist"));
 copyDir(path.join(repoRoot, "packages/studio/public"), path.join(scopeDir, "studio/public"));
 fs.copyFileSync(path.join(repoRoot, "packages/studio/package.json"), path.join(scopeDir, "studio/package.json"));
+
+const monaco = path.join(repoRoot, "node_modules/monaco-editor");
+fs.cpSync(path.join(monaco, "min"), path.join(vendorDir, "node_modules/monaco-editor/min"), { recursive: true });
+fs.copyFileSync(path.join(monaco, "package.json"), path.join(vendorDir, "node_modules/monaco-editor/package.json"));
 
 console.log("Prepared self-contained desktop vendor bundle at", vendorDir);
