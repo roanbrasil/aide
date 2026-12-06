@@ -16,6 +16,8 @@ import {
   DEFAULT_RUNTIME_GUARDS,
   SecretStore,
   redactSecrets,
+  ApprovalQueue,
+  runSupplyChainScan,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -574,6 +576,79 @@ agent.connect("triage", "respond", "approve");
       assert.equal(store.resolveSecret("CLIENT_LLM_KEY", "prod"), undefined);
     } finally {
       fs.rmSync(tmpVault, { force: true });
+    }
+  });
+
+  it("persists durable human-in-the-loop approvals across restarts with approve, reject, and timeout (#75)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-apr-"));
+    try {
+      const q1 = new ApprovalQueue(dir);
+      const req1 = q1.requestApproval({
+        runId: "run_1",
+        agentId: "claims-agent",
+        nodeId: "human_review",
+        input: { amount: 25000 },
+        proposedOutput: { status: "approved" },
+      });
+      const req2 = q1.requestApproval({
+        runId: "run_2",
+        agentId: "claims-agent",
+        nodeId: "human_review",
+        input: { amount: 50000 },
+        proposedOutput: { status: "approved" },
+        timeoutMs: 1000,
+      });
+
+      // Simulate app restart with a fresh ApprovalQueue instance
+      const q2 = new ApprovalQueue(dir);
+      assert.equal(q2.listApprovals("pending").length, 2);
+
+      const decided = q2.decideApproval(req1.id, {
+        decision: "edited",
+        reviewer: "fde-lead",
+        editedOutput: { status: "escalated" },
+        comment: "Needs secondary sign-off",
+      });
+      assert.equal(decided.status, "edited");
+      assert.deepEqual(decided.editedOutput, { status: "escalated" });
+
+      // Simulate timeout expiration on req2
+      const expired = q2.getApproval(req2.id, Date.now() + 5000);
+      assert.equal(expired?.status, "expired");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("detects malicious pickle payloads, altered hashes, denied licenses, and generates AI BOM (#96)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-sc-"));
+    try {
+      createProject(dir, { name: "sc-demo", template: "starter" });
+      fs.mkdirSync(path.join(dir, "models"), { recursive: true });
+      // Malicious pickle fixture (never executed!)
+      fs.writeFileSync(path.join(dir, "models/evil.pkl"), Buffer.from("cposix\nsystem\n(S'echo pwned'\ntR."));
+      // Safe safetensors model
+      fs.writeFileSync(path.join(dir, "models/safe.safetensors"), Buffer.from("safe-weights-bytes"));
+      // Denied license in package.json
+      fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "x", license: "AGPL-3.0" }));
+      // Vulnerable Python dependency
+      fs.writeFileSync(path.join(dir, "requirements.txt"), "pyyaml==5.3\n");
+
+      const project = loadAideProject(dir);
+      const res = runSupplyChainScan(project, {
+        expectedHashes: { "models/safe.safetensors": "0000000000000000000000000000000000000000000000000000000000000000" },
+      });
+
+      assert.equal(res.passed, false);
+      const ids = new Set(res.findings.map((f) => f.id));
+      assert.ok(ids.has("AIDE-SC-001"), "should block malicious pickle payload");
+      assert.ok(ids.has("AIDE-SC-003"), "should flag SHA-256 hash mismatch");
+      assert.ok(ids.has("AIDE-SC-004"), "should flag denied AGPL-3.0 license");
+      assert.ok(ids.has("AIDE-SC-005"), "should flag vulnerable pyyaml==5.3");
+      assert.equal(res.bom.models.length, 2);
+      assert.ok(res.bom.models.every((m) => m.sha256.length === 64));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

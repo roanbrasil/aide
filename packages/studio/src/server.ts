@@ -19,6 +19,8 @@ import {
   evaluateRuntimeGuard,
   DEFAULT_RUNTIME_GUARDS,
   defaultSecretStore,
+  ApprovalQueue,
+  runSupplyChainScan,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -433,6 +435,30 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const env = urlObj.searchParams.get("env") ?? "default";
         const deleted = defaultSecretStore.deleteSecret(name, env);
         return sendJson(res, 200, { ok: deleted, name, env });
+      }
+
+      if (pathname === "/api/approvals" && req.method === "GET") {
+        const status = urlObj.searchParams.get("status") as "pending" | "approved" | "rejected" | "edited" | "expired" | null;
+        const queue = new ApprovalQueue(projectDir);
+        return sendJson(res, 200, { approvals: queue.listApprovals(status ?? undefined) });
+      }
+
+      if (pathname === "/api/approvals" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req));
+        const queue = new ApprovalQueue(projectDir);
+        return sendJson(res, 200, queue.requestApproval(body));
+      }
+
+      if (pathname === "/api/approvals/decide" && req.method === "POST") {
+        const { id, ...decision } = JSON.parse(await readBody(req));
+        const queue = new ApprovalQueue(projectDir);
+        return sendJson(res, 200, queue.decideApproval(id, decision));
+      }
+
+      if (pathname === "/api/security/supply-chain" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        const body = JSON.parse((await readBody(req)) || "{}");
+        return sendJson(res, 200, runSupplyChainScan(project, body));
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {

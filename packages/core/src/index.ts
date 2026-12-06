@@ -14,6 +14,8 @@ export * from "./validate/hub.js";
 export * from "./search/search.js";
 export * from "./policies/runtime.js";
 export * from "./secrets/store.js";
+export * from "./approvals/queue.js";
+export * from "./security/supply-chain.js";
 export * from "./models/network.js";
 export * from "./models/client.js";
 export * from "./connectors/check.js";

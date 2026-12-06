@@ -14,6 +14,8 @@ import {
   evaluateRuntimeGuard,
   DEFAULT_RUNTIME_GUARDS,
   defaultSecretStore,
+  ApprovalQueue,
+  runSupplyChainScan,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -223,6 +225,46 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "approvals") {
+    const queue = new ApprovalQueue(projectDir);
+    if (sub === "list") {
+      const items = queue.listApprovals();
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Approvals (${items.length}):`);
+        for (const a of items) console.log(`  [${a.status.toUpperCase()}] ${a.id} · ${a.agentId}/${a.nodeId} — ${a.reason}`);
+      }
+      return;
+    }
+    if ((sub === "approve" || sub === "reject") && arg3) {
+      const reviewer = typeof flags.reviewer === "string" ? flags.reviewer : "cli-user";
+      const comment = typeof flags.comment === "string" ? flags.comment : undefined;
+      const updated = queue.decideApproval(arg3, {
+        decision: sub === "approve" ? "approved" : "rejected",
+        reviewer,
+        comment,
+      });
+      console.log(`Approval ${updated.id} -> ${updated.status.toUpperCase()} by ${reviewer}`);
+      return;
+    }
+    throw new Error("Usage: aide approvals list | approve <id> | reject <id>");
+  }
+
+  if (cmd === "supply-chain" && sub === "scan") {
+    const project = loadAideProject(projectDir);
+    const res = runSupplyChainScan(project);
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Supply-Chain Scan: ${res.passed ? "PASSED" : "FAILED"} (${res.artifacts.length} artifacts, ${res.findings.length} finding(s))`);
+      for (const f of res.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.file} (${f.id}): ${f.message}`);
+      }
+    }
+    if (!res.passed) process.exitCode = 1;
     return;
   }
 
