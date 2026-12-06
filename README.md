@@ -31,8 +31,14 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 ### Build: agent graph with a real run, input and output of every step
 ![AIDE Build](assets/screenshot-build.png)
 
+### Code: the project folder is the root of the tree, like in a traditional IDE
+![AIDE Code](assets/screenshot-code.png)
+
 ### Evals: each case runs the agent and the output is checked against the assertions
 ![AIDE Evals](assets/screenshot-evaluate.png)
+
+### Validate: governance, security, quality and operations checks in one place
+![AIDE Validate](assets/screenshot-validate.png)
 
 ### Automation flows with step-by-step input and output
 ![AIDE Automation Flows](assets/screenshot-flow.png)

@@ -947,7 +947,32 @@ function buildSide() {
       )
     );
   }
-  parts.push(h("div", { class: "section" }, "Files"), h("div", { class: "tree", role: "tree" }, treeRows(state.tree, 0)));
+  // The project folder is the root of the tree, like in a traditional IDE.
+  const rootOpen = state.rootOpen !== false;
+  const root = h(
+    "div",
+    {
+      class: `tree-row root ${state.selected === null ? "on" : ""}`,
+      title: p.rootDir ?? p.manifest.name,
+      role: "treeitem",
+      tabindex: "0",
+      onclick: () => {
+        state.selected = null;
+        state.rootOpen = !rootOpen;
+        renderLeft();
+      },
+      onkeydown: (e) => e.key === "Enter" && e.currentTarget.click(),
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        popupMenu(e.clientX, e.clientY, entryMenu(null));
+      },
+    },
+    h("span", { class: "twisty" }, icon(rootOpen ? "chevronDown" : "chevron", 12)),
+    h("span", { class: "ficon dim" }, icon("project", 15)),
+    h("span", { class: "name" }, p.manifest.name)
+  );
+  parts.push(h("div", { class: "tree", role: "tree" }, root, ...(rootOpen ? treeRows(state.tree, 1) : [])));
   return parts;
 }
 
@@ -1352,7 +1377,7 @@ function renderToolbar() {
   const mode = project().manifest.network?.mode ?? "closed";
   $("toolbar").replaceChildren(
     h("span", { class: "sep" }),
-    h("div", { class: "project-chip" }, h("b", {}, "AI"), project().manifest.name),
+    h("div", { class: "brand", title: `AIDE — ${project().manifest.name}` }, h("img", { src: "aide-icon.svg", alt: "", width: 30, height: 30 }), h("span", {}, "AIDE")),
     h("span", { class: "spacer" }),
     h("div", { class: "runner" },
       h("select", { title: "What to run", onchange: (e) => (state.runConfig = e.target.value) }, Object.entries(RUN_CONFIGS).map(([k, v]) => h("option", { value: k, selected: k === state.runConfig }, v))),

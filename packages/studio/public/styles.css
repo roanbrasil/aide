@@ -69,6 +69,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 6px; }
 .spacer { flex: 1; }
 .sep { width: 1px; height: 22px; background: var(--line); }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+.brand img { border-radius: 8px; display: block; }
+.tree-row.root { font-weight: 700; }
 .project-chip { display: flex; align-items: center; gap: 9px; font-weight: 700; white-space: nowrap; }
 .project-chip b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-size: 11px; }
 .runner { display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
