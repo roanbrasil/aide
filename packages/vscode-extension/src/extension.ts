@@ -79,7 +79,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!root) return;
       const core = await import("@aide-ide/core");
       const project = core.loadAideProject(root);
-      const res = core.runEvalSuite(project);
+      const res = await core.runEvalSuite(project);
       vscode.window.showInformationMessage(
         `AIDE Evals (${res.suiteId}): ${res.passed}/${res.total} passed (${Math.round(res.passRate * 100)}%)`
       );

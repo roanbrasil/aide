@@ -8,11 +8,11 @@ import { runPolicyChecks } from "../policies/engine.js";
  * Validates deployment gates (eval pass rate + policy checks) and packages
  * an air-gap-ready deployment bundle (Dockerfile, Kubernetes manifest, and release metadata).
  */
-export function packDeployBundle(
+export async function packDeployBundle(
   project: LoadedAideProject,
   targetId?: string,
   options: { force?: boolean } = {}
-): DeployPackResult {
+): Promise<DeployPackResult> {
   const target = targetId
     ? project.deployTargets.find((t) => t.id === targetId)
     : project.deployTargets[0];
@@ -45,11 +45,12 @@ export function packDeployBundle(
       gates.push({ name: "evals", passed: false, detail: "Evals are required but evals/ has no suite" });
     }
     for (const suite of project.evals) {
-      const evalRes = runEvalSuite(project, suite.id);
+      const evalRes = await runEvalSuite(project, suite.id);
       const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
       gates.push({
         name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
-        passed: evalRes.passRate >= minRate,
+        // A simulated run never executed the agent, so it cannot release anything.
+        passed: !evalRes.simulated && evalRes.passRate >= minRate,
         simulated: evalRes.simulated,
         detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
           evalRes.passRate * 100

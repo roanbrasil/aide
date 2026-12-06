@@ -7,8 +7,10 @@ import type {
   EvalRunResult,
   EvalSuite,
   LoadedAideProject,
+  AgentGraph,
 } from "../types.js";
 import { createDefaultPluginRegistry } from "../plugins/builtins.js";
+import { runAgentGraph } from "../harness/run-graph.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 
 function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetCase[] {
@@ -24,16 +26,114 @@ function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetC
   return lines.map((line) => JSON.parse(line) as EvalDatasetCase);
 }
 
+export interface EvalRunOptions {
+  /** Old behaviour: nothing is executed and outputs come from the dataset. Marked as simulated and rejected by deploy gates. */
+  simulate?: boolean;
+  /** Cases running at the same time. Default 4. */
+  concurrency?: number;
+  /** Wall-clock limit for one case. Default 30 s. */
+  caseTimeoutMs?: number;
+}
+
+interface CaseExecution {
+  trace: EvalCaseResult["trace"];
+  output: Record<string, unknown>;
+  latencyMs: number;
+  failedNode?: string;
+  failureReason?: string;
+}
+
+/** Nothing runs here: kept only behind `simulate`, so a demo dataset can be shown without an agent. */
+function simulateCase(item: EvalDatasetCase, nodes: AgentGraph["nodes"]): CaseExecution {
+  const trace: EvalCaseResult["trace"] = [];
+  let output: Record<string, unknown> = {
+    ...item.expected,
+    tools_called: nodes.filter((n) => n.kind === "tool").map((n) => n.tool ?? n.id),
+  };
+  let latencyMs = 0;
+  let failedNode: string | undefined;
+  let failureReason: string | undefined;
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const node = nodes[idx];
+    const stepMs = 45 + ((item.id.charCodeAt(item.id.length - 1) + idx * 17) % 85);
+    latencyMs += stepMs;
+    if (item.simulatedNodeFailure && item.simulatedNodeFailure.node === node.id) {
+      failedNode = node.id;
+      failureReason = item.simulatedNodeFailure.reason;
+      output = {
+        ...(item.simulatedNodeFailure.output ?? { status: "error", error: failureReason }),
+        tools_called: trace.map((t) => t.node),
+      };
+      trace.push({ node: node.id, status: "error", durationMs: stepMs, input: item.input, output });
+      break;
+    }
+    trace.push({
+      node: node.id,
+      status: "ok",
+      durationMs: stepMs,
+      input: idx === 0 ? item.input : { prevNode: nodes[idx - 1].id },
+      output: { status: "ok", node: node.id },
+    });
+  }
+  return { trace, output, latencyMs, failedNode, failureReason };
+}
+
+/** Runs the agent for real. `expected` is never read here: the output is the final state of the run. */
+async function executeCase(
+  project: LoadedAideProject,
+  agentId: string,
+  nodes: AgentGraph["nodes"],
+  item: EvalDatasetCase,
+  timeoutMs: number
+): Promise<CaseExecution> {
+  const started = Date.now();
+  const run = await runAgentGraph(project, agentId, item.input ?? {}, timeoutMs);
+  const latencyMs = Date.now() - started;
+  const trace: EvalCaseResult["trace"] = run.steps.map((s) => ({
+    node: s.nodeId,
+    status: s.status,
+    durationMs: s.durationMs,
+    input: s.input,
+    output: s.output,
+  }));
+  const toolOf = new Map(nodes.filter((n) => n.kind === "tool").map((n) => [n.id, n.tool ?? n.id]));
+  const state = run.state && typeof run.state === "object" ? (run.state as Record<string, unknown>) : {};
+  const output = {
+    ...state,
+    tools_called: run.steps.filter((s) => s.status === "ok" && toolOf.has(s.nodeId)).map((s) => toolOf.get(s.nodeId)),
+  };
+  let failedNode: string | undefined;
+  let failureReason: string | undefined;
+  if (run.status === "failed") {
+    failedNode = run.steps.find((s) => s.status === "error")?.nodeId ?? nodes[0]?.id ?? "unknown";
+    failureReason = run.error ?? "The agent run failed";
+  }
+  return { trace, output, latencyMs, failedNode, failureReason };
+}
+
+async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return results;
+}
+
 /**
- * Deterministic, air-gap-safe eval runner.
- * Traces execution across each node of the agent graph, evaluates assertions via the PluginRegistry,
- * and persists run artifacts to `.aide/runs/` (outside git).
+ * Runs an eval suite against the agent: each dataset case is executed through the runtime adapter,
+ * assertions are checked on what the agent returned, and run artifacts go to `.aide/runs/` (outside git).
  */
-export function runEvalSuite(
+export async function runEvalSuite(
   project: LoadedAideProject,
   suiteId?: string,
-  registry: PluginRegistry = createDefaultPluginRegistry()
-): EvalRunResult {
+  registry: PluginRegistry = createDefaultPluginRegistry(),
+  options: EvalRunOptions = {}
+): Promise<EvalRunResult> {
   const suite: EvalSuite | undefined = suiteId
     ? project.evals.find((e) => e.id === suiteId)
     : project.evals[0];
@@ -50,59 +150,27 @@ export function runEvalSuite(
   const nodes = graph?.nodes ?? [];
   const dataset = loadJsonlDataset(project.rootDir, suite.dataset);
   const runId = `eval_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+  const simulate = options.simulate === true;
+
+  const executions = simulate
+    ? dataset.map((item) => simulateCase(item, nodes))
+    : await mapPool(dataset, options.concurrency ?? 4, (item) =>
+        executeCase(project, suite.agent, nodes, item, options.caseTimeoutMs ?? 30_000)
+      );
 
   const cases: EvalCaseResult[] = [];
   const failuresByNode: Record<string, number> = {};
   let totalLatencyMs = 0;
   let totalCostUsd = 0;
 
-  for (const item of dataset) {
-    const trace: EvalCaseResult["trace"] = [];
-    let currentOutput: Record<string, unknown> = {
-      ...item.expected,
-      tools_called: nodes.filter((n) => n.kind === "tool").map((n) => n.tool ?? n.id),
-    };
-    let caseLatency = 0;
-    let failedNode: string | undefined;
-    let failureReason: string | undefined;
-
-    for (let idx = 0; idx < nodes.length; idx++) {
-      const node = nodes[idx];
-      const stepMs = 45 + ((item.id.charCodeAt(item.id.length - 1) + idx * 17) % 85);
-      caseLatency += stepMs;
-
-      if (item.simulatedNodeFailure && item.simulatedNodeFailure.node === node.id) {
-        failedNode = node.id;
-        failureReason = item.simulatedNodeFailure.reason;
-        currentOutput = {
-          ...(item.simulatedNodeFailure.output ?? {
-            status: "error",
-            error: failureReason,
-          }),
-          tools_called: trace.map((t) => t.node),
-        };
-        trace.push({
-          node: node.id,
-          status: "error",
-          durationMs: stepMs,
-          input: item.input,
-          output: currentOutput,
-        });
-        break;
-      }
-
-      trace.push({
-        node: node.id,
-        status: "ok",
-        durationMs: stepMs,
-        input: idx === 0 ? item.input : { prevNode: nodes[idx - 1].id },
-        output: { status: "ok", node: node.id },
-      });
-    }
-
+  for (let i = 0; i < dataset.length; i++) {
+    const item = dataset[i];
+    const { trace, latencyMs: caseLatency } = executions[i];
+    const currentOutput = executions[i].output;
+    let { failedNode, failureReason } = executions[i];
     currentOutput._latencyMs = caseLatency;
 
-    const assertionResults = suite.assertions.map((assertion) => {
+  const assertionResults = suite.assertions.map((assertion) => {
       const evaluator = registry.getEvaluator(assertion.type);
       if (!evaluator) {
         return {
@@ -134,7 +202,8 @@ export function runEvalSuite(
       failuresByNode[attributionNode] = (failuresByNode[attributionNode] ?? 0) + 1;
     }
 
-    const caseCost = Number((0.0012 + nodes.length * 0.0004).toFixed(5));
+    // Model usage is not measured yet, so a real run reports no cost instead of an invented one.
+    const caseCost = simulate ? Number((0.0012 + nodes.length * 0.0004).toFixed(5)) : 0;
     totalLatencyMs += caseLatency;
     totalCostUsd += caseCost;
 
@@ -158,7 +227,7 @@ export function runEvalSuite(
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
-    simulated: true,
+    simulated: simulate,
     runId,
     suiteId: suite.id,
     suiteName: suite.name,

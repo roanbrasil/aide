@@ -38,14 +38,14 @@ export const HARNESS_TOOLS: ToolSpec[] = [
     parameters: objectSchema({ path: { type: "string", description: "Project-relative path" } }, ["path"]),
   },
   { name: "check_policies", description: "Run the guardrail policy checks", parameters: objectSchema() },
-  { name: "run_evals", description: "Run the first eval suite (simulated runner)", parameters: objectSchema() },
+  { name: "run_evals", description: "Run the first eval suite against the agent", parameters: objectSchema() },
 ];
 
 function flatten(nodes: FileNode[]): string[] {
   return nodes.flatMap((n) => (n.type === "dir" ? flatten(n.children ?? []) : [n.path]));
 }
 
-function runTool(project: LoadedAideProject, name: string, args: Record<string, unknown>): string {
+async function runTool(project: LoadedAideProject, name: string, args: Record<string, unknown>): Promise<string> {
   switch (name) {
     case "list_files":
       return flatten(listProjectTree(project.rootDir)).join("\n");
@@ -58,9 +58,9 @@ function runTool(project: LoadedAideProject, name: string, args: Record<string, 
     case "check_policies":
       return JSON.stringify(runPolicyChecks(project));
     case "run_evals": {
-      const r = runEvalSuite(project);
+      const r = await runEvalSuite(project);
       return JSON.stringify({
-        simulated: true,
+        simulated: r.simulated,
         suite: r.suiteId,
         passed: r.passed,
         total: r.total,
@@ -201,7 +201,7 @@ export async function runHarness(
       let output: string;
       let ok = true;
       try {
-        output = runTool(project, call.name, call.arguments);
+        output = await runTool(project, call.name, call.arguments);
       } catch (err) {
         output = `Error: ${(err as Error).message}`;
         ok = false;
