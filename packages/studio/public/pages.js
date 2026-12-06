@@ -192,14 +192,53 @@ export async function evalsPage(ctx) {
 }
 
 export function guardPage(ctx) {
-  const { project, policy, actions } = ctx;
+  const { project, policy, state, actions } = ctx;
   const rules = project.policies.flatMap((p) => p.rules.map((r) => ({ ...r, file: p.filePath })));
   const found = (id) => policy.diagnostics.filter((d) => d.ruleId === id);
+  const scan = state.securityScan ?? null;
+  const runScan = async () => {
+    try {
+      state.securityScan = await api("/api/security/scan", {});
+      toast(`Security scan: ${state.securityScan.passed ? "PASSED" : "FAILED"} (${state.securityScan.findings.length} findings)`);
+      actions.redraw();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  };
   return [
-    head("Guardrails", button([icon("shield", 13), "Check now"], () => actions.runPolicy(), "primary")),
+    head(
+      "Guardrails & Security",
+      button([icon("shield", 13), "Check policies"], () => actions.runPolicy()),
+      button([icon("alert", 13), "Run AI security scan"], runScan, "primary")
+    ),
     h(
       "div",
       { class: "page-body" },
+      scan
+        ? [
+            h("h3", {}, `AI Security Gate: ${scan.passed ? "PASSED" : "FAILED"}`),
+            h(
+              "div",
+              { class: "tiles" },
+              tile("Files scanned", scan.scannedFiles),
+              tile("Critical", scan.summaryBySeverity.critical, scan.summaryBySeverity.critical ? "err" : "ok"),
+              tile("High", scan.summaryBySeverity.high, scan.summaryBySeverity.high ? "err" : "ok"),
+              tile("Medium", scan.summaryBySeverity.medium, scan.summaryBySeverity.medium ? "warn" : "ok"),
+              tile("Tech debt", `${scan.techDebtMinutes}m`)
+            ),
+            scan.findings.length
+              ? scan.findings.map((f) =>
+                  h(
+                    "button",
+                    { class: "list-row", onclick: () => actions.openFile(f.file.split("#")[0], f.line) },
+                    h("span", { class: f.severity === "critical" || f.severity === "high" ? "err" : "warn" }, `[${f.owasp}] ${f.ruleId}: ${f.message}`),
+                    h("span", { class: "dim small" }, `${f.file}:${f.line}`)
+                  )
+                )
+              : h("div", { class: "ok small" }, "No AI security issues found across code, prompts, YAML, and notebooks."),
+          ]
+        : null,
+      h("h3", {}, "Policies"),
       h("table", {}, h("thead", {}, h("tr", {}, ["Result", "Rule", "Type", "Severity"].map((c) => h("th", {}, c)))), h("tbody", {}, rules.map((r) => h("tr", { onclick: () => actions.openFile(r.file) }, h("td", { class: found(r.id).length ? "err" : "ok" }, found(r.id).length ? `✗ ${found(r.id).length}` : "✓ ok"), h("td", {}, r.id), h("td", { class: "dim" }, r.type), h("td", { class: "dim" }, r.severity))))),
       policy.diagnostics.length ? h("h3", {}, "Findings") : null,
       policy.diagnostics.map((d) => h("button", { class: "list-row", onclick: () => actions.openFile(d.file, d.line) }, h("span", { class: "err" }, d.message), h("span", { class: "dim small" }, `${d.file}:${d.line}`))),

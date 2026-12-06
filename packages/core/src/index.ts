@@ -9,6 +9,7 @@ export * from "./hooks/engine.js";
 export * from "./deploy/packager.js";
 export * from "./plugins/registry.js";
 export * from "./plugins/builtins.js";
+export * from "./security/scanner.js";
 export * from "./models/network.js";
 export * from "./models/client.js";
 export * from "./connectors/check.js";

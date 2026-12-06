@@ -7,6 +7,9 @@ import {
   validateAideProject,
   runEvalSuite,
   runPolicyChecks,
+  runSecurityScan,
+  toSarif,
+  type SecuritySeverity,
   runFlow,
   triggerHooks,
   packDeployBundle,
@@ -215,6 +218,28 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "scan") {
+    const project = loadAideProject(projectDir);
+    const failOn = (typeof flags["fail-on"] === "string" ? flags["fail-on"] : "high") as SecuritySeverity;
+    const format = typeof flags.format === "string" ? flags.format : asJson ? "json" : "text";
+    const res = runSecurityScan(project, { failOn });
+    if (format === "sarif") {
+      console.log(JSON.stringify(toSarif(res), null, 2));
+    } else if (format === "json") {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Security Scan: ${res.passed ? "PASSED" : "FAILED"} (${res.scannedFiles} files, ${res.findings.length} finding(s), ${res.suppressions.length} suppressed, debt: ${res.techDebtMinutes}m)`
+      );
+      for (const f of res.findings) {
+        console.log(`  ${f.file}:${f.line}:${f.column} [${f.severity.toUpperCase()}] (${f.ruleId} · ${f.owasp}) ${f.message}`);
+        console.log(`    Fix: ${f.fixSuggestion}`);
+      }
+    }
+    if (!res.passed) process.exitCode = 1;
     return;
   }
 
