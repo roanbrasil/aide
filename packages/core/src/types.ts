@@ -221,6 +221,8 @@ export interface EvalCaseResult {
 }
 
 export interface EvalRunResult {
+  /** True while the runner derives outputs from the dataset instead of executing the agent. */
+  simulated: boolean;
   runId: string;
   suiteId: string;
   suiteName: string;
@@ -434,6 +436,8 @@ export interface DeployPackResult {
     name: string;
     passed: boolean;
     detail: string;
+    /** The check did not execute the agent. */
+    simulated?: boolean;
   }>;
   files: string[];
   timestamp: string;

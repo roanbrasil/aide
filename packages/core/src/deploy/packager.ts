@@ -50,9 +50,10 @@ export function packDeployBundle(
       gates.push({
         name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
         passed: evalRes.passRate >= minRate,
+        simulated: evalRes.simulated,
         detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
           evalRes.passRate * 100
-        )}%, required >= ${Math.round(minRate * 100)}%)`,
+        )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}`,
       });
     }
   }
@@ -124,6 +125,7 @@ spec:
     strategy: target.strategy,
     networkMode: project.manifest.network?.mode ?? "closed",
     forced: Boolean(options.force && !allPassed),
+    evalsSimulated: gates.some((g) => g.simulated),
     gates,
     generatedAt: timestamp,
   };

@@ -158,6 +158,7 @@ export function runEvalSuite(
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
+    simulated: true,
     runId,
     suiteId: suite.id,
     suiteName: suite.name,

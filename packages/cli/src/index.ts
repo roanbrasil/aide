@@ -210,6 +210,7 @@ async function main(): Promise<void> {
           res.passThreshold * 100
         )}%) — ${res.status.toUpperCase()}`
       );
+      if (res.simulated) console.log("SIMULATED: the agent was not executed; outputs come from the dataset.");
       console.log(`Latency: ${res.totalLatencyMs}ms | Est. Cost: $${res.totalCostUsd}`);
       for (const [node, count] of Object.entries(res.failuresByNode)) {
         console.log(`  ! ${count} failure(s) attributed to node "${node}"`);
@@ -302,7 +303,7 @@ async function main(): Promise<void> {
     } else {
       console.log(`Deploy Target: ${res.targetId} — ${res.status.toUpperCase()}`);
       for (const g of res.gates) {
-        console.log(`  [${g.passed ? "PASS" : "BLOCKED"}] ${g.name}: ${g.detail}`);
+        console.log(`  [${g.passed ? (g.simulated ? "SIMULATED" : "PASS") : "BLOCKED"}] ${g.name}: ${g.detail}`);
       }
       if (res.files.length > 0) {
         console.log(`Bundle generated at ${res.bundleDir}: ${res.files.join(", ")}`);

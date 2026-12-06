@@ -56,7 +56,7 @@ Tool use needs a model that supports tool calling.
 ## Evals
 
 Pick a suite, press **Run evals**, filter to failed cases and select one to compare input, expected and output.
-**Add case** appends a line to the dataset. Results are simulated for now.
+**Add case** appends a line to the dataset. Results are simulated for now. Release gates mark them as simulated.
 
 ## Guard and Ship
 

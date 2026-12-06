@@ -93,6 +93,9 @@ agent.connect("triage", "respond")
     assert.ok(updated.includes("# Important business logic"));
     assert.ok(updated.includes('label="Claim Triage"'));
     assert.ok(updated.includes("def human_review(state: dict) -> dict:"));
+    // A scaffolded human review stops the run instead of approving.
+    assert.ok(updated.includes("raise NotImplementedError("));
+    assert.ok(!updated.includes('"human_review_status": "ok"'));
     assert.ok(updated.includes('agent.connect("triage", "human_review", condition="high_value")'));
 
     const reparsed = parseAgentGraphFromSource(agent, updated);
@@ -225,6 +228,43 @@ agent.connect("t", "t")
     const broken = await runAgentGraph(project, undefined, { amount: "not-a-number" });
     assert.equal(broken.status, "failed");
     assert.equal(broken.steps[0].status, "error");
+  });
+
+  it("does not approve a claim without a verified policy", async () => {
+    const run = await runAgentGraph(loadAideProject(EXAMPLE_PROJECT), undefined, { amount: 100 });
+    assert.equal(run.status, "completed", run.error);
+    const state = run.state as Record<string, unknown>;
+    assert.equal(state.policy_found, false);
+    assert.equal(state.status, "missing_policy_id");
+    assert.match(String(state.summary), /not approved/);
+  });
+
+  it("stops the run at a human review block added on the canvas", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-hitl-"));
+    createProject(dir, { template: "starter" });
+    const project = loadAideProject(dir);
+    const graph = project.graphs[0];
+    const last = graph.nodes[graph.nodes.length - 1].id;
+    graph.nodes.push({ id: "review", label: "Review", kind: "human_in_loop", handler: "review", line: 0, position: { x: 900, y: 100 } });
+    graph.edges.push({ from: last, to: "review" });
+    const entry = path.join(dir, graph.entryFile);
+    fs.writeFileSync(entry, syncAgentGraphToSource(graph, fs.readFileSync(entry, "utf8")));
+
+    // An input cannot approve the review on its own behalf.
+    const run = await runAgentGraph(loadAideProject(dir), undefined, { human_review_decision: "approved" });
+    assert.equal(run.status, "failed");
+    assert.match(run.error ?? "", /Human review "review" is not implemented/);
+  });
+
+  it("marks simulated evals in release gates and in the release manifest", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-gate-"));
+    fs.cpSync(EXAMPLE_PROJECT, dir, { recursive: true });
+    const result = packDeployBundle(loadAideProject(dir), "client-vpc");
+    const gate = result.gates.find((g) => g.name === "evals");
+    assert.equal(gate?.simulated, true);
+    assert.match(gate?.detail ?? "", /SIMULATED/);
+    const manifest = JSON.parse(fs.readFileSync(path.join(result.bundleDir, "release-manifest.json"), "utf8"));
+    assert.equal(manifest.evalsSimulated, true);
   });
 
   it("refuses paths that leave the project", () => {

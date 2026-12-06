@@ -482,7 +482,7 @@ const commands = {
     showRun({
       kind: "deploy",
       title: `Release: ${res.targetId} — ${res.status}`,
-      steps: res.gates.map((g) => ({ name: g.name, meta: g.passed ? "passed" : "blocked", status: g.passed ? "ok" : "err", input: { gate: g.name }, output: { detail: g.detail, bundle: res.files.length ? res.bundleDir : null, files: res.files } })),
+      steps: res.gates.map((g) => ({ name: g.name, meta: g.passed ? (g.simulated ? "simulated" : "passed") : "blocked", status: g.passed ? "ok" : "err", input: { gate: g.name }, output: { detail: g.detail, bundle: res.files.length ? res.bundleDir : null, files: res.files } })),
     });
   },
 };
@@ -1329,7 +1329,7 @@ const MENUS = {
   View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ...themeItems()],
   Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
   Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
-  Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment. Apache-2.0."), actions: button("Close", () => done(true), "primary") }))]],
+  Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("div", {}, h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment."), h("p", {}, "Daath.ai · Roan Brasil Monteiro · 2026/2027"), h("p", { class: "dim small" }, "Apache-2.0 · github.com/roanbrasil/aide")), actions: button("Close", () => done(true), "primary") }))]],
 };
 
 function renderMenubar() {
