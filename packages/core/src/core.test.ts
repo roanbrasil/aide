@@ -26,6 +26,11 @@ import {
   exportAgentGraphMermaid,
   exportAgentGraphSvg,
   generateProjectReportMarkdown,
+  loadProjectRules,
+  loadSubAgents,
+  listContextCatalog,
+  resolveContextMentions,
+  runSoloFdeMode,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -732,6 +737,37 @@ agent.connect("triage", "respond", "approve");
     const report = generateProjectReportMarkdown(project);
     assert.match(report, /# Project Delivery Report — insurance-claims-agent/);
     assert.match(report, /```mermaid/);
+  });
+
+  it("loads Git behavioral rules, custom sub-agents, resolves @-mentions, and runs SOLO FDE Mode (#156-#159)", async () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+
+    // #159 Rules
+    const rules = loadProjectRules(project.rootDir);
+    assert.ok(rules.some((r) => r.id === "fde-standards"));
+
+    // #158 Custom Sub-Agents
+    const subs = loadSubAgents(project.rootDir);
+    assert.ok(subs.some((s) => s.id === "security-auditor"));
+
+    // #157 @-mention catalog & resolver
+    const catalog = listContextCatalog(project);
+    assert.ok(catalog.some((c) => c.mention === "@eval:claims"));
+    assert.ok(catalog.some((c) => c.mention === "@rule:fde-standards"));
+    assert.ok(catalog.some((c) => c.mention === "@subagent:security-auditor"));
+
+    const resolved = resolveContextMentions(
+      project,
+      "Check @eval:claims @rule:fde-standards @subagent:security-auditor @agents/claims_agent.py"
+    );
+    assert.equal(resolved.items.length, 4);
+    assert.ok(resolved.totalEstimatedTokens > 0);
+
+    // #156 SOLO FDE Mode with durable approval checkpoint
+    const solo = await runSoloFdeMode(project, "Verify claims agent for VPC release");
+    assert.equal(solo.passed, true, JSON.stringify(solo.steps));
+    assert.ok(solo.approvalId?.startsWith("apr_"));
+    assert.equal(solo.steps.find((s) => s.phase === "deploy")?.status, "awaiting_approval");
   });
 });
 

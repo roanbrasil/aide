@@ -4,6 +4,7 @@ import { chat, type ChatMessage, type ToolCall, type ToolSpec } from "../models/
 import { runPolicyChecks } from "../policies/engine.js";
 import { runEvalSuite } from "../evals/runner.js";
 import { listProjectTree, resolveInProject, type FileNode } from "./files.js";
+import { loadProjectRules, resolveContextMentions } from "../context/engine.js";
 
 export interface HarnessStep {
   type: "model" | "tool";
@@ -141,10 +142,19 @@ export async function runHarness(
   const maxSteps = Math.min(options.maxSteps ?? 6, 20);
   const tools = options.useTools === false ? [] : HARNESS_TOOLS;
   const knownToolNames = new Set(tools.map((t) => t.name));
+  const rules = loadProjectRules(project.rootDir);
+  const rulesBlock = rules.length
+    ? `\nProject behavioral rules:\n${rules.map((r) => `[${r.file}]\n${r.content}`).join("\n\n")}`
+    : "";
+  const lastUserMsg = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+  const mentions = resolveContextMentions(project, String(lastUserMsg));
+  const contextBlock = mentions.items.length
+    ? `\nAttached @-context:\n${mentions.items.map((i) => `--- ${i.mention} (${i.ref}) ---\n${i.content}`).join("\n\n")}`
+    : "";
   const messages: ChatMessage[] = [
     {
       role: "system",
-      content: `You are the AIDE assistant for the project "${project.manifest.name}". Use the tools to look at the project before answering. Answer in the user's language.\nProject files (use these exact paths):\n${flatten(listProjectTree(project.rootDir)).slice(0, 200).join("\n")}`,
+      content: `You are the AIDE assistant for the project "${project.manifest.name}". Use the tools to look at the project before answering. Answer in the user's language.\nProject files (use these exact paths):\n${flatten(listProjectTree(project.rootDir)).slice(0, 200).join("\n")}${rulesBlock}${contextBlock}`,
     },
     ...history.filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role, content: String(m.content) })),
   ];

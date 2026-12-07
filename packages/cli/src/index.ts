@@ -23,6 +23,7 @@ import {
   exportAgentGraphMermaid,
   exportAgentGraphSvg,
   generateProjectReportMarkdown,
+  runSoloFdeMode,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -232,6 +233,23 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "solo") {
+    const brief = sub ?? "Verify end-to-end FDE delivery readiness";
+    const project = loadAideProject(projectDir);
+    const res = await runSoloFdeMode(project, brief, { requireApproval: !flags["no-approval"] });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`SOLO FDE Mode (${res.project}): ${res.passed ? "READY" : "BLOCKED"}`);
+      for (const s of res.steps) {
+        console.log(`  [${s.status.toUpperCase()}] ${s.phase}: ${s.summary}`);
+      }
+      if (res.approvalId) console.log(`  Pending approval: ${res.approvalId}`);
+    }
+    if (!res.passed) process.exitCode = 1;
     return;
   }
 

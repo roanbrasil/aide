@@ -19,6 +19,8 @@ export * from "./security/supply-chain.js";
 export * from "./evals/datasets.js";
 export * from "./governance/govern.js";
 export * from "./docs/report.js";
+export * from "./context/engine.js";
+export * from "./context/solo.js";
 export * from "./models/network.js";
 export * from "./models/client.js";
 export * from "./connectors/check.js";

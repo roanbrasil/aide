@@ -28,6 +28,11 @@ import {
   exportAgentGraphMermaid,
   exportAgentGraphSvg,
   generateProjectReportMarkdown,
+  listContextCatalog,
+  resolveContextMentions,
+  loadProjectRules,
+  loadSubAgents,
+  runSoloFdeMode,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -494,6 +499,30 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           return sendJson(res, 200, { format, content: exportAgentGraphSvg(graph) });
         }
         return sendJson(res, 200, { format: "md", content: generateProjectReportMarkdown(project) });
+      }
+
+      if (pathname === "/api/context/catalog" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, {
+          catalog: listContextCatalog(project),
+          rules: loadProjectRules(projectDir),
+          subAgents: loadSubAgents(projectDir),
+        });
+      }
+
+      if (pathname === "/api/context/resolve" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        const { prompt } = JSON.parse(await readBody(req)) as { prompt?: string };
+        return sendJson(res, 200, resolveContextMentions(project, prompt ?? ""));
+      }
+
+      if (pathname === "/api/solo/run" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        const { brief, requireApproval } = JSON.parse((await readBody(req)) || "{}") as {
+          brief?: string;
+          requireApproval?: boolean;
+        };
+        return sendJson(res, 200, await runSoloFdeMode(project, brief ?? "Verify client delivery readiness", { requireApproval }));
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {
