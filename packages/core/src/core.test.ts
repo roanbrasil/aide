@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import {
@@ -31,6 +32,10 @@ import {
   listContextCatalog,
   resolveContextMentions,
   runSoloFdeMode,
+  resolveModelForAgent,
+  streamChat,
+  completeCode,
+  embedTexts,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -768,6 +773,66 @@ agent.connect("triage", "respond", "approve");
     assert.equal(solo.passed, true, JSON.stringify(solo.steps));
     assert.ok(solo.approvalId?.startsWith("apr_"));
     assert.equal(solo.steps.find((s) => s.phase === "deploy")?.status, "awaiting_approval");
+  });
+
+  it("supports plugin-based ModelProvider layer (streaming, FIM completion, embeddings, per-agent/role selection) (#F1)", async () => {
+    // Local loopback mock OpenAI-compatible server (works under network.mode: closed)
+    const server = http.createServer((req, res) => {
+      if (req.url === "/v1/chat/completions") {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write('data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n');
+        res.write('data: {"choices":[{"delta":{"content":"AIDE!"},"finish_reason":"stop"}]}\n\n');
+        res.write("data: [DONE]\n\n");
+        res.end();
+        return;
+      }
+      if (req.url === "/v1/completions") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ text: "return x * 2" }] }));
+        return;
+      }
+      if (req.url === "/v1/embeddings") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const port = (server.address() as { port: number }).port;
+    const base = `http://127.0.0.1:${port}/v1`;
+
+    try {
+      const project = loadAideProject(EXAMPLE_PROJECT);
+      project.manifest.models = [
+        { id: "chat-local", provider: "local", model: "qwen2.5:7b", endpoint: base, role: "chat", capabilities: ["chat"] },
+        { id: "fim-local", provider: "local", model: "qwen2.5-coder:1.5b", endpoint: base, role: "completion", capabilities: ["completion"] },
+        { id: "emb-local", provider: "local", model: "nomic-embed-text", endpoint: base, role: "embeddings", capabilities: ["embeddings"] },
+      ];
+
+      assert.equal(resolveModelForAgent(project, { role: "completion" }).id, "fim-local");
+      assert.equal(resolveModelForAgent(project, { role: "embeddings" }).id, "emb-local");
+
+      // Streaming chat via PluginRegistry
+      let streamed = "";
+      for await (const chunk of streamChat(project, [{ role: "user", content: "hi" }])) {
+        streamed += chunk.delta;
+      }
+      assert.equal(streamed, "Hello AIDE!");
+
+      // FIM completion
+      const comp = await completeCode(project, { prefix: "def double(x):\n    " });
+      assert.equal(comp.text, "return x * 2");
+      assert.equal(comp.model, "qwen2.5-coder:1.5b");
+
+      // Embeddings
+      const emb = await embedTexts(project, ["insurance claim"]);
+      assert.equal(emb.dimensions, 3);
+      assert.deepEqual(emb.vectors[0], [0.1, 0.2, 0.3]);
+    } finally {
+      server.close();
+    }
   });
 });
 

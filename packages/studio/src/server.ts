@@ -33,6 +33,8 @@ import {
   loadProjectRules,
   loadSubAgents,
   runSoloFdeMode,
+  completeCode,
+  embedTexts,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -317,6 +319,18 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         } catch (err) {
           return sendJson(res, 200, { models: [], error: describeError(err) });
         }
+      }
+
+      if (pathname === "/api/models/complete" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req)) as { prefix: string; suffix?: string; modelId?: string; maxTokens?: number };
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await completeCode(project, body, { modelId: body.modelId }));
+      }
+
+      if (pathname === "/api/models/embed" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req)) as { texts: string[]; modelId?: string };
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await embedTexts(project, body.texts ?? [], { modelId: body.modelId }));
       }
 
       if (pathname === "/api/connections" && req.method === "POST") {

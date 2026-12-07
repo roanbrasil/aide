@@ -35,7 +35,13 @@
           "model": { "type": "string" },
           "endpoint": { "type": "string" },
           "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
-          "apiKeyEnv": { "type": "string" }
+          "apiKeyEnv": { "type": "string" },
+          "maxTokens": { "type": "integer", "minimum": 1 },
+          "role": { "type": "string", "enum": ["default", "chat", "completion", "embeddings"] },
+          "capabilities": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["chat", "completion", "embeddings", "tools", "vision"] }
+          }
         }
       }
     },

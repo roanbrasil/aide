@@ -65,3 +65,12 @@ alias aide="node $PWD/packages/cli/dist/index.js"
 ## Your own project
 
 **File → New project**, or `aide templates` and `aide init my-project --template <id>`.
+
+### Model Provider CLI (`F1`)
+
+```bash
+aide models list --project examples/insurance-claims-agent
+aide models test --project examples/insurance-claims-agent
+aide models complete --prefix "def triage(state):" --project examples/insurance-claims-agent
+aide models embed "insurance claim" --project examples/insurance-claims-agent
+```

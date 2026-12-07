@@ -17,6 +17,11 @@ models:
     model: llama-3.3-70b-instruct
     endpoint: https://llm-gateway.meridian.internal/v1
     temperature: 0.1
+    role: default
+    capabilities:
+      - chat
+      - completion
+      - tools
 agents:
   - id: claims-agent
     name: Claims Triage Agent

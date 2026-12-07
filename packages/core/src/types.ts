@@ -27,6 +27,9 @@ export interface AideManifest {
   plugins?: string[];
 }
 
+export type ModelCapability = "chat" | "completion" | "embeddings" | "tools" | "vision";
+export type ModelRole = "default" | "chat" | "completion" | "embeddings";
+
 export interface ModelConfig {
   id: string;
   provider: "local" | "client_endpoint" | "openai" | "anthropic" | "google" | "bedrock" | "azure";
@@ -35,6 +38,9 @@ export interface ModelConfig {
   temperature?: number;
   /** Name of the environment variable holding the API key. */
   apiKeyEnv?: string;
+  maxTokens?: number;
+  role?: ModelRole;
+  capabilities?: ModelCapability[];
 }
 
 export interface AgentConfig {
@@ -464,6 +470,63 @@ export interface AidePluginContext {
   project: LoadedAideProject;
 }
 
+export interface ChatStreamChunk {
+  delta: string;
+  done?: boolean;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+export interface CompletionRequest {
+  prefix: string;
+  suffix?: string;
+  language?: string;
+  maxTokens?: number;
+  stop?: string[];
+}
+
+export interface CompletionResult {
+  text: string;
+  latencyMs: number;
+  model: string;
+}
+
+export interface EmbeddingResult {
+  vectors: number[][];
+  dimensions: number;
+  model: string;
+  latencyMs: number;
+}
+
+export interface ModelProviderAdapter {
+  id: string;
+  supports(provider: ModelConfig["provider"]): boolean;
+  chat(
+    project: LoadedAideProject,
+    model: ModelConfig,
+    messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string; toolCalls?: unknown[]; toolCallId?: string }>,
+    tools?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>
+  ): Promise<{ content: string; toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>; inputTokens: number; outputTokens: number; latencyMs: number }>;
+  chatStream(
+    project: LoadedAideProject,
+    model: ModelConfig,
+    messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string }>,
+    signal?: AbortSignal
+  ): AsyncGenerator<ChatStreamChunk>;
+  complete(
+    project: LoadedAideProject,
+    model: ModelConfig,
+    req: CompletionRequest,
+    signal?: AbortSignal
+  ): Promise<CompletionResult>;
+  embed(
+    project: LoadedAideProject,
+    model: ModelConfig,
+    texts: string[],
+    signal?: AbortSignal
+  ): Promise<EmbeddingResult>;
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -485,4 +548,5 @@ export interface AidePlugin {
       ctx: AidePluginContext
     ) => Promise<HookExecutionResult> | HookExecutionResult
   >;
+  modelProviders?: Record<string, ModelProviderAdapter>;
 }

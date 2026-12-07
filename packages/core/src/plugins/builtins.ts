@@ -1,5 +1,6 @@
 import type { AidePlugin, HookExecutionResult } from "../types.js";
 import { PluginRegistry } from "./registry.js";
+import { localModelProviderPlugin, cloudModelProviderPlugin } from "../models/providers.js";
 
 const PII_REGEX =
   /\b(?:\d{3}-\d{2}-\d{4}|\d{3}\.\d{3}\.\d{3}-\d{2}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
@@ -202,5 +203,7 @@ export function createDefaultPluginRegistry(): PluginRegistry {
   for (const plugin of builtinPlugins) {
     registry.register(plugin);
   }
+  registry.register(localModelProviderPlugin);
+  registry.register(cloudModelProviderPlugin);
   return registry;
 }
