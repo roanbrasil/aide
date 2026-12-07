@@ -21,6 +21,13 @@ import {
   defaultSecretStore,
   ApprovalQueue,
   runSupplyChainScan,
+  auditDataset,
+  parseDatasetJsonl,
+  evaluateGovernance,
+  generateSystemCardMarkdown,
+  exportAgentGraphMermaid,
+  exportAgentGraphSvg,
+  generateProjectReportMarkdown,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -459,6 +466,34 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const body = JSON.parse((await readBody(req)) || "{}");
         return sendJson(res, 200, runSupplyChainScan(project, body));
+      }
+
+      if (pathname === "/api/datasets/audit" && req.method === "POST") {
+        const { path: relPath } = JSON.parse(await readBody(req)) as { path: string };
+        const abs = resolveInProject(projectDir, relPath);
+        const cases = parseDatasetJsonl(fs.readFileSync(abs, "utf8"));
+        return sendJson(res, 200, auditDataset(cases));
+      }
+
+      if (pathname === "/api/govern" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, {
+          governance: evaluateGovernance(project),
+          systemCard: generateSystemCardMarkdown(project),
+        });
+      }
+
+      if (pathname === "/api/report" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const format = urlObj.searchParams.get("format") ?? "md";
+        const graph = project.graphs[0];
+        if (format === "mermaid" && graph) {
+          return sendJson(res, 200, { format, content: exportAgentGraphMermaid(graph) });
+        }
+        if (format === "svg" && graph) {
+          return sendJson(res, 200, { format, content: exportAgentGraphSvg(graph) });
+        }
+        return sendJson(res, 200, { format: "md", content: generateProjectReportMarkdown(project) });
       }
 
       if (pathname === "/api/flow/run" && req.method === "POST") {

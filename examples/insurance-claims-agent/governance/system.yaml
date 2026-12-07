@@ -1,0 +1,23 @@
+apiVersion: aide/v1
+purpose: Triage incoming insurance claims, verify active policy coverage via MCP, and draft compliant adjuster summaries inside Meridian Mutual's VPC.
+owner: Claims AI Delivery Team (FDE)
+users:
+  - Claims Adjusters
+  - Insurance Operations Leads
+riskTier: high
+dataCategories:
+  - Insurance Policy Records
+  - Claim Metadata (PII redacted before LLM)
+humanOversight: Claims above $10,000 or flagged by policy lookup require human adjuster approval before settlement.
+limitations:
+  - Does not issue binding payout approvals automatically.
+  - Requires active policy-core MCP connectivity inside client VPC.
+attestations:
+  - control: OWASP-LLM01-Prompt-Injection
+    reviewer: Meridian SecOps
+    date: "2026-12-01"
+    expiresAt: "2027-12-01"
+  - control: OWASP-LLM02-PII-Redaction
+    reviewer: Claims Data Governance
+    date: "2026-12-01"
+    expiresAt: "2027-12-01"

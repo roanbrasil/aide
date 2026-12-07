@@ -16,6 +16,13 @@ import {
   defaultSecretStore,
   ApprovalQueue,
   runSupplyChainScan,
+  auditDataset,
+  parseDatasetJsonl,
+  evaluateGovernance,
+  generateSystemCardMarkdown,
+  exportAgentGraphMermaid,
+  exportAgentGraphSvg,
+  generateProjectReportMarkdown,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -225,6 +232,43 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "dataset" && sub === "audit") {
+    const project = loadAideProject(projectDir);
+    const datasetRel = arg3 ?? project.evals[0]?.dataset;
+    if (!datasetRel) throw new Error("Usage: aide dataset audit [evals/datasets/file.jsonl]");
+    const cases = parseDatasetJsonl(fs.readFileSync(path.resolve(projectDir, datasetRel), "utf8"));
+    const res = auditDataset(cases);
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else console.log(`Dataset Audit (${datasetRel}): ${res.totalCases} cases, ${res.duplicates} duplicates, ${res.piiHits} PII hits`);
+    return;
+  }
+
+  if (cmd === "govern") {
+    const project = loadAideProject(projectDir);
+    if (sub === "card") {
+      console.log(generateSystemCardMarkdown(project));
+      return;
+    }
+    const res = evaluateGovernance(project);
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else {
+      console.log(`Governance (${res.riskTier}): ${res.passed ? "PASSED" : "INCOMPLETE"} (${res.completenessPct}%)`);
+      if (res.missingFields.length) console.log(`  Missing: ${res.missingFields.join(", ")}`);
+      if (res.expiredAttestations.length) console.log(`  Expired attestations: ${res.expiredAttestations.map((a) => a.control).join(", ")}`);
+    }
+    if (!res.passed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "report") {
+    const project = loadAideProject(projectDir);
+    const format = typeof flags.format === "string" ? flags.format : "md";
+    if (format === "mermaid" && project.graphs[0]) console.log(exportAgentGraphMermaid(project.graphs[0]));
+    else if (format === "svg" && project.graphs[0]) console.log(exportAgentGraphSvg(project.graphs[0]));
+    else console.log(generateProjectReportMarkdown(project));
     return;
   }
 

@@ -18,6 +18,14 @@ import {
   redactSecrets,
   ApprovalQueue,
   runSupplyChainScan,
+  importCsvToDataset,
+  auditDataset,
+  AnnotationQueue,
+  evaluateGovernance,
+  generateSystemCardMarkdown,
+  exportAgentGraphMermaid,
+  exportAgentGraphSvg,
+  generateProjectReportMarkdown,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -650,6 +658,80 @@ agent.connect("triage", "respond", "approve");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("imports CSV datasets, detects duplicates & PII, and promotes annotations (#77)", () => {
+    const csv = [
+      'id,input,expected,tags',
+      'c1,"{""q"":""hello""}","{""status"":""ok""}",smoke',
+      'c2,"{""q"":""hello""}","{""status"":""ok""}",smoke',
+      'c3,"{""q"":""My SSN is 123-45-6789""}","{""status"":""ok""}",pii',
+    ].join("\n");
+    const cases = importCsvToDataset(csv);
+    assert.equal(cases.length, 3);
+
+    const audit = auditDataset(cases);
+    assert.equal(audit.duplicates, 1);
+    assert.equal(audit.piiHits, 1);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-ann-"));
+    try {
+      const q = new AnnotationQueue(dir);
+      const fakeRun = {
+        runId: "r1",
+        suiteId: "smoke",
+        suiteName: "Smoke",
+        agentId: "a1",
+        timestamp: new Date().toISOString(),
+        total: 1,
+        passed: 1,
+        failed: 0,
+        passRate: 1,
+        passThreshold: 0.9,
+        status: "passed" as const,
+        simulated: false,
+        totalLatencyMs: 10,
+        totalCostUsd: 0.001,
+        failuresByNode: {},
+        cases: [{ caseId: "c1", passed: true, latencyMs: 10, costUsd: 0.001, input: { q: "hi" }, output: { status: "ok" }, trace: [], assertions: [] }],
+      };
+      const items = q.enqueueFromRun(fakeRun);
+      q.annotate(items[0].id, { verdict: "correct", reviewer: "sme-1", promoteToDataset: "evals/datasets/promoted.jsonl" });
+      assert.match(fs.readFileSync(path.join(dir, "evals/datasets/promoted.jsonl"), "utf8"), /"annotated"/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("evaluates governance risk tiers, attestation expiry, and generates deterministic System Card (#78)", () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const ok = evaluateGovernance(project, Date.parse("2026-12-06T00:00:00Z"));
+    assert.equal(ok.found, true);
+    assert.equal(ok.passed, true);
+    assert.equal(ok.completenessPct, 100);
+
+    // After attestation expiry date -> gate fails
+    const expired = evaluateGovernance(project, Date.parse("2028-01-01T00:00:00Z"));
+    assert.equal(expired.passed, false);
+    assert.equal(expired.expiredAttestations.length, 2);
+
+    const card = generateSystemCardMarkdown(project);
+    assert.match(card, /# System Card — insurance-claims-agent/);
+    assert.match(card, /OWASP-LLM01-Prompt-Injection/);
+  });
+
+  it("exports deterministic Mermaid, SVG diagrams and Markdown project report (#85)", () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const mermaid = exportAgentGraphMermaid(project.graphs[0]);
+    assert.match(mermaid, /^flowchart LR/);
+    assert.match(mermaid, /triage --> lookup_policy/);
+
+    const svg = exportAgentGraphSvg(project.graphs[0]);
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+
+    const report = generateProjectReportMarkdown(project);
+    assert.match(report, /# Project Delivery Report — insurance-claims-agent/);
+    assert.match(report, /```mermaid/);
   });
 });
 
