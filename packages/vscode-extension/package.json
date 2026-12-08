@@ -17,6 +17,7 @@
   "contributes": {
     "commands": [
       { "command": "aide.openStudio", "title": "AIDE: Open Visual Studio" },
+      { "command": "aide.openChat", "title": "AIDE: Open AI Chat" },
       { "command": "aide.runEvals", "title": "AIDE: Run Eval Suite" },
       { "command": "aide.checkPolicies", "title": "AIDE: Check Guardrails & Policies" }
     ],

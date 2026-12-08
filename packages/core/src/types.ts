@@ -510,7 +510,7 @@ export interface ModelProviderAdapter {
   chatStream(
     project: LoadedAideProject,
     model: ModelConfig,
-    messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string }>,
+    messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string | Array<Record<string, unknown>> }>,
     signal?: AbortSignal
   ): AsyncGenerator<ChatStreamChunk>;
   complete(

@@ -43,14 +43,21 @@ declare module "vscode" {
     registerCommand(id: string, cb: () => unknown): Disposable;
   };
   export const window: {
+    activeTextEditor?: { document: { uri: { fsPath: string } } };
     showInformationMessage(msg: string): void;
     showWarningMessage(msg: string): void;
     createWebviewPanel(
       viewType: string,
       title: string,
       column: number,
-      options: { enableScripts?: boolean }
-    ): { webview: { html: string } };
+      options: { enableScripts?: boolean; retainContextWhenHidden?: boolean }
+    ): {
+      webview: {
+        html: string;
+        postMessage(message: unknown): Thenable<boolean> | Promise<boolean>;
+        onDidReceiveMessage(cb: (message: any) => unknown): Disposable;
+      };
+    };
   };
   export enum ViewColumn {
     One = 1,
