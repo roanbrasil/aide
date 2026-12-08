@@ -37,6 +37,9 @@ import {
   createSessionId,
   createDefaultPluginRegistry,
   executeGatedTool,
+  loadMcpConfig,
+  listMcpTools,
+  callMcpTool,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -615,6 +618,41 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "mcp") {
+    const project = loadAideProject(projectDir);
+    if (sub === "list" || !sub) {
+      const cfg = loadMcpConfig(project);
+      if (asJson) {
+        console.log(JSON.stringify(cfg, null, 2));
+      } else {
+        const entries = Object.entries(cfg.servers);
+        if (entries.length === 0) console.log("No MCP servers configured in .aide/mcp.json or aide.yaml.");
+        for (const [name, s] of entries) {
+          console.log(`  ${name} [${s.transport}] ${s.url ?? s.command ?? ""} allow=[${(s.allowedTools ?? ["*"]).join(", ")}]`);
+        }
+      }
+      return;
+    }
+    if (sub === "tools") {
+      const tools = await listMcpTools(project, arg3);
+      if (asJson) {
+        console.log(JSON.stringify({ tools }, null, 2));
+      } else {
+        for (const t of tools) console.log(`  ${t.server}:${t.name} — ${t.description ?? ""}`);
+      }
+      return;
+    }
+    if (sub === "call" && arg3 && positionals[3]) {
+      const rawArgs = typeof flags.args === "string" ? JSON.parse(flags.args) : {};
+      const res = await callMcpTool(project, arg3, positionals[3], rawArgs);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.wrappedOutput);
+      if (!res.allowed || !res.ok) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide mcp list | aide mcp tools [server] | aide mcp call <server> <tool> [--args '<json>']");
   }
 
   if (cmd === "tools") {

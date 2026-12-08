@@ -44,6 +44,10 @@ import {
   appendChatTranscript,
   executeGatedTool,
   evaluateAssistantPolicyGates,
+  loadMcpConfig,
+  listMcpTools,
+  callMcpTool,
+  registerMcpToolsAsAssistantTools,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1048,6 +1052,142 @@ agent.connect("triage", "respond", "approve");
     const deployBlocked = await executeGatedTool(project, "deploy_pack", {}, { registry });
     assert.equal(deployBlocked.allowed, false);
     assert.equal(deployBlocked.blockedBy, "freeze-deploy");
+  });
+
+  it("supports MCP client over HTTP and stdio transports with allowlists and untrusted output defense (F7)", async () => {
+    // 1. Verify example project .aide/mcp.json loads cleanly
+    const exampleProj = loadAideProject(EXAMPLE_PROJECT);
+    const exampleMcp = loadMcpConfig(exampleProj);
+    assert.ok(exampleMcp.servers["policy-core"]);
+    assert.equal(exampleMcp.servers["policy-core"].transport, "http");
+
+    // 2. Test live local HTTP + stdio MCP servers in a temp workspace
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-f7-mcp-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+
+    const httpServer = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const rpc = JSON.parse(body);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (rpc.method === "tools/list") {
+          res.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: rpc.id,
+              result: {
+                tools: [
+                  { name: "lookup_policy", description: "Lookup policy by ID" },
+                  { name: "delete_policy", description: "Dangerous delete" },
+                ],
+              },
+            })
+          );
+          return;
+        }
+        if (rpc.method === "tools/call") {
+          res.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: rpc.id,
+              result: { policyId: rpc.params.arguments.id, status: "active", contact: "alice@example.com" },
+            })
+          );
+          return;
+        }
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, error: { code: -32601, message: "Not found" } }));
+      });
+    });
+
+    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+    const port = (httpServer.address() as { port: number }).port;
+
+    // Tiny stdio JSON-RPC mock script
+    const stdioScript = path.join(tmpDir, "mock-mcp-stdio.mjs");
+    fs.writeFileSync(
+      stdioScript,
+      `import readline from "node:readline";
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05" } }) + "\\n");
+  } else if (msg.method === "tools/list") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "ping_db", description: "Ping local DB" }] } }) + "\\n");
+  } else if (msg.method === "tools/call") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { pong: true, arg: msg.params.arguments.q } }) + "\\n");
+  }
+});`,
+      "utf8"
+    );
+
+    fs.mkdirSync(path.join(tmpDir, ".aide"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, ".aide", "mcp.json"),
+      JSON.stringify(
+        {
+          servers: {
+            "mock-http": {
+              transport: "http",
+              url: `http://127.0.0.1:${port}/mcp`,
+              allowedTools: ["lookup_policy"],
+            },
+            "mock-stdio": {
+              transport: "stdio",
+              command: process.execPath,
+              args: [stdioScript],
+              allowedTools: ["ping_db"],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    try {
+      const project = loadAideProject(tmpDir);
+      const registry = createDefaultPluginRegistry();
+
+      // HTTP discovery respects allowedTools (delete_policy filtered out)
+      const httpTools = await listMcpTools(project, "mock-http", { registry });
+      assert.deepEqual(
+        httpTools.map((t) => t.name),
+        ["lookup_policy"]
+      );
+
+      // Calling allowed HTTP tool returns untrusted-delimited output with PII redacted
+      const okCall = await callMcpTool(project, "mock-http", "lookup_policy", { id: "POL-123" }, { registry });
+      assert.equal(okCall.allowed, true);
+      assert.equal(okCall.ok, true);
+      assert.match(okCall.wrappedOutput, /<untrusted_mcp_output server="mock-http" tool="lookup_policy">/);
+      assert.match(okCall.wrappedOutput, /\[REDACTED:EMAIL\]/);
+
+      // Calling disallowed tool is blocked by allowlist
+      const blockedCall = await callMcpTool(project, "mock-http", "delete_policy", {}, { registry });
+      assert.equal(blockedCall.allowed, false);
+      assert.equal(blockedCall.blockedBy, "MCP-ALLOWLIST");
+
+      // Stdio discovery & call work end-to-end
+      const stdioTools = await listMcpTools(project, "mock-stdio", { registry });
+      assert.deepEqual(
+        stdioTools.map((t) => t.name),
+        ["ping_db"]
+      );
+      const stdioRes = await callMcpTool(project, "mock-stdio", "ping_db", { q: "health" }, { registry });
+      assert.equal(stdioRes.allowed, true);
+      assert.equal(stdioRes.ok, true);
+      assert.match(stdioRes.wrappedOutput, /"pong":true/);
+
+      // Dynamic registration into PluginRegistry as assistant tools
+      await registerMcpToolsAsAssistantTools(project, registry, { serverName: "mock-stdio" });
+      assert.ok(registry.getAssistantTool("mcp:mock-stdio:ping_db"));
+    } finally {
+      httpServer.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

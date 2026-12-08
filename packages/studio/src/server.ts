@@ -41,6 +41,9 @@ import {
   listChatSessions,
   loadChatSession,
   executeGatedTool,
+  loadMcpConfig,
+  listMcpTools,
+  callMcpTool,
   type ChatImageAttachment,
   type RuntimeGuardRule,
   type GuardPhase,
@@ -342,6 +345,36 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/mcp/servers" && req.method === "GET") {
+        return sendJson(res, 200, loadMcpConfig(loadAideProject(projectDir)));
+      }
+
+      if (pathname === "/api/mcp/tools" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { server?: string; allowedTools?: string[] };
+        const tools = await listMcpTools(loadAideProject(projectDir), body.server, {
+          registry,
+          allowedTools: body.allowedTools,
+        });
+        return sendJson(res, 200, { tools });
+      }
+
+      if (pathname === "/api/mcp/call" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          server?: string;
+          tool?: string;
+          args?: Record<string, unknown>;
+          agentId?: string;
+          allowedTools?: string[];
+        };
+        if (!body.server || !body.tool) return sendJson(res, 400, { error: "server and tool are required" });
+        const result = await callMcpTool(loadAideProject(projectDir), body.server, body.tool, body.args ?? {}, {
+          registry,
+          agentId: body.agentId,
+          allowedTools: body.allowedTools,
+        });
+        return sendJson(res, result.allowed ? 200 : 403, result);
       }
 
       if (pathname === "/api/assistant/tools" && req.method === "GET") {
