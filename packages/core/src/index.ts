@@ -29,6 +29,7 @@ export * from "./connectors/check.js";
 export * from "./harness/files.js";
 export * from "./harness/agent.js";
 export * from "./harness/run-graph.js";
+export * from "./assistant/chat.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";

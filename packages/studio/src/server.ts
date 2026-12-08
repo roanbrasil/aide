@@ -37,6 +37,10 @@ import {
   embedTexts,
   CodebaseIndex,
   resolveHashContext,
+  streamAssistantChat,
+  listChatSessions,
+  loadChatSession,
+  type ChatImageAttachment,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -337,6 +341,56 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/chat/sessions" && req.method === "GET") {
+        return sendJson(res, 200, { sessions: listChatSessions(projectDir) });
+      }
+
+      if (pathname.startsWith("/api/chat/sessions/") && req.method === "GET") {
+        const sessionId = decodeURIComponent(pathname.slice("/api/chat/sessions/".length));
+        return sendJson(res, 200, { sessionId, entries: loadChatSession(projectDir, sessionId) });
+      }
+
+      if (pathname === "/api/chat/stream" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          message?: string;
+          sessionId?: string;
+          modelId?: string;
+          agentId?: string;
+          useTools?: boolean;
+          images?: ChatImageAttachment[];
+          activeFiles?: string[];
+        };
+        const project = loadAideProject(projectDir);
+        const ac = new AbortController();
+        req.on("close", () => ac.abort());
+
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        });
+
+        try {
+          for await (const ev of streamAssistantChat(project, {
+            message: body.message ?? "",
+            sessionId: body.sessionId,
+            modelId: body.modelId,
+            agentId: body.agentId,
+            useTools: body.useTools === true,
+            images: body.images,
+            activeFiles: body.activeFiles,
+            signal: ac.signal,
+            registry,
+          })) {
+            res.write(`data: ${JSON.stringify(ev)}\n\n`);
+          }
+        } catch (err) {
+          res.write(`data: ${JSON.stringify({ type: "error", message: describeError(err) })}\n\n`);
+        }
+        res.end();
+        return;
       }
 
       if (pathname === "/api/harness" && req.method === "POST") {

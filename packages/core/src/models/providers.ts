@@ -287,7 +287,7 @@ export function getProviderAdapter(
 
 export async function* streamChat(
   project: LoadedAideProject,
-  messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string }>,
+  messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string | Array<Record<string, unknown>> }>,
   options: { modelId?: string; agentId?: string; signal?: AbortSignal; registry?: PluginRegistry } = {}
 ): AsyncGenerator<ChatStreamChunk> {
   const model = resolveModelForAgent(project, { modelId: options.modelId, agentId: options.agentId, role: "chat" });

@@ -74,6 +74,72 @@ export function activate(context: vscode.ExtensionContext): void {
       </body></html>`;
     }),
 
+    vscode.commands.registerCommand("aide.openChat", async () => {
+      const root = getRoot();
+      if (!root) {
+        vscode.window.showWarningMessage("Open an AIDE workspace folder first.");
+        return;
+      }
+      const panel = vscode.window.createWebviewPanel(
+        "aideChat",
+        "AIDE AI Chat",
+        vscode.ViewColumn.Beside,
+        { enableScripts: true, retainContextWhenHidden: true }
+      );
+      panel.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+        body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;display:flex;flex-direction:column;height:100vh;}
+        #log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;}
+        .msg{padding:8px 10px;border-radius:6px;white-space:pre-wrap;font-size:13px;}
+        .user{background:var(--vscode-input-background);align-self:flex-end;max-width:85%;}
+        .assistant{background:var(--vscode-editorWidget-background);border:1px solid var(--vscode-widget-border);max-width:95%;}
+        .tool{font-size:11px;opacity:.75;}
+        .error{color:var(--vscode-errorForeground);}
+        #bar{display:flex;gap:6px;padding:8px;border-top:1px solid var(--vscode-widget-border);}
+        textarea{flex:1;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border);padding:6px;resize:none;font-family:inherit;}
+        button{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:0;padding:6px 12px;cursor:pointer;}
+      </style></head><body>
+        <div id="log"><div class="tool">AIDE Chat — use #file:, #symbol:, #problems. Transcripts saved to .aide/runs/chat/.</div></div>
+        <div id="bar"><textarea id="inp" rows="2" placeholder="Ask AIDE..."></textarea><button id="send">Send</button></div>
+        <script>
+          const vscode = acquireVsCodeApi();
+          const log = document.getElementById("log");
+          const inp = document.getElementById("inp");
+          let currentEl = null;
+          let sessionId = undefined;
+          function add(cls, text){ const d=document.createElement("div"); d.className="msg "+cls; d.textContent=text; log.appendChild(d); log.scrollTop=log.scrollHeight; return d; }
+          function send(){ const text=inp.value.trim(); if(!text) return; inp.value=""; add("user", text); currentEl=add("assistant",""); vscode.postMessage({type:"send", text, sessionId}); }
+          document.getElementById("send").onclick = send;
+          inp.onkeydown = (e) => { if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } };
+          window.addEventListener("message", (e) => {
+            const ev = e.data;
+            if(ev.type==="session") sessionId = ev.sessionId;
+            else if(ev.type==="delta" && currentEl){ currentEl.textContent += ev.text; log.scrollTop=log.scrollHeight; }
+            else if(ev.type==="tool") add("tool", (ev.ok?"✓ ":"✗ ")+ev.name);
+            else if(ev.type==="error") add("error", ev.message);
+          });
+        </script>
+      </body></html>`;
+
+      panel.webview.onDidReceiveMessage(async (msg: { type: string; text?: string; sessionId?: string }) => {
+        if (msg.type !== "send" || !msg.text) return;
+        try {
+          const core = await import("@aide-ide/core");
+          const project = core.loadAideProject(root);
+          const activeFile = vscode.window.activeTextEditor?.document.uri.fsPath;
+          const activeFiles = activeFile ? [path.relative(root, activeFile).replace(/\\/g, "/")] : [];
+          for await (const ev of core.streamAssistantChat(project, {
+            message: msg.text,
+            sessionId: msg.sessionId,
+            activeFiles,
+          })) {
+            void panel.webview.postMessage(ev);
+          }
+        } catch (err) {
+          void panel.webview.postMessage({ type: "error", message: (err as Error).message });
+        }
+      });
+    }),
+
     vscode.commands.registerCommand("aide.runEvals", async () => {
       const root = getRoot();
       if (!root) return;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { spawn } from "node:child_process";
 import {
   loadAideProject,
@@ -29,6 +30,11 @@ import {
   embedTexts,
   CodebaseIndex,
   loadProjectRules,
+  streamAssistantChat,
+  listChatSessions,
+  loadChatSession,
+  loadImageAttachment,
+  createSessionId,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -606,6 +612,113 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "chat") {
+    const project = loadAideProject(projectDir);
+    if (sub === "sessions") {
+      const sessions = listChatSessions(project.rootDir);
+      if (asJson) {
+        console.log(JSON.stringify({ sessions }, null, 2));
+      } else if (sessions.length === 0) {
+        console.log("No saved chat sessions under .aide/runs/chat/.");
+      } else {
+        for (const s of sessions) {
+          console.log(`  ${s.sessionId}  (${s.messageCount} msgs, ${s.updatedAt})  ${s.preview}`);
+        }
+      }
+      return;
+    }
+    if (sub === "show" && arg3) {
+      const entries = loadChatSession(project.rootDir, arg3);
+      if (asJson) {
+        console.log(JSON.stringify({ sessionId: arg3, entries }, null, 2));
+      } else if (entries.length === 0) {
+        console.log(`Session "${arg3}" not found or empty.`);
+      } else {
+        for (const e of entries) {
+          console.log(`[${e.ts}] ${e.role.toUpperCase()}: ${e.content}`);
+        }
+      }
+      return;
+    }
+
+    const modelId = typeof flags.model === "string" ? flags.model : undefined;
+    const useTools = Boolean(flags.tools);
+    const images = typeof flags.image === "string" ? [loadImageAttachment(flags.image)] : undefined;
+    let sessionId = typeof flags.session === "string" ? flags.session : createSessionId();
+
+    const runTurn = async (promptText: string): Promise<void> => {
+      let finalEvent: Record<string, unknown> | null = null;
+      for await (const ev of streamAssistantChat(project, {
+        message: promptText,
+        sessionId,
+        modelId,
+        useTools,
+        images,
+      })) {
+        if (ev.type === "session") {
+          sessionId = ev.sessionId;
+        } else if (ev.type === "tool" && !asJson) {
+          process.stderr.write(`  [tool] ${ev.name} ${ev.ok ? "✓" : "✗"} (${ev.durationMs}ms)\n`);
+        } else if (ev.type === "delta" && !asJson) {
+          process.stdout.write(ev.text);
+        } else if (ev.type === "done") {
+          finalEvent = ev as unknown as Record<string, unknown>;
+          if (!asJson) {
+            process.stdout.write("\n");
+            process.stderr.write(`[session=${ev.sessionId} model=${ev.model} transcript=${ev.transcriptPath}]\n`);
+          }
+        } else if (ev.type === "error") {
+          if (asJson) {
+            console.log(JSON.stringify({ error: ev.message, sessionId }, null, 2));
+          } else {
+            console.error(`Error: ${ev.message}`);
+          }
+          process.exitCode = 1;
+          return;
+        }
+      }
+      if (asJson && finalEvent) {
+        console.log(JSON.stringify(finalEvent, null, 2));
+      }
+    };
+
+    const prompt = positionals.slice(1).join(" ").trim();
+    if (prompt) {
+      await runTurn(prompt);
+      return;
+    }
+
+    // Interactive REPL when no inline prompt is provided
+    console.log(`AIDE Chat (session: ${sessionId}). Type /exit to quit, /sessions to list.`);
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "aide> " });
+    rl.prompt();
+    for await (const line of rl) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        rl.prompt();
+        continue;
+      }
+      if (trimmed === "/exit" || trimmed === "/quit") break;
+      if (trimmed === "/clear") {
+        sessionId = createSessionId();
+        console.log(`Started new session: ${sessionId}`);
+        rl.prompt();
+        continue;
+      }
+      if (trimmed === "/sessions") {
+        for (const s of listChatSessions(project.rootDir)) {
+          console.log(`  ${s.sessionId} (${s.messageCount} msgs) ${s.preview}`);
+        }
+        rl.prompt();
+        continue;
+      }
+      await runTurn(trimmed);
+      rl.prompt();
+    }
+    rl.close();
     return;
   }
 

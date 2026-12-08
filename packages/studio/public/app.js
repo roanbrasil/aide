@@ -36,6 +36,10 @@ const state = {
   history: [],
   chat: [],
   chatBusy: false,
+  chatSessionId: null,
+  chatSessions: [],
+  chatImages: [],
+  chatAbort: null,
   modelId: null,
   useTools: true,
   modelStatus: new Map(),
@@ -1128,35 +1132,154 @@ function connectionsPanel() {
   ];
 }
 
-const sendChat = guard(async (text) => {
-  if (!text.trim() || state.chatBusy) return;
-  state.chat.push({ role: "user", content: text.trim() });
-  state.chatBusy = true;
-  renderRight();
+async function refreshChatSessions() {
   try {
-    const res = await api("/api/harness", { messages: state.chat.filter((m) => m.role === "user" || m.role === "assistant"), modelId: state.modelId, useTools: state.useTools });
-    for (const s of res.steps.filter((x) => x.type === "tool")) state.chat.push({ role: "tool", content: `${s.ok ? "✓" : "✗"} ${s.name} ${JSON.stringify(s.input)}` });
-    state.chat.push({ role: "assistant", content: res.answer || "(stopped after the step limit without an answer)" });
-    showRun({
-      kind: "harness",
-      title: `Assistant · ${res.model} · ${res.inputTokens} in / ${res.outputTokens} out tokens`,
-      steps: res.steps.map((s) => ({ name: s.type === "tool" ? s.name : "model turn", meta: `${s.durationMs} ms`, status: s.ok ? "ok" : "err", input: s.input, output: s.output })),
+    const res = await api("/api/chat/sessions");
+    state.chatSessions = res.sessions ?? [];
+  } catch {
+    state.chatSessions = [];
+  }
+}
+
+async function loadChatTranscript(sessionId) {
+  if (!sessionId) {
+    state.chatSessionId = null;
+    state.chat = [];
+    renderRight();
+    return;
+  }
+  const res = await api(`/api/chat/sessions/${encodeURIComponent(sessionId)}`);
+  state.chatSessionId = sessionId;
+  state.chat = (res.entries ?? []).map((e) => ({
+    role: e.role,
+    content: e.role === "tool" ? `✓ ${e.toolName ?? "tool"} ${JSON.stringify(e.toolArgs ?? {})}` : e.content,
+  }));
+  renderRight();
+}
+
+function attachImageFile(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result ?? "");
+    const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+    state.chatImages.push({ name: file.name || "pasted-image.png", mimeType: file.type, dataBase64: base64 });
+    renderRight();
+  };
+  reader.readAsDataURL(file);
+}
+
+const sendChat = guard(async (text) => {
+  if ((!text.trim() && state.chatImages.length === 0) || state.chatBusy) return;
+  const images = state.chatImages.slice();
+  state.chatImages = [];
+  const label = images.length ? `${text.trim()}${text.trim() ? "\n" : ""}[${images.map((i) => i.name).join(", ")}]` : text.trim();
+  state.chat.push({ role: "user", content: label });
+  const assistantMsg = { role: "assistant", content: "" };
+  state.chat.push(assistantMsg);
+  state.chatBusy = true;
+  const ac = new AbortController();
+  state.chatAbort = ac;
+  renderRight();
+
+  const steps = [];
+  try {
+    const res = await fetch("/api/chat/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Aide-Token": sessionStorage.getItem("aide.token") ?? "",
+      },
+      body: JSON.stringify({
+        message: text.trim(),
+        sessionId: state.chatSessionId ?? undefined,
+        modelId: state.modelId,
+        useTools: state.useTools,
+        images,
+        activeFiles: state.active ? [state.active] : [],
+      }),
+      signal: ac.signal,
     });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (!raw) continue;
+        let ev;
+        try { ev = JSON.parse(raw); } catch { continue; }
+        if (ev.type === "session") {
+          state.chatSessionId = ev.sessionId;
+        } else if (ev.type === "tool") {
+          const idx = state.chat.indexOf(assistantMsg);
+          state.chat.splice(idx, 0, { role: "tool", content: `${ev.ok ? "✓" : "✗"} ${ev.name} ${JSON.stringify(ev.input)}` });
+          steps.push({ name: ev.name, meta: `${ev.durationMs} ms`, status: ev.ok ? "ok" : "err", input: ev.input, output: ev.output });
+          renderRight();
+        } else if (ev.type === "delta") {
+          assistantMsg.content += ev.text;
+          renderRight();
+        } else if (ev.type === "done") {
+          if (!assistantMsg.content) assistantMsg.content = ev.answer || "(no response)";
+          showRun({
+            kind: "harness",
+            title: `Assistant · ${ev.model} · ${ev.inputTokens} in / ${ev.outputTokens} out tokens · ${ev.sessionId}`,
+            steps: steps.length ? steps : [{ name: "stream", meta: ev.transcriptPath, status: "ok", input: { sessionId: ev.sessionId }, output: assistantMsg.content }],
+          });
+          void refreshChatSessions();
+        } else if (ev.type === "error") {
+          state.chat.push({ role: "error", content: ev.message });
+        }
+      }
+    }
   } catch (err) {
-    state.chat.push({ role: "error", content: err.message });
+    if (err.name !== "AbortError") {
+      state.chat.push({ role: "error", content: err.message });
+    }
   } finally {
+    if (!assistantMsg.content) {
+      const idx = state.chat.indexOf(assistantMsg);
+      if (idx >= 0) state.chat.splice(idx, 1);
+    }
     state.chatBusy = false;
+    state.chatAbort = null;
     renderRight();
   }
 });
 
 function assistantPanel() {
   const models = project().manifest.models ?? [];
+  const filePicker = h("input", {
+    type: "file",
+    accept: "image/*",
+    style: "display:none",
+    onchange: (e) => {
+      for (const f of e.target.files ?? []) attachImageFile(f);
+      e.target.value = "";
+    },
+  });
   const input = h("textarea", {
     rows: 3,
-    placeholder: "Ask about this project… (Enter to send, Shift+Enter for a new line)",
+    placeholder: "Ask about this project… Use #file:, #symbol:, #problems or paste an image (Enter to send)",
     value: state.draft ?? "",
     oninput: (e) => (state.draft = e.target.value),
+    onpaste: (e) => {
+      for (const item of e.clipboardData?.items ?? []) {
+        if (item.type?.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) attachImageFile(f);
+        }
+      }
+    },
     onkeydown: (e) => {
       if (e.key !== "Enter" || e.shiftKey) return;
       e.preventDefault();
@@ -1165,20 +1288,58 @@ function assistantPanel() {
       sendChat(text);
     },
   });
+  const sessionBar = h(
+    "div",
+    { class: "row small", style: "padding:4px 8px;border-bottom:1px solid var(--border);gap:6px;" },
+    h(
+      "select",
+      {
+        style: "flex:1;min-width:0;",
+        title: "Saved chat sessions (.aide/runs/chat/)",
+        onfocus: () => void refreshChatSessions().then(renderRight),
+        onchange: (e) => void loadChatTranscript(e.target.value),
+      },
+      [
+        h("option", { value: "", selected: !state.chatSessionId }, state.chatSessionId ? "New chat…" : "Current session (new)"),
+        ...state.chatSessions.map((s) =>
+          h("option", { value: s.sessionId, selected: s.sessionId === state.chatSessionId }, `${s.sessionId.slice(5, 19)} · ${s.preview.slice(0, 36)}`)
+        ),
+      ]
+    ),
+    button("New", () => { state.chatSessionId = null; state.chat = []; state.chatImages = []; renderRight(); }, "")
+  );
+  const imageChips = state.chatImages.length
+    ? h(
+        "div",
+        { class: "row small", style: "flex-wrap:wrap;gap:4px;margin-bottom:4px;" },
+        state.chatImages.map((img, i) =>
+          h(
+            "span",
+            { class: "chip" },
+            img.name,
+            " ",
+            h("a", { href: "#", onclick: (e) => { e.preventDefault(); state.chatImages.splice(i, 1); renderRight(); } }, "×")
+          )
+        )
+      )
+    : null;
   const logEl = h(
     "div",
     { class: "chat-log" },
-    state.chat.length ? state.chat.map((m) => h("div", { class: `msg ${m.role}` }, m.content)) : h("div", { class: "dim small" }, "The assistant can list and read project files, check guardrails and run evals. It cannot change anything."),
-    state.chatBusy ? h("div", { class: "msg tool" }, "Thinking…") : null
+    state.chat.length ? state.chat.map((m) => h("div", { class: `msg ${m.role}` }, m.content || (state.chatBusy && m.role === "assistant" ? "…" : ""))) : h("div", { class: "dim small" }, "Streaming AI Assistant with #file, #symbol, #problems, multimodal images, and transcripts saved to .aide/runs/chat/."),
+    state.chatBusy && !state.chat[state.chat.length - 1]?.content ? h("div", { class: "msg tool" }, "Streaming…") : null
   );
   requestAnimationFrame(() => (logEl.scrollTop = logEl.scrollHeight));
   return h(
     "div",
     { class: "chat" },
+    sessionBar,
     logEl,
     h(
       "div",
       { class: "composer" },
+      filePicker,
+      imageChips,
       input,
       h(
         "div",
@@ -1197,8 +1358,11 @@ function assistantPanel() {
           models.map((m) => h("option", { value: m.id, selected: m.id === state.modelId }, `${m.id} · ${m.model}`))
         ),
         h("label", { class: "row small", title: "Needs a model with tool-calling support" }, h("input", { type: "checkbox", checked: state.useTools, onchange: (e) => (state.useTools = e.target.checked) }), "Tools"),
+        button("Img", () => filePicker.click(), "", { title: "Attach image (multimodal)" }),
         h("span", { class: "spacer" }),
-        button("Send", () => { const text = input.value; state.draft = ""; sendChat(text); }, "primary", { disabled: state.chatBusy || models.length === 0 })
+        state.chatBusy
+          ? button("Stop", () => state.chatAbort?.abort(), "")
+          : button("Send", () => { const text = input.value; state.draft = ""; sendChat(text); }, "primary", { disabled: models.length === 0 })
       )
     )
   );

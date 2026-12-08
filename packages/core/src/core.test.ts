@@ -38,6 +38,10 @@ import {
   embedTexts,
   CodebaseIndex,
   resolveHashContext,
+  streamAssistantChat,
+  listChatSessions,
+  loadChatSession,
+  appendChatTranscript,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -881,6 +885,91 @@ agent.connect("triage", "respond", "approve");
       assert.match(webItem?.content ?? "", /AIR-GAP BLOCKED/);
     } finally {
       fs.rmSync(tmpUserRules, { recursive: true, force: true });
+    }
+  });
+
+  it("streams assistant chat, forwards multimodal images, redacts secrets, and persists .aide/runs/chat/ transcripts (F2)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-f2-chat-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    fs.rmSync(path.join(tmpDir, ".aide", "runs", "chat"), { recursive: true, force: true });
+
+    let capturedBody: any = null;
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        capturedBody = JSON.parse(body);
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "Checked " } }] })}\n\n`);
+        res.write(
+          `data: ${JSON.stringify({
+            choices: [{ delta: { content: "claims_agent.py" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 120, completion_tokens: 15 },
+          })}\n\n`
+        );
+        res.write("data: [DONE]\n\n");
+        res.end();
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+
+    try {
+      const project = loadAideProject(tmpDir);
+      project.manifest.models = [
+        {
+          id: "mock-chat",
+          provider: "local",
+          model: "mock-vision-llm",
+          endpoint: `http://127.0.0.1:${port}/v1`,
+        },
+      ];
+
+      const deltas: string[] = [];
+      let doneEvent: any = null;
+      for await (const ev of streamAssistantChat(project, {
+        sessionId: "test-f2-session",
+        message: "Audit #file:agents/claims_agent.py with key sk-1234567890abcdefghijklmnop",
+        images: [{ name: "diagram.png", mimeType: "image/png", dataBase64: "iVBORw0KGgo=" }],
+      })) {
+        if (ev.type === "delta") deltas.push(ev.text);
+        if (ev.type === "done") doneEvent = ev;
+      }
+
+      assert.equal(deltas.join(""), "Checked claims_agent.py");
+      assert.equal(doneEvent?.sessionId, "test-f2-session");
+      assert.equal(doneEvent?.inputTokens, 120);
+      assert.equal(doneEvent?.outputTokens, 15);
+
+      // Verify multimodal image_url was forwarded in the user message
+      const userWire = capturedBody.messages[capturedBody.messages.length - 1];
+      assert.ok(Array.isArray(userWire.content));
+      assert.equal(userWire.content[1].type, "image_url");
+      assert.match(userWire.content[1].image_url.url, /^data:image\/png;base64,/);
+
+      // Verify transcript persisted under .aide/runs/chat/ with secret redacted
+      const sessions = listChatSessions(tmpDir);
+      assert.equal(sessions.length, 1);
+      assert.equal(sessions[0].sessionId, "test-f2-session");
+      const entries = loadChatSession(tmpDir, "test-f2-session");
+      assert.equal(entries.length, 2);
+      assert.doesNotMatch(entries[0].content, /sk-1234567890/);
+      assert.match(entries[0].content, /\[REDACTED:SECRET\]/);
+      assert.equal(entries[1].content, "Checked claims_agent.py");
+
+      // Direct append helper also persists cleanly
+      appendChatTranscript(tmpDir, "test-f2-session", {
+        ts: new Date().toISOString(),
+        role: "user",
+        content: "Bearer supersecrettokenvalue1234567890",
+      });
+      const updated = loadChatSession(tmpDir, "test-f2-session");
+      assert.equal(updated.length, 3);
+      assert.match(updated[2].content, /Bearer \[REDACTED:SECRET\]/);
+    } finally {
+      server.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
