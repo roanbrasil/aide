@@ -1,22 +1,36 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
 import type { LoadedAideProject } from "../types.js";
 import { resolveInProject } from "../harness/files.js";
 
-// --- #159: Git-Versioned Behavioral Rules (rules/*.md) ---
+// --- #159 / F4: Git-Versioned Behavioral Rules (.aide/rules/*.md, rules/*.md, ~/.config/aide/rules/*.md) ---
 
 export interface ProjectRule {
   id: string;
   file: string;
+  origin: "project" | "user";
   scope: "global" | string; // "global" or "agent:<id>"
+  alwaysApply: boolean;
+  globs: string[];
   content: string;
 }
 
-export function loadProjectRules(rootDir: string, agentId?: string): ProjectRule[] {
-  const dir = path.join(path.resolve(rootDir), "rules");
-  if (!fs.existsSync(dir)) return [];
+function globMatch(pattern: string, targetPath: string): boolean {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "__GLOBSTAR_SLASH__")
+    .replace(/\*\*/g, "__GLOBSTAR__")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, ".")
+    .replace(/__GLOBSTAR_SLASH__/g, "(?:.*/)?")
+    .replace(/__GLOBSTAR__/g, ".*");
+  return new RegExp(`^${escaped}$`).test(targetPath);
+}
 
+function readRulesDir(dir: string, prefix: string, origin: "project" | "user"): ProjectRule[] {
+  if (!fs.existsSync(dir)) return [];
   const files = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".md") || f.endsWith(".txt"))
@@ -27,23 +41,56 @@ export function loadProjectRules(rootDir: string, agentId?: string): ProjectRule
     const abs = path.join(dir, f);
     const raw = fs.readFileSync(abs, "utf8");
     let scope = "global";
+    let alwaysApply = true;
+    let globs: string[] = [];
     let body = raw;
     const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
     if (fm) {
       try {
-        const meta = YAML.parse(fm[1]) as { scope?: string };
+        const meta = YAML.parse(fm[1]) as { scope?: string; alwaysApply?: boolean; globs?: string[]; id?: string };
         if (meta?.scope) scope = meta.scope;
+        if (Array.isArray(meta?.globs)) {
+          globs = meta.globs;
+          if (meta.alwaysApply === undefined) alwaysApply = false;
+        }
+        if (typeof meta?.alwaysApply === "boolean") alwaysApply = meta.alwaysApply;
         body = fm[2].trim();
       } catch {
         // Keep raw body
       }
     }
     const id = path.basename(f, path.extname(f));
-    if (scope === "global" || !agentId || scope === `agent:${agentId}` || scope === agentId) {
-      rules.push({ id, file: `rules/${f}`, scope, content: body });
-    }
+    rules.push({ id, file: `${prefix}${f}`, origin, scope, alwaysApply, globs, content: body });
   }
   return rules;
+}
+
+export function loadProjectRules(
+  rootDir: string,
+  options?: string | { agentId?: string; activeFile?: string; userRulesDir?: string }
+): ProjectRule[] {
+  const opts = typeof options === "string" ? { agentId: options } : options ?? {};
+  const resolvedRoot = path.resolve(rootDir);
+  const userDir = opts.userRulesDir ?? path.join(os.homedir(), ".config", "aide", "rules");
+
+  const all = [
+    ...readRulesDir(path.join(resolvedRoot, ".aide", "rules"), ".aide/rules/", "project"),
+    ...readRulesDir(path.join(resolvedRoot, "rules"), "rules/", "project"),
+    ...readRulesDir(userDir, "~/.config/aide/rules/", "user"),
+  ];
+
+  return all.filter((r) => {
+    const agentOk =
+      r.scope === "global" ||
+      r.scope === "project" ||
+      !opts.agentId ||
+      r.scope === `agent:${opts.agentId}` ||
+      r.scope === opts.agentId;
+    if (!agentOk) return false;
+    if (r.alwaysApply || r.globs.length === 0) return true;
+    if (!opts.activeFile) return false;
+    return r.globs.some((g) => globMatch(g, opts.activeFile!));
+  });
 }
 
 // --- #158: Custom Sub-Agents & Shareable Agent Packs (subagents/*.yaml) ---

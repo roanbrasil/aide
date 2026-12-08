@@ -36,6 +36,8 @@ import {
   streamChat,
   completeCode,
   embedTexts,
+  CodebaseIndex,
+  resolveHashContext,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -832,6 +834,53 @@ agent.connect("triage", "respond", "approve");
       assert.deepEqual(emb.vectors[0], [0.1, 0.2, 0.3]);
     } finally {
       server.close();
+    }
+  });
+
+  it("loads .aide/rules + user rules with path-glob scoping (#F4) and resolves pluggable #context + incremental index (#F3)", async () => {
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const tmpUserRules = fs.mkdtempSync(path.join(os.tmpdir(), "aide-user-rules-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmpUserRules, "global-style.md"),
+        "---\nalwaysApply: true\n---\nAlways prefer concise typed functions.\n",
+        "utf8"
+      );
+
+      // Without matching activeFile, glob-scoped python-agents rule is omitted; global + user rules apply
+      const withoutFile = loadProjectRules(project.rootDir, { userRulesDir: tmpUserRules });
+      assert.ok(withoutFile.some((r) => r.id === "global-style" && r.origin === "user"));
+      assert.equal(withoutFile.some((r) => r.id === "python-agents"), false);
+
+      // With activeFile matching agents/**/*.py, python-agents rule is injected!
+      const withPy = loadProjectRules(project.rootDir, { activeFile: "agents/claims_agent.py", userRulesDir: tmpUserRules });
+      assert.ok(withPy.some((r) => r.id === "python-agents"));
+
+      // Incremental CodebaseIndex build + second build skips unchanged files
+      const idx = new CodebaseIndex(project.rootDir);
+      const first = idx.build();
+      assert.ok(first.totalFiles >= 5);
+      assert.ok(first.totalSymbols >= 3);
+      const second = idx.build();
+      assert.equal(second.updatedFiles, 0);
+
+      const hits = idx.query("lookup_policy deductible");
+      assert.ok(hits.some((h) => h.file === "agents/claims_agent.py"));
+
+      // Pluggable #context providers via PluginRegistry (#file, #folder, #symbol, #problems, #web air-gap block)
+      const resolved = await resolveHashContext(
+        project,
+        "Inspect #file:agents/claims_agent.py #folder:agents #symbol:lookup_policy #problems #web:openai-docs"
+      );
+      const kinds = new Set(resolved.items.map((i) => i.kind));
+      assert.ok(kinds.has("file"));
+      assert.ok(kinds.has("folder"));
+      assert.ok(kinds.has("symbol"));
+      assert.ok(kinds.has("problems"));
+      const webItem = resolved.items.find((i) => i.kind === "web");
+      assert.match(webItem?.content ?? "", /AIR-GAP BLOCKED/);
+    } finally {
+      fs.rmSync(tmpUserRules, { recursive: true, force: true });
     }
   });
 });

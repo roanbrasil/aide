@@ -5,6 +5,7 @@ import { runPolicyChecks } from "../policies/engine.js";
 import { runEvalSuite } from "../evals/runner.js";
 import { listProjectTree, resolveInProject, type FileNode } from "./files.js";
 import { loadProjectRules, resolveContextMentions } from "../context/engine.js";
+import { resolveHashContext } from "../context/index.js";
 
 export interface HarnessStep {
   type: "model" | "tool";
@@ -148,9 +149,12 @@ export async function runHarness(
     : "";
   const lastUserMsg = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
   const mentions = resolveContextMentions(project, String(lastUserMsg));
-  const contextBlock = mentions.items.length
-    ? `\nAttached @-context:\n${mentions.items.map((i) => `--- ${i.mention} (${i.ref}) ---\n${i.content}`).join("\n\n")}`
-    : "";
+  const hashCtx = await resolveHashContext(project, String(lastUserMsg));
+  const allCtx = [
+    ...mentions.items.map((i) => `--- ${i.mention} (${i.ref}) ---\n${i.content}`),
+    ...hashCtx.items.map((i) => `--- ${i.token} (${i.ref}) ---\n${i.content}`),
+  ];
+  const contextBlock = allCtx.length ? `\nAttached context:\n${allCtx.join("\n\n")}` : "";
   const messages: ChatMessage[] = [
     {
       role: "system",

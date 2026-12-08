@@ -20,6 +20,7 @@ export * from "./evals/datasets.js";
 export * from "./governance/govern.js";
 export * from "./docs/report.js";
 export * from "./context/engine.js";
+export * from "./context/index.js";
 export * from "./context/solo.js";
 export * from "./models/providers.js";
 export * from "./models/network.js";
