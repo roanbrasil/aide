@@ -44,6 +44,11 @@ import {
   loadMcpConfig,
   listMcpTools,
   callMcpTool,
+  runBuilderTask,
+  applyBuilderProposal,
+  listCheckpoints,
+  rollbackCheckpoint,
+  runBuilderCommand,
   type ChatImageAttachment,
   type RuntimeGuardRule,
   type GuardPhase,
@@ -345,6 +350,52 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/builder/propose" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          goal?: string;
+          modelId?: string;
+          autoAccept?: boolean;
+        };
+        if (!body.goal) return sendJson(res, 400, { error: "goal is required" });
+        const proposal = await runBuilderTask(loadAideProject(projectDir), body.goal, {
+          modelId: body.modelId,
+          autoAccept: body.autoAccept === true,
+          registry,
+        });
+        return sendJson(res, 200, proposal);
+      }
+
+      if (pathname === "/api/builder/apply" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          taskId?: string;
+          acceptFiles?: string[];
+          rejectFiles?: string[];
+          acceptHunks?: string[];
+        };
+        if (!body.taskId) return sendJson(res, 400, { error: "taskId is required" });
+        const result = applyBuilderProposal(loadAideProject(projectDir), body.taskId, body);
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/builder/checkpoints" && req.method === "GET") {
+        return sendJson(res, 200, { checkpoints: listCheckpoints(projectDir) });
+      }
+
+      if (pathname === "/api/builder/rollback" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { checkpointId?: string };
+        if (!body.checkpointId) return sendJson(res, 400, { error: "checkpointId is required" });
+        return sendJson(res, 200, rollbackCheckpoint(projectDir, body.checkpointId));
+      }
+
+      if (pathname === "/api/builder/command" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { command?: string; autoAccept?: boolean };
+        if (!body.command) return sendJson(res, 400, { error: "command is required" });
+        const result = runBuilderCommand(loadAideProject(projectDir), body.command, {
+          autoAccept: body.autoAccept === true,
+        });
+        return sendJson(res, result.allowed ? 200 : 403, result);
       }
 
       if (pathname === "/api/mcp/servers" && req.method === "GET") {

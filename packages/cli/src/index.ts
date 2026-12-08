@@ -40,6 +40,11 @@ import {
   loadMcpConfig,
   listMcpTools,
   callMcpTool,
+  runBuilderTask,
+  applyBuilderProposal,
+  listCheckpoints,
+  rollbackCheckpoint,
+  runBuilderCommand,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -617,6 +622,49 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "build-task") {
+    const project = loadAideProject(projectDir);
+    if (sub === "checkpoints") {
+      const cps = listCheckpoints(project.rootDir);
+      if (asJson) console.log(JSON.stringify({ checkpoints: cps }, null, 2));
+      else if (cps.length === 0) console.log("No checkpoints recorded under .aide/runs/checkpoints/.");
+      else for (const cp of cps) console.log(`  ${cp.id}  (${cp.createdAt})  ${cp.label}  [${Object.keys(cp.originalFiles).length} file(s)]`);
+      return;
+    }
+    if (sub === "rollback" && arg3) {
+      const res = rollbackCheckpoint(project.rootDir, arg3);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Rolled back checkpoint ${res.checkpointId}: restored ${res.restoredFiles.length}, deleted ${res.deletedFiles.length}`);
+      return;
+    }
+    if (sub === "apply" && arg3) {
+      const acceptHunks = typeof flags.hunks === "string" ? flags.hunks.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+      const acceptFiles = typeof flags.files === "string" ? flags.files.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+      const res = applyBuilderProposal(project, arg3, { acceptFiles, acceptHunks });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Applied ${res.appliedFiles.length} file(s) (checkpoint=${res.checkpointId}, security=${res.securityPassed ? "PASSED" : "FAILED"})`);
+      return;
+    }
+    const goal = positionals.slice(1).join(" ").trim();
+    if (!goal) throw new Error('Usage: aide build-task "<goal>" [--model <id>] [--yes] [--json] | apply <taskId> | rollback <checkpointId> | checkpoints');
+    const proposal = await runBuilderTask(project, goal, {
+      modelId: typeof flags.model === "string" ? flags.model : undefined,
+      autoAccept: Boolean(flags.yes),
+    });
+    if (asJson) {
+      console.log(JSON.stringify(proposal, null, 2));
+    } else {
+      console.log(`Builder Task: ${proposal.taskId} (${proposal.applied ? "APPLIED" : "PROPOSED — review diff before applying"})`);
+      for (const s of proposal.plan) console.log(`  [plan] ${s.id}: ${s.description}`);
+      for (const e of proposal.edits) {
+        console.log(`\n${e.unifiedDiff || `(${e.action} ${e.filePath})`}`);
+        if (e.policyBlocked) console.log(`  [BLOCKED BY POLICY] ${e.policyReason}`);
+      }
+      if (!proposal.applied) console.log(`\nRun \`aide build-task apply ${proposal.taskId}\` to accept changes.`);
+    }
     return;
   }
 
