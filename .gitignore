@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 **/.aide/runs/
+**/.aide/index/
 .DS_Store
 *.log
 coverage/

@@ -27,6 +27,8 @@ import {
   resolveModelForAgent,
   completeCode,
   embedTexts,
+  CodebaseIndex,
+  loadProjectRules,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -236,6 +238,37 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "index") {
+    const idx = new CodebaseIndex(projectDir);
+    if (sub === "build") {
+      const stats = idx.build();
+      if (asJson) console.log(JSON.stringify(stats, null, 2));
+      else console.log(`Index built: ${stats.totalFiles} files (${stats.updatedFiles} updated), ${stats.totalSymbols} symbols`);
+      return;
+    }
+    if (sub === "query" && arg3) {
+      const hits = idx.query(arg3);
+      if (asJson) console.log(JSON.stringify(hits, null, 2));
+      else {
+        console.log(`Index hits for "${arg3}" (${hits.length}):`);
+        for (const h of hits) console.log(`  ${h.file} (score=${h.score}, symbols=${h.symbols.length})`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide index build | query <text>");
+  }
+
+  if (cmd === "rules" && sub === "list") {
+    const activeFile = typeof flags.file === "string" ? flags.file : undefined;
+    const rules = loadProjectRules(projectDir, { activeFile });
+    if (asJson) console.log(JSON.stringify(rules, null, 2));
+    else {
+      console.log(`Active rules (${rules.length}):`);
+      for (const r of rules) console.log(`  - ${r.id} [${r.origin}] ${r.file} (globs=${r.globs.join(",") || "*"})`);
+    }
     return;
   }
 

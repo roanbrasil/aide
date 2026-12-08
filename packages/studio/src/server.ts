@@ -35,6 +35,8 @@ import {
   runSoloFdeMode,
   completeCode,
   embedTexts,
+  CodebaseIndex,
+  resolveHashContext,
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
@@ -528,6 +530,18 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const { prompt } = JSON.parse(await readBody(req)) as { prompt?: string };
         return sendJson(res, 200, resolveContextMentions(project, prompt ?? ""));
+      }
+
+      if (pathname === "/api/context/hash-resolve" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        const { prompt, activeFile } = JSON.parse(await readBody(req)) as { prompt?: string; activeFile?: string };
+        return sendJson(res, 200, await resolveHashContext(project, prompt ?? "", { activeFile }));
+      }
+
+      if (pathname === "/api/index/query" && req.method === "POST") {
+        const { query, limit } = JSON.parse(await readBody(req)) as { query?: string; limit?: number };
+        const idx = new CodebaseIndex(projectDir);
+        return sendJson(res, 200, { hits: idx.query(query ?? "", limit ?? 8) });
       }
 
       if (pathname === "/api/solo/run" && req.method === "POST") {

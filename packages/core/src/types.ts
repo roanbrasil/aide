@@ -527,6 +527,22 @@ export interface ModelProviderAdapter {
   ): Promise<EmbeddingResult>;
 }
 
+export interface ContextProviderResult {
+  ref: string;
+  content: string;
+  estimatedTokens: number;
+}
+
+export interface ContextProviderAdapter {
+  kind: string; // e.g. "file", "folder", "symbol", "problems", "doc", "web"
+  description: string;
+  resolve(
+    project: LoadedAideProject,
+    arg: string,
+    options?: { activeFile?: string; maxChars?: number }
+  ): Promise<ContextProviderResult | null> | ContextProviderResult | null;
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -549,4 +565,5 @@ export interface AidePlugin {
     ) => Promise<HookExecutionResult> | HookExecutionResult
   >;
   modelProviders?: Record<string, ModelProviderAdapter>;
+  contextProviders?: Record<string, ContextProviderAdapter>;
 }

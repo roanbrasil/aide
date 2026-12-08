@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/rule.schema.json",
+  "title": "AIDE Behavioral Rule Frontmatter (.aide/rules/*.md)",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "scope": { "type": "string" },
+    "alwaysApply": { "type": "boolean" },
+    "globs": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "description": { "type": "string" }
+  }
+}
