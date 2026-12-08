@@ -35,6 +35,8 @@ import {
   loadChatSession,
   loadImageAttachment,
   createSessionId,
+  createDefaultPluginRegistry,
+  executeGatedTool,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -613,6 +615,43 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "tools") {
+    const registry = createDefaultPluginRegistry();
+    if (sub === "list" || !sub) {
+      const tools = registry.listAssistantTools().map((t) => ({
+        name: t.name,
+        category: t.category,
+        description: t.description,
+      }));
+      const gates = registry.listPolicyGates().map((g) => ({
+        id: g.id,
+        description: g.description ?? "",
+      }));
+      if (asJson) {
+        console.log(JSON.stringify({ tools, policyGates: gates }, null, 2));
+      } else {
+        console.log(`Assistant Tools (${tools.length}):`);
+        for (const t of tools) console.log(`  [${t.category}] ${t.name} — ${t.description}`);
+        console.log(`Policy Gates (${gates.length}):`);
+        for (const g of gates) console.log(`  ${g.id} — ${g.description}`);
+      }
+      return;
+    }
+    if (sub === "run" && arg3) {
+      const project = loadAideProject(projectDir);
+      const rawArgs = typeof flags.args === "string" ? JSON.parse(flags.args) : {};
+      const res = await executeGatedTool(project, arg3, rawArgs, { registry });
+      if (asJson) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(res.output);
+      }
+      if (!res.allowed || !res.ok) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide tools list | aide tools run <name> [--args '<json>'] [--json]");
   }
 
   if (cmd === "chat") {

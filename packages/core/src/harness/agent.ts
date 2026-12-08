@@ -6,6 +6,9 @@ import { runEvalSuite } from "../evals/runner.js";
 import { listProjectTree, resolveInProject, type FileNode } from "./files.js";
 import { loadProjectRules, resolveContextMentions } from "../context/engine.js";
 import { resolveHashContext } from "../context/index.js";
+import { createDefaultPluginRegistry } from "../plugins/builtins.js";
+import type { PluginRegistry } from "../plugins/registry.js";
+import { executeGatedTool } from "../assistant/lifecycle-tools.js";
 
 export interface HarnessStep {
   type: "model" | "tool";
@@ -137,11 +140,28 @@ export function extractTextualToolCalls(
 export async function runHarness(
   project: LoadedAideProject,
   history: ChatMessage[],
-  options: { modelId?: string; maxSteps?: number; useTools?: boolean } = {}
+  options: {
+    modelId?: string;
+    maxSteps?: number;
+    useTools?: boolean;
+    registry?: PluginRegistry;
+    allowedTools?: string[];
+    agentId?: string;
+  } = {}
 ): Promise<HarnessResult> {
   const model = pickModel(project, options.modelId);
   const maxSteps = Math.min(options.maxSteps ?? 6, 20);
-  const tools = options.useTools === false ? [] : HARNESS_TOOLS;
+  const registry = options.registry ?? createDefaultPluginRegistry();
+  const registeredTools = registry.listAssistantTools();
+  const filteredTools = options.allowedTools
+    ? registeredTools.filter((t) => options.allowedTools!.includes(t.name))
+    : registeredTools;
+  const tools: ToolSpec[] =
+    options.useTools === false
+      ? []
+      : filteredTools.length > 0
+      ? filteredTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }))
+      : HARNESS_TOOLS;
   const knownToolNames = new Set(tools.map((t) => t.name));
   const rules = loadProjectRules(project.rootDir);
   const rulesBlock = rules.length
@@ -211,17 +231,19 @@ export async function runHarness(
       toolCalls: effectiveCalls,
     });
     for (const call of effectiveCalls) {
-      const started = Date.now();
-      let output: string;
-      let ok = true;
-      try {
-        output = await runTool(project, call.name, call.arguments);
-      } catch (err) {
-        output = `Error: ${(err as Error).message}`;
-        ok = false;
-      }
-      result.steps.push({ type: "tool", name: call.name, input: call.arguments, output: output.slice(0, 4000), durationMs: Date.now() - started, ok });
-      messages.push({ role: "tool", content: output, toolCallId: call.id });
+      const exec = await executeGatedTool(project, call.name, call.arguments, {
+        registry,
+        agentId: options.agentId,
+      });
+      result.steps.push({
+        type: "tool",
+        name: call.name,
+        input: call.arguments,
+        output: exec.output.slice(0, 4000),
+        durationMs: exec.durationMs,
+        ok: exec.ok,
+      });
+      messages.push({ role: "tool", content: exec.output, toolCallId: call.id });
     }
   }
   if (!result.answer && result.stoppedBy === "max_steps") {

@@ -543,6 +543,43 @@ export interface ContextProviderAdapter {
   ): Promise<ContextProviderResult | null> | ContextProviderResult | null;
 }
 
+export type AssistantToolCategory = "read" | "write" | "exec" | "lifecycle" | "mcp";
+
+export interface AssistantToolAdapter {
+  name: string;
+  description: string;
+  category: AssistantToolCategory;
+  parameters: Record<string, unknown>;
+  execute(
+    project: LoadedAideProject,
+    args: Record<string, unknown>,
+    ctx?: { agentId?: string }
+  ): Promise<string> | string;
+}
+
+export interface PolicyGateRequest {
+  toolName: string;
+  category: AssistantToolCategory;
+  args: Record<string, unknown>;
+  agentId?: string;
+}
+
+export interface PolicyGateDecision {
+  allowed: boolean;
+  requiresApproval?: boolean;
+  reason?: string;
+  ruleId?: string;
+}
+
+export interface AssistantPolicyGate {
+  id: string;
+  description?: string;
+  evaluate(
+    project: LoadedAideProject,
+    req: PolicyGateRequest
+  ): Promise<PolicyGateDecision> | PolicyGateDecision;
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -566,4 +603,6 @@ export interface AidePlugin {
   >;
   modelProviders?: Record<string, ModelProviderAdapter>;
   contextProviders?: Record<string, ContextProviderAdapter>;
+  assistantTools?: Record<string, AssistantToolAdapter>;
+  policyGates?: Record<string, AssistantPolicyGate>;
 }

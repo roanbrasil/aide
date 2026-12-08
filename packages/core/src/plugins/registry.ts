@@ -1,4 +1,11 @@
-import type { AidePlugin, ContextProviderAdapter, ModelConfig, ModelProviderAdapter } from "../types.js";
+import type {
+  AidePlugin,
+  AssistantPolicyGate,
+  AssistantToolAdapter,
+  ContextProviderAdapter,
+  ModelConfig,
+  ModelProviderAdapter,
+} from "../types.js";
 
 /**
  * Public Plugin Registry for AIDE.
@@ -73,6 +80,31 @@ export class PluginRegistry {
     const out: ContextProviderAdapter[] = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.contextProviders) out.push(...Object.values(plugin.contextProviders));
+    }
+    return out;
+  }
+
+  getAssistantTool(name: string): AssistantToolAdapter | undefined {
+    for (const plugin of this.plugins.values()) {
+      if (plugin.assistantTools && plugin.assistantTools[name]) {
+        return plugin.assistantTools[name];
+      }
+    }
+    return undefined;
+  }
+
+  listAssistantTools(): AssistantToolAdapter[] {
+    const out: AssistantToolAdapter[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.assistantTools) out.push(...Object.values(plugin.assistantTools));
+    }
+    return out;
+  }
+
+  listPolicyGates(): AssistantPolicyGate[] {
+    const out: AssistantPolicyGate[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.policyGates) out.push(...Object.values(plugin.policyGates));
     }
     return out;
   }
