@@ -1,0 +1,15 @@
+{
+  "$schema": "https://aide-ide.dev/schemas/mcp.schema.json",
+  "servers": {
+    "policy-core": {
+      "transport": "http",
+      "url": "https://policy-core.meridian.internal/mcp",
+      "headers": {
+        "Authorization": "Bearer ${POLICY_CORE_TOKEN}"
+      },
+      "allowedTools": ["lookup_policy", "list_endorsements"],
+      "readOnly": true,
+      "timeoutMs": 15000
+    }
+  }
+}

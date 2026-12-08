@@ -580,6 +580,43 @@ export interface AssistantPolicyGate {
   ): Promise<PolicyGateDecision> | PolicyGateDecision;
 }
 
+export interface McpServerConfig {
+  transport: "stdio" | "http";
+  url?: string;
+  headers?: Record<string, string>;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  allowedTools?: string[];
+  readOnly?: boolean;
+  timeoutMs?: number;
+  enabled?: boolean;
+}
+
+export interface McpConfigFile {
+  $schema?: string;
+  servers: Record<string, McpServerConfig>;
+}
+
+export interface McpToolInfo {
+  server: string;
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+export interface McpTransportAdapter {
+  transport: "stdio" | "http" | string;
+  listTools(project: LoadedAideProject, serverName: string, config: McpServerConfig): Promise<McpToolInfo[]>;
+  callTool(
+    project: LoadedAideProject,
+    serverName: string,
+    config: McpServerConfig,
+    toolName: string,
+    args: Record<string, unknown>
+  ): Promise<unknown>;
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -605,4 +642,5 @@ export interface AidePlugin {
   contextProviders?: Record<string, ContextProviderAdapter>;
   assistantTools?: Record<string, AssistantToolAdapter>;
   policyGates?: Record<string, AssistantPolicyGate>;
+  mcpTransports?: Record<string, McpTransportAdapter>;
 }

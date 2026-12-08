@@ -3,6 +3,7 @@ import type {
   AssistantPolicyGate,
   AssistantToolAdapter,
   ContextProviderAdapter,
+  McpTransportAdapter,
   ModelConfig,
   ModelProviderAdapter,
 } from "../types.js";
@@ -105,6 +106,23 @@ export class PluginRegistry {
     const out: AssistantPolicyGate[] = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.policyGates) out.push(...Object.values(plugin.policyGates));
+    }
+    return out;
+  }
+
+  getMcpTransport(transport: string): McpTransportAdapter | undefined {
+    for (const plugin of this.plugins.values()) {
+      if (plugin.mcpTransports && plugin.mcpTransports[transport]) {
+        return plugin.mcpTransports[transport];
+      }
+    }
+    return undefined;
+  }
+
+  listMcpTransports(): McpTransportAdapter[] {
+    const out: McpTransportAdapter[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.mcpTransports) out.push(...Object.values(plugin.mcpTransports));
     }
     return out;
   }
