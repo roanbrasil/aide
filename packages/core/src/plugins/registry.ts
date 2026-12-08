@@ -1,4 +1,4 @@
-import type { AidePlugin } from "../types.js";
+import type { AidePlugin, ModelConfig, ModelProviderAdapter } from "../types.js";
 
 /**
  * Public Plugin Registry for AIDE.
@@ -40,5 +40,23 @@ export class PluginRegistry {
       }
     }
     return undefined;
+  }
+
+  getModelProvider(provider: ModelConfig["provider"]): ModelProviderAdapter | undefined {
+    for (const plugin of this.plugins.values()) {
+      if (!plugin.modelProviders) continue;
+      for (const adapter of Object.values(plugin.modelProviders)) {
+        if (adapter.supports(provider)) return adapter;
+      }
+    }
+    return undefined;
+  }
+
+  listModelProviders(): ModelProviderAdapter[] {
+    const out: ModelProviderAdapter[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.modelProviders) out.push(...Object.values(plugin.modelProviders));
+    }
+    return out;
   }
 }

@@ -24,6 +24,9 @@ import {
   exportAgentGraphSvg,
   generateProjectReportMarkdown,
   runSoloFdeMode,
+  resolveModelForAgent,
+  completeCode,
+  embedTexts,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -234,6 +237,50 @@ async function main(): Promise<void> {
     }
     if (res.status === "failed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "models") {
+    const project = loadAideProject(projectDir);
+    if (sub === "list") {
+      const models = project.manifest.models ?? [];
+      if (asJson) {
+        console.log(JSON.stringify(models, null, 2));
+      } else {
+        console.log(`Configured models (${models.length}):`);
+        for (const m of models) {
+          const caps = (m.capabilities ?? ["chat"]).join(",");
+          console.log(`  - ${m.id} [${m.provider}] ${m.model} (role=${m.role ?? "default"}, caps=${caps})`);
+        }
+      }
+      return;
+    }
+    if (sub === "test") {
+      const model = resolveModelForAgent(project, { modelId: arg3 });
+      const res = await testModel(project, model);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Model ${res.id}: ${res.ok ? "OK" : "FAILED"} — ${res.detail}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "complete") {
+      const prefix = typeof flags.prefix === "string" ? flags.prefix : arg3 ?? "";
+      const suffix = typeof flags.suffix === "string" ? flags.suffix : undefined;
+      const modelId = typeof flags.model === "string" ? flags.model : undefined;
+      const res = await completeCode(project, { prefix, suffix }, { modelId });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.text);
+      return;
+    }
+    if (sub === "embed") {
+      const text = arg3 ?? "";
+      if (!text) throw new Error("Usage: aide models embed <text> [--model <id>]");
+      const modelId = typeof flags.model === "string" ? flags.model : undefined;
+      const res = await embedTexts(project, [text], { modelId });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Embeddings (${res.model}): ${res.vectors.length} vector(s), ${res.dimensions} dims (${res.latencyMs}ms)`);
+      return;
+    }
+    throw new Error("Usage: aide models list | test [id] | complete --prefix <p> | embed <text>");
   }
 
   if (cmd === "solo") {
