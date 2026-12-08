@@ -40,6 +40,7 @@ import {
   streamAssistantChat,
   listChatSessions,
   loadChatSession,
+  executeGatedTool,
   type ChatImageAttachment,
   type RuntimeGuardRule,
   type GuardPhase,
@@ -341,6 +342,36 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/assistant/tools" && req.method === "GET") {
+        return sendJson(res, 200, {
+          tools: registry.listAssistantTools().map((t) => ({
+            name: t.name,
+            category: t.category,
+            description: t.description,
+            parameters: t.parameters,
+          })),
+          policyGates: registry.listPolicyGates().map((g) => ({
+            id: g.id,
+            description: g.description ?? "",
+          })),
+        });
+      }
+
+      if (pathname === "/api/assistant/tools/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          toolName?: string;
+          args?: Record<string, unknown>;
+          agentId?: string;
+        };
+        if (!body.toolName) return sendJson(res, 400, { error: "toolName is required" });
+        const project = loadAideProject(projectDir);
+        const result = await executeGatedTool(project, body.toolName, body.args ?? {}, {
+          registry,
+          agentId: body.agentId,
+        });
+        return sendJson(res, result.allowed ? 200 : 403, result);
       }
 
       if (pathname === "/api/chat/sessions" && req.method === "GET") {
