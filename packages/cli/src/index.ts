@@ -64,6 +64,9 @@ import {
   pauseAutopilotRun,
   takeOverAutopilotRun,
   handBackAutopilotRun,
+  publishEvent,
+  readTopicEvents,
+  listEventTopics,
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
@@ -643,6 +646,36 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "events") {
+    const project = loadAideProject(projectDir);
+    if (sub === "topics" || !sub) {
+      const topics = await listEventTopics(project);
+      if (asJson) console.log(JSON.stringify({ topics }, null, 2));
+      else if (topics.length === 0) console.log("No event topics under .aide/runs/events/.");
+      else for (const t of topics) console.log(`  ${t}`);
+      return;
+    }
+    if (sub === "publish" && arg3) {
+      const rawPayload = positionals.slice(3).join(" ").trim() || "{}";
+      let payload: unknown = rawPayload;
+      try { payload = JSON.parse(rawPayload); } catch { /* keep string */ }
+      const env = await publishEvent(project, arg3, payload, {
+        source: typeof flags.source === "string" ? flags.source : "cli",
+      });
+      if (asJson) console.log(JSON.stringify(env, null, 2));
+      else console.log(`Published ${env.id} to topic "${env.topic}"`);
+      return;
+    }
+    if (sub === "tail" && arg3) {
+      const limit = typeof flags.limit === "string" ? Number(flags.limit) : 20;
+      const events = await readTopicEvents(project, arg3, { limit });
+      if (asJson) console.log(JSON.stringify({ topic: arg3, events }, null, 2));
+      else for (const e of events) console.log(`[${e.ts}] (${e.source}) ${JSON.stringify(e.payload)}`);
+      return;
+    }
+    throw new Error("Usage: aide events topics | publish <topic> '<json>' [--source <id>] | tail <topic> [--limit <n>]");
   }
 
   if (cmd === "autopilot") {

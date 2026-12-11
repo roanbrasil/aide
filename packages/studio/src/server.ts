@@ -63,6 +63,9 @@ import {
   pauseAutopilotRun,
   takeOverAutopilotRun,
   handBackAutopilotRun,
+  publishEvent,
+  readTopicEvents,
+  listEventTopics,
   type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
@@ -365,6 +368,27 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/events/topics" && req.method === "GET") {
+        return sendJson(res, 200, { topics: await listEventTopics(loadAideProject(projectDir), { registry }) });
+      }
+
+      if (pathname === "/api/events/publish" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { topic?: string; payload?: unknown; source?: string };
+        if (!body.topic) return sendJson(res, 400, { error: "topic is required" });
+        const env = await publishEvent(loadAideProject(projectDir), body.topic, body.payload ?? {}, {
+          source: body.source ?? "studio",
+          registry,
+        });
+        return sendJson(res, 201, env);
+      }
+
+      if (pathname.startsWith("/api/events/") && req.method === "GET") {
+        const topic = decodeURIComponent(pathname.slice("/api/events/".length));
+        const limit = Number(urlObj.searchParams.get("limit") ?? 50);
+        const events = await readTopicEvents(loadAideProject(projectDir), topic, { limit, registry });
+        return sendJson(res, 200, { topic, events });
       }
 
       if (pathname === "/api/autopilot/runs" && req.method === "GET") {

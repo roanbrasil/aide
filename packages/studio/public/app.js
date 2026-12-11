@@ -1359,6 +1359,39 @@ function assistantPanel() {
         ),
         h("label", { class: "row small", title: "Needs a model with tool-calling support" }, h("input", { type: "checkbox", checked: state.useTools, onchange: (e) => (state.useTools = e.target.checked) }), "Tools"),
         button("Img", () => filePicker.click(), "", { title: "Attach image (multimodal)" }),
+        button("Mic", () => {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) return toast("Voice input unavailable in this browser runtime", "err");
+          const rec = new SR();
+          rec.lang = navigator.language || "en-US";
+          rec.interimResults = false;
+          rec.onresult = (ev) => {
+            const spoken = ev.results?.[0]?.[0]?.transcript ?? "";
+            if (spoken) {
+              state.draft = `${state.draft ?? ""}${state.draft ? " " : ""}${spoken}`;
+              renderRight();
+            }
+          };
+          rec.onerror = () => toast("Voice capture cancelled");
+          rec.start();
+          toast("Listening… speak now");
+        }, "", { title: "Voice input (F10)" }),
+        button("Preview", () => {
+          const urlInput = h("input", { value: "http://127.0.0.1:3000", style: "flex:1;" });
+          const selectorInput = h("input", { placeholder: "CSS selector or #element note (e.g. button.submit)", style: "flex:1;" });
+          const frame = h("iframe", { src: "about:blank", sandbox: "allow-scripts allow-same-origin", style: "width:100%;height:340px;border:1px solid var(--border);border-radius:6px;background:#fff;" });
+          dialog("Built-in Browser Preview (F10)", [
+            h("div", { class: "row", style: "gap:6px;margin-bottom:8px;" }, urlInput, button("Load", () => { frame.src = urlInput.value.trim(); }, "primary")),
+            frame,
+            h("div", { class: "row", style: "gap:6px;margin-top:8px;" }, selectorInput, button("Inject #element → Chat", () => {
+              const sel = selectorInput.value.trim() || "body";
+              state.draft = `${state.draft ?? ""}${state.draft ? " " : ""}#element:${sel} (${urlInput.value.trim()}) `;
+              dismissOverlay();
+              renderRight();
+              toast(`Injected #element:${sel} into chat`);
+            }, "primary")),
+          ]);
+        }, "", { title: "Browser preview & element picker (F10)" }),
         h("span", { class: "spacer" }),
         state.chatBusy
           ? button("Stop", () => state.chatAbort?.abort(), "")

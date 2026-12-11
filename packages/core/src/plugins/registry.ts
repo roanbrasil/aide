@@ -4,6 +4,7 @@ import type {
   AssistantToolAdapter,
   CompletionProviderAdapter,
   ContextProviderAdapter,
+  EventBusProviderAdapter,
   McpTransportAdapter,
   ModelConfig,
   ModelProviderAdapter,
@@ -144,6 +145,26 @@ export class PluginRegistry {
     const out: CompletionProviderAdapter[] = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.completionProviders) out.push(...Object.values(plugin.completionProviders));
+    }
+    return out;
+  }
+
+  getEventBusProvider(id?: string): EventBusProviderAdapter | undefined {
+    for (const plugin of this.plugins.values()) {
+      if (!plugin.eventBusProviders) continue;
+      if (id && plugin.eventBusProviders[id]) return plugin.eventBusProviders[id];
+      if (!id) {
+        const first = Object.values(plugin.eventBusProviders)[0];
+        if (first) return first;
+      }
+    }
+    return undefined;
+  }
+
+  listEventBusProviders(): EventBusProviderAdapter[] {
+    const out: EventBusProviderAdapter[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.eventBusProviders) out.push(...Object.values(plugin.eventBusProviders));
     }
     return out;
   }
