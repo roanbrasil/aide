@@ -294,3 +294,157 @@ export function shipPage(ctx) {
     ),
   ];
 }
+
+export async function boardPage(ctx) {
+  const { actions } = ctx;
+  const [board, squadsRes, assistantsRes, runsRes] = await Promise.all([
+    api("/api/board").catch(() => ({ columns: ["backlog", "ready", "in_progress", "review", "blocked", "done"], tasks: [] })),
+    api("/api/squads").catch(() => ({ squads: [] })),
+    api("/api/assistants").catch(() => ({ assistants: [] })),
+    api("/api/autopilot/runs").catch(() => ({ runs: [] })),
+  ]);
+
+  const columns = board.columns ?? ["backlog", "ready", "in_progress", "review", "blocked", "done"];
+  const tasks = board.tasks ?? [];
+  const squads = squadsRes.squads ?? [];
+  const assistants = assistantsRes.assistants ?? [];
+  const runs = runsRes.runs ?? [];
+
+  const newTask = async () => {
+    const title = await ask("New Kanban task", "Task title (stored in .aide/board.yaml)");
+    if (!title?.trim()) return;
+    await api("/api/board/tasks", { title: title.trim(), column: "ready", actor: "human" });
+    toast("Task added to .aide/board.yaml");
+    actions.redraw();
+  };
+
+  const startAuto = async () => {
+    const requirement = await ask("Start Autopilot", "Describe the feature or task requirement");
+    if (!requirement?.trim()) return;
+    const run = await api("/api/autopilot/start", { requirement: requirement.trim() });
+    toast(`Autopilot ${run.runId} planned (${run.targetBranch})`);
+    actions.redraw();
+  };
+
+  const moveCard = async (task, nextCol) => {
+    await api("/api/board/move", { taskId: task.id, column: nextCol, actor: "human" });
+    actions.redraw();
+  };
+
+  const claimCard = async (task) => {
+    const agent = assistants[0]?.id ?? "aide-assistant";
+    try {
+      await api("/api/board/claim", { taskId: task.id, actor: agent });
+      toast(`Claimed ${task.id} for @${agent}`);
+      actions.redraw();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  };
+
+  const nextColOf = (col) => {
+    const idx = columns.indexOf(col);
+    return idx >= 0 && idx < columns.length - 1 ? columns[idx + 1] : null;
+  };
+
+  return [
+    head(
+      "Agent Board & Squads",
+      button("+ New Task", newTask, "primary"),
+      button("Start Autopilot", startAuto),
+      button("Refresh", () => actions.redraw())
+    ),
+    h(
+      "div",
+      { class: "page-body" },
+      h(
+        "div",
+        { class: "tiles" },
+        tile("Board Tasks", tasks.length),
+        tile("Squads", squads.length),
+        tile("Custom Assistants", assistants.length),
+        tile("Autopilot Runs", runs.length)
+      ),
+      h("h3", {}, "Git-First Kanban Board (.aide/board.yaml)"),
+      h(
+        "div",
+        { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:start;" },
+        columns.map((col) => {
+          const colTasks = tasks.filter((t) => t.column === col);
+          return h(
+            "div",
+            { class: "tile", style: "display:flex;flex-direction:column;gap:8px;min-height:140px;" },
+            h("div", { class: "row" }, h("b", { style: "text-transform:uppercase;font-size:11px;letter-spacing:.05em;" }, col.replace("_", " ")), h("span", { class: "spacer" }), h("span", { class: "dim small" }, String(colTasks.length))),
+            colTasks.length === 0
+              ? h("div", { class: "dim small" }, "Empty")
+              : colTasks.map((t) => {
+                  const next = nextColOf(t.column);
+                  return h(
+                    "div",
+                    { style: "padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);display:flex;flex-direction:column;gap:4px;" },
+                    h("div", { class: "row small" }, h("b", {}, t.id), h("span", { class: "spacer" }), h("span", { class: "dim" }, t.priority ?? "medium")),
+                    h("div", { class: "small" }, t.title),
+                    t.assignee ? h("div", { class: "dim small" }, `@${t.assignee}`) : null,
+                    t.dependsOn?.length ? h("div", { class: "dim small" }, `deps: ${t.dependsOn.join(", ")}`) : null,
+                    h(
+                      "div",
+                      { class: "row small", style: "margin-top:4px;gap:4px;" },
+                      t.column === "ready" ? button("Claim", () => claimCard(t)) : null,
+                      next ? button(`→ ${next.replace("_", " ")}`, () => moveCard(t, next)) : null
+                    )
+                  );
+                })
+          );
+        })
+      ),
+      h("h3", {}, "Agent Squads & Custom Assistants"),
+      h(
+        "div",
+        { class: "tiles" },
+        ...squads.map((s) =>
+          h(
+            "div",
+            { class: "tile" },
+            h("b", {}, `${s.name} (${s.id})`),
+            h("div", { class: "dim small" }, s.description ?? ""),
+            h("div", { class: "small" }, s.members.map((m) => `@${m.assistantId} (${m.role})`).join(" → "))
+          )
+        ),
+        ...assistants.map((a) =>
+          h(
+            "div",
+            { class: "tile" },
+            h("b", {}, `@${a.id} · ${a.name}`),
+            h("div", { class: "dim small" }, a.description ?? a.role ?? ""),
+            h("div", { class: "small dim" }, `tools: ${(a.allowedTools ?? ["*"]).join(", ")}`)
+          )
+        )
+      ),
+      runs.length
+        ? [
+            h("h3", {}, "Autopilot Runs (.aide/autopilot/)"),
+            h(
+              "div",
+              { class: "tiles" },
+              runs.map((r) =>
+                h(
+                  "div",
+                  { class: "tile" },
+                  h("b", {}, `${r.runId} · ${r.status}`),
+                  h("div", { class: "small" }, r.requirement),
+                  h("div", { class: "dim small" }, `branch: ${r.targetBranch} · spec: ${r.specPath}`),
+                  h(
+                    "div",
+                    { class: "row small", style: "gap:6px;margin-top:6px;" },
+                    button("Pause", async () => { await api(`/api/autopilot/${encodeURIComponent(r.runId)}/pause`, {}); actions.redraw(); }),
+                    button("Take Over", async () => { await api(`/api/autopilot/${encodeURIComponent(r.runId)}/takeover`, {}); actions.redraw(); }),
+                    button("Hand Back", async () => { await api(`/api/autopilot/${encodeURIComponent(r.runId)}/handback`, {}); actions.redraw(); })
+                  )
+                )
+              )
+            ),
+          ]
+        : null
+    ),
+  ];
+}
