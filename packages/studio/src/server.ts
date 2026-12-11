@@ -49,6 +49,15 @@ import {
   listCheckpoints,
   rollbackCheckpoint,
   runBuilderCommand,
+  loadCustomAssistants,
+  delegateToAssistant,
+  loadAgentSquads,
+  loadBoard,
+  addBoardTask,
+  claimBoardTask,
+  moveBoardTask,
+  commentBoardTask,
+  type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
   type GuardPhase,
@@ -350,6 +359,77 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/assistants" && req.method === "GET") {
+        return sendJson(res, 200, { assistants: loadCustomAssistants(projectDir) });
+      }
+
+      if (pathname === "/api/assistants/delegate" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          assistantId?: string;
+          prompt?: string;
+          modelOverride?: string;
+        };
+        if (!body.assistantId || !body.prompt) return sendJson(res, 400, { error: "assistantId and prompt are required" });
+        const result = await delegateToAssistant(loadAideProject(projectDir), body.assistantId, body.prompt, {
+          registry,
+          modelOverride: body.modelOverride,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/squads" && req.method === "GET") {
+        return sendJson(res, 200, { squads: loadAgentSquads(projectDir) });
+      }
+
+      if (pathname === "/api/board" && req.method === "GET") {
+        return sendJson(res, 200, loadBoard(projectDir));
+      }
+
+      if (pathname === "/api/board/tasks" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          title?: string;
+          description?: string;
+          column?: BoardColumn;
+          dependsOn?: string[];
+          actor?: string;
+        };
+        if (!body.title) return sendJson(res, 400, { error: "title is required" });
+        return sendJson(res, 201, addBoardTask(projectDir, { ...body, title: body.title }));
+      }
+
+      if (pathname === "/api/board/claim" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          taskId?: string;
+          actor?: string;
+          expectedColumn?: BoardColumn;
+        };
+        if (!body.taskId || !body.actor) return sendJson(res, 400, { error: "taskId and actor are required" });
+        const result = claimBoardTask(projectDir, body.taskId, body.actor, { expectedColumn: body.expectedColumn });
+        return sendJson(res, result.ok ? 200 : result.conflict ? 409 : 404, result);
+      }
+
+      if (pathname === "/api/board/move" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          taskId?: string;
+          column?: BoardColumn;
+          actor?: string;
+          handoffTo?: string;
+          detail?: string;
+        };
+        if (!body.taskId || !body.column) return sendJson(res, 400, { error: "taskId and column are required" });
+        return sendJson(res, 200, moveBoardTask(projectDir, body.taskId, body.column, body.actor ?? "human", body));
+      }
+
+      if (pathname === "/api/board/comment" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          taskId?: string;
+          actor?: string;
+          comment?: string;
+        };
+        if (!body.taskId || !body.comment) return sendJson(res, 400, { error: "taskId and comment are required" });
+        return sendJson(res, 200, commentBoardTask(projectDir, body.taskId, body.actor ?? "human", body.comment));
       }
 
       if (pathname === "/api/builder/propose" && req.method === "POST") {

@@ -45,6 +45,19 @@ import {
   listCheckpoints,
   rollbackCheckpoint,
   runBuilderCommand,
+  loadCustomAssistants,
+  getCustomAssistant,
+  exportAssistantYaml,
+  importAssistantYaml,
+  delegateToAssistant,
+  loadAgentSquads,
+  loadBoard,
+  addBoardTask,
+  claimBoardTask,
+  moveBoardTask,
+  commentBoardTask,
+  listClaimableTasks,
+  type BoardColumn,
   type SecuritySeverity,
   runFlow,
   triggerHooks,
@@ -623,6 +636,114 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "assistant") {
+    const project = loadAideProject(projectDir);
+    if (sub === "list" || !sub) {
+      const list = loadCustomAssistants(project.rootDir);
+      if (asJson) console.log(JSON.stringify({ assistants: list }, null, 2));
+      else if (list.length === 0) console.log("No custom assistants found in agents/assistants/.");
+      else for (const a of list) console.log(`  @${a.id} (${a.name})  model=${a.model ?? "default"}  tools=[${(a.allowedTools ?? ["*"]).join(", ")}]`);
+      return;
+    }
+    if (sub === "export" && arg3) {
+      console.log(exportAssistantYaml(project.rootDir, arg3));
+      return;
+    }
+    if (sub === "import" && arg3) {
+      const imported = importAssistantYaml(project.rootDir, fs.readFileSync(path.resolve(arg3), "utf8"));
+      if (asJson) console.log(JSON.stringify(imported, null, 2));
+      else console.log(`Imported @${imported.id} -> ${imported.file}`);
+      return;
+    }
+    if (sub === "run" && arg3) {
+      const prompt = positionals.slice(3).join(" ").trim();
+      if (!prompt) throw new Error('Usage: aide assistant run <id> "<prompt>" [--model <id>]');
+      const res = await delegateToAssistant(project, arg3, prompt, {
+        modelOverride: typeof flags.model === "string" ? flags.model : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.answer);
+      return;
+    }
+    if (sub === "show" && arg3) {
+      const a = getCustomAssistant(project.rootDir, arg3);
+      if (!a) throw new Error(`Custom assistant "${arg3}" not found`);
+      console.log(JSON.stringify(a, null, 2));
+      return;
+    }
+    throw new Error('Usage: aide assistant list | show <id> | run <id> "<prompt>" | export <id> | import <file.yaml>');
+  }
+
+  if (cmd === "squad") {
+    const squads = loadAgentSquads(projectDir);
+    if (asJson) console.log(JSON.stringify({ squads }, null, 2));
+    else if (squads.length === 0) console.log("No agent squads found in agents/squads/.");
+    else {
+      for (const s of squads) {
+        console.log(`  ${s.id} (${s.name})  members=[${s.members.map((m) => `@${m.assistantId}:${m.role}`).join(", ")}]  reviewGate=${s.reviewGate}`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === "board") {
+    if (sub === "list" || !sub) {
+      const board = loadBoard(projectDir);
+      if (asJson) console.log(JSON.stringify(board, null, 2));
+      else {
+        console.log(`AIDE Board (squad=${board.squadId ?? "default"}, ${board.tasks.length} task(s)):`);
+        for (const t of board.tasks) {
+          console.log(`  [${t.column}] ${t.id} (${t.priority ?? "medium"}) ${t.title}${t.assignee ? ` @${t.assignee}` : ""}${t.dependsOn?.length ? ` deps=[${t.dependsOn.join(",")}]` : ""}`);
+        }
+      }
+      return;
+    }
+    if (sub === "next") {
+      const claimable = listClaimableTasks(projectDir, typeof flags.agent === "string" ? flags.agent : undefined);
+      if (asJson) console.log(JSON.stringify({ tasks: claimable }, null, 2));
+      else for (const t of claimable) console.log(`  ${t.id} ${t.title}`);
+      return;
+    }
+    if (sub === "add" && arg3) {
+      const task = addBoardTask(projectDir, {
+        title: positionals.slice(2).join(" "),
+        column: typeof flags.column === "string" ? (flags.column as BoardColumn) : "ready",
+        dependsOn: typeof flags.depends === "string" ? flags.depends.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
+        actor: typeof flags.actor === "string" ? flags.actor : "human",
+      });
+      if (asJson) console.log(JSON.stringify(task, null, 2));
+      else console.log(`Created ${task.id} in [${task.column}]: ${task.title}`);
+      return;
+    }
+    if (sub === "claim" && arg3) {
+      const actor = typeof flags.agent === "string" ? flags.agent : "aide-assistant";
+      const res = claimBoardTask(projectDir, arg3, actor);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.ok ? `Claimed ${arg3} for @${actor}` : `Conflict: ${res.reason}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "move" && arg3 && positionals[3]) {
+      const actor = typeof flags.agent === "string" ? flags.agent : "human";
+      const task = moveBoardTask(projectDir, arg3, positionals[3] as BoardColumn, actor, {
+        handoffTo: typeof flags.handoff === "string" ? flags.handoff : undefined,
+        detail: typeof flags.detail === "string" ? flags.detail : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(task, null, 2));
+      else console.log(`Moved ${task.id} -> [${task.column}]`);
+      return;
+    }
+    if (sub === "comment" && arg3) {
+      const actor = typeof flags.agent === "string" ? flags.agent : "human";
+      const text = positionals.slice(3).join(" ").trim();
+      const task = commentBoardTask(projectDir, arg3, actor, text);
+      if (asJson) console.log(JSON.stringify(task, null, 2));
+      else console.log(`Commented on ${task.id}`);
+      return;
+    }
+    throw new Error("Usage: aide board list | next | add <title> | claim <id> [--agent <id>] | move <id> <column> | comment <id> <text>");
   }
 
   if (cmd === "build-task") {
