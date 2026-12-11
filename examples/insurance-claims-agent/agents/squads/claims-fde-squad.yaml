@@ -1,0 +1,18 @@
+apiVersion: aide/v1
+id: claims-fde-squad
+name: Insurance Claims FDE Squad
+description: Multi-agent engineering squad coordinating via .aide/board.yaml with human review gates
+reviewGate: true
+maxConcurrent: 3
+members:
+  - assistantId: claims-builder
+    role: Implementation Engineer
+    handlesColumns:
+      - ready
+      - in_progress
+    handoffTo: security-auditor
+  - assistantId: security-auditor
+    role: Security & Policy Reviewer
+    handlesColumns:
+      - review
+    handoffTo: human

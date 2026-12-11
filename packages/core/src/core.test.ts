@@ -55,6 +55,18 @@ import {
   applyBuilderProposal,
   rollbackCheckpoint,
   listCheckpoints,
+  loadCustomAssistants,
+  exportAssistantYaml,
+  importAssistantYaml,
+  parseAssistantInvocation,
+  delegateToAssistant,
+  loadAgentSquads,
+  loadBoard,
+  addBoardTask,
+  claimBoardTask,
+  moveBoardTask,
+  commentBoardTask,
+  listClaimableTasks,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1276,6 +1288,113 @@ rl.on("line", (line) => {
       const rolled = rollbackCheckpoint(tmpDir, applied.checkpointId);
       assert.deepEqual(rolled.deletedFiles, ["notes/builder-test.md"]);
       assert.equal(fs.existsSync(path.join(tmpDir, "notes/builder-test.md")), false);
+    } finally {
+      mockServer.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports Custom Assistants, Agent Squads, and Git-first Kanban Board with atomic claims and DAG dependencies (F6 + AgentBoard)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-f6-squad-board-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+
+    const mockServer = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            choices: [{ message: { role: "assistant", content: "Security audit passed with 0 findings." } }],
+            usage: { prompt_tokens: 40, completion_tokens: 10 },
+          })
+        );
+      });
+    });
+
+    await new Promise<void>((resolve) => mockServer.listen(0, "127.0.0.1", resolve));
+    const port = (mockServer.address() as { port: number }).port;
+
+    try {
+      // 1. Custom Assistants & single-file export/import
+      const assistants = loadCustomAssistants(tmpDir);
+      assert.ok(assistants.some((a) => a.id === "security-auditor"));
+      const exported = exportAssistantYaml(tmpDir, "security-auditor");
+      assert.match(exported, /id: security-auditor/);
+
+      const imported = importAssistantYaml(
+        tmpDir,
+        `apiVersion: aide/v1\nid: eval-reviewer\nname: Eval Reviewer\nsystemPrompt: Review eval regressions.\nallowedTools:\n  - run_evals\n`
+      );
+      assert.equal(imported.id, "eval-reviewer");
+      assert.equal(imported.file, "agents/assistants/eval-reviewer.yaml");
+
+      const parsed = parseAssistantInvocation(tmpDir, "@security-auditor Check policies/");
+      assert.equal(parsed.assistant?.id, "security-auditor");
+      assert.equal(parsed.cleanPrompt, "Check policies/");
+
+      // Isolated delegation
+      const project = loadAideProject(tmpDir);
+      project.manifest.models = [
+        { id: "mock-local", provider: "local", model: "mock-llm", endpoint: `http://127.0.0.1:${port}/v1` },
+      ];
+      const delegated = await delegateToAssistant(project, "security-auditor", "Audit claims agent");
+      assert.equal(delegated.assistantId, "security-auditor");
+      assert.equal(delegated.isolatedContext, true);
+      assert.match(delegated.answer, /Security audit passed/);
+
+      // 2. Agent Squads
+      const squads = loadAgentSquads(tmpDir);
+      assert.equal(squads.length, 1);
+      assert.equal(squads[0].id, "claims-fde-squad");
+      assert.equal(squads[0].members.length, 2);
+
+      // 3. Git-first Kanban Board (DAG dependencies + race-free atomic claim + handoff)
+      const board = loadBoard(tmpDir);
+      assert.equal(board.tasks.length, 2);
+
+      // TASK-002 depends on TASK-001 -> only TASK-001 is claimable initially
+      const claimable1 = listClaimableTasks(tmpDir);
+      assert.deepEqual(
+        claimable1.map((t) => t.id),
+        ["TASK-001"]
+      );
+
+      const blockedDep = claimBoardTask(tmpDir, "TASK-002", "security-auditor");
+      assert.equal(blockedDep.ok, false);
+      assert.equal(blockedDep.conflict, true);
+      assert.match(blockedDep.reason ?? "", /unmet DAG dependencies/);
+
+      // Atomic claim by claims-builder succeeds; second agent gets conflict
+      const claim1 = claimBoardTask(tmpDir, "TASK-001", "claims-builder");
+      assert.equal(claim1.ok, true);
+      assert.equal(claim1.task?.column, "in_progress");
+
+      const raceClaim = claimBoardTask(tmpDir, "TASK-001", "security-auditor");
+      assert.equal(raceClaim.ok, false);
+      assert.equal(raceClaim.conflict, true);
+
+      // Handoff to review, comment, then done -> unlocks TASK-002
+      moveBoardTask(tmpDir, "TASK-001", "review", "claims-builder", { handoffTo: "security-auditor" });
+      commentBoardTask(tmpDir, "TASK-001", "security-auditor", "OWASP scan clean");
+      const doneTask = moveBoardTask(tmpDir, "TASK-001", "done", "human");
+      assert.equal(doneTask.column, "done");
+      assert.ok(doneTask.history.length >= 4);
+
+      const claimable2 = listClaimableTasks(tmpDir);
+      assert.deepEqual(
+        claimable2.map((t) => t.id),
+        ["TASK-002"]
+      );
+
+      // Add a new task & verify board tools registered in PluginRegistry
+      const created = addBoardTask(tmpDir, { title: "Update docs", column: "backlog" });
+      assert.equal(created.id, "TASK-003");
+      const registry = createDefaultPluginRegistry();
+      assert.ok(registry.getAssistantTool("board_list"));
+      assert.ok(registry.getAssistantTool("board_claim"));
+      assert.ok(registry.getAssistantTool("board_move"));
+      assert.ok(registry.getAssistantTool("board_comment"));
     } finally {
       mockServer.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });

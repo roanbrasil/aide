@@ -1,0 +1,44 @@
+apiVersion: aide/v1
+squadId: claims-fde-squad
+columns:
+  - backlog
+  - ready
+  - in_progress
+  - review
+  - blocked
+  - done
+tasks:
+  - id: TASK-001
+    title: Verify legacy policy normalization edge cases
+    description: Ensure LEGACY-POL-* IDs are normalized before calling policy_core_lookup
+    column: ready
+    priority: high
+    labels:
+      - claims
+      - evals
+    requiresHumanReview: true
+    createdAt: "2026-12-10T00:00:00Z"
+    updatedAt: "2026-12-10T00:00:00Z"
+    history:
+      - ts: "2026-12-10T00:00:00Z"
+        actor: human
+        action: created
+        detail: Seeded FDE delivery task
+  - id: TASK-002
+    title: Run OWASP-LLM security audit before VPC bundle release
+    description: Audit agent code and policies once TASK-001 is done
+    column: ready
+    priority: high
+    dependsOn:
+      - TASK-001
+    labels:
+      - security
+      - release
+    requiresHumanReview: true
+    createdAt: "2026-12-10T00:00:00Z"
+    updatedAt: "2026-12-10T00:00:00Z"
+    history:
+      - ts: "2026-12-10T00:00:00Z"
+        actor: human
+        action: created
+        detail: Dependent security gate card

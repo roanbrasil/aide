@@ -3,6 +3,7 @@ import { PluginRegistry } from "./registry.js";
 import { localModelProviderPlugin, cloudModelProviderPlugin } from "../models/providers.js";
 import { coreContextPlugin } from "../context/index.js";
 import { lifecycleToolsPlugin } from "../assistant/lifecycle-tools.js";
+import { boardToolsPlugin } from "../assistant/board.js";
 import { coreMcpPlugin } from "../mcp/client.js";
 
 const PII_REGEX =
@@ -210,6 +211,7 @@ export function createDefaultPluginRegistry(): PluginRegistry {
   registry.register(cloudModelProviderPlugin);
   registry.register(coreContextPlugin);
   registry.register(lifecycleToolsPlugin);
+  registry.register(boardToolsPlugin);
   registry.register(coreMcpPlugin);
   return registry;
 }
