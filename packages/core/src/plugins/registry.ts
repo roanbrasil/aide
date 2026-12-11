@@ -2,6 +2,7 @@ import type {
   AidePlugin,
   AssistantPolicyGate,
   AssistantToolAdapter,
+  CompletionProviderAdapter,
   ContextProviderAdapter,
   McpTransportAdapter,
   ModelConfig,
@@ -123,6 +124,26 @@ export class PluginRegistry {
     const out: McpTransportAdapter[] = [];
     for (const plugin of this.plugins.values()) {
       if (plugin.mcpTransports) out.push(...Object.values(plugin.mcpTransports));
+    }
+    return out;
+  }
+
+  getCompletionProvider(id?: string): CompletionProviderAdapter | undefined {
+    for (const plugin of this.plugins.values()) {
+      if (!plugin.completionProviders) continue;
+      if (id && plugin.completionProviders[id]) return plugin.completionProviders[id];
+      if (!id) {
+        const first = Object.values(plugin.completionProviders)[0];
+        if (first) return first;
+      }
+    }
+    return undefined;
+  }
+
+  listCompletionProviders(): CompletionProviderAdapter[] {
+    const out: CompletionProviderAdapter[] = [];
+    for (const plugin of this.plugins.values()) {
+      if (plugin.completionProviders) out.push(...Object.values(plugin.completionProviders));
     }
     return out;
   }

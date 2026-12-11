@@ -57,6 +57,7 @@ import {
   moveBoardTask,
   commentBoardTask,
   listClaimableTasks,
+  requestInlineCompletion,
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
@@ -635,6 +636,29 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "complete") {
+    const fileArg = sub;
+    if (!fileArg) throw new Error("Usage: aide complete <file> [--line <n>] [--col <n>] [--budget <ms>] [--model <id>] [--json]");
+    const project = loadAideProject(projectDir);
+    const abs = path.resolve(project.rootDir, fileArg);
+    const content = fs.readFileSync(abs, "utf8");
+    const lines = content.split(/\r?\n/);
+    const lineNo = Math.max(1, Math.min(lines.length, typeof flags.line === "string" ? Number(flags.line) : lines.length));
+    const colNo = typeof flags.col === "string" ? Number(flags.col) : lines[lineNo - 1].length;
+    const prefix = [...lines.slice(0, lineNo - 1), lines[lineNo - 1].slice(0, colNo)].join("\n");
+    const suffix = [lines[lineNo - 1].slice(colNo), ...lines.slice(lineNo)].join("\n");
+    const res = await requestInlineCompletion(project, {
+      filePath: fileArg,
+      prefix,
+      suffix,
+      latencyBudgetMs: typeof flags.budget === "string" ? Number(flags.budget) : 300,
+      modelId: typeof flags.model === "string" ? flags.model : undefined,
+    });
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else process.stdout.write(res.suggestion + (res.suggestion.endsWith("\n") ? "" : "\n"));
     return;
   }
 

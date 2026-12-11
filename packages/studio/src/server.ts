@@ -57,6 +57,7 @@ import {
   claimBoardTask,
   moveBoardTask,
   commentBoardTask,
+  requestInlineCompletion,
   type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
@@ -359,6 +360,34 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/complete" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          filePath?: string;
+          language?: string;
+          prefix?: string;
+          suffix?: string;
+          maxTokens?: number;
+          latencyBudgetMs?: number;
+          mode?: "fim" | "next-edit";
+          modelId?: string;
+        };
+        const ac = new AbortController();
+        req.on("close", () => ac.abort());
+        const resBody = await requestInlineCompletion(loadAideProject(projectDir), {
+          filePath: body.filePath,
+          language: body.language,
+          prefix: body.prefix ?? "",
+          suffix: body.suffix,
+          maxTokens: body.maxTokens,
+          latencyBudgetMs: body.latencyBudgetMs ?? 300,
+          mode: body.mode,
+          modelId: body.modelId,
+          signal: ac.signal,
+          registry,
+        });
+        return sendJson(res, 200, resBody);
       }
 
       if (pathname === "/api/assistants" && req.method === "GET") {
