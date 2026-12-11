@@ -58,6 +58,11 @@ import {
   moveBoardTask,
   commentBoardTask,
   requestInlineCompletion,
+  startAutopilotRun,
+  listAutopilotRuns,
+  pauseAutopilotRun,
+  takeOverAutopilotRun,
+  handBackAutopilotRun,
   type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
@@ -360,6 +365,25 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/autopilot/runs" && req.method === "GET") {
+        return sendJson(res, 200, { runs: listAutopilotRuns(projectDir) });
+      }
+
+      if (pathname === "/api/autopilot/start" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { requirement?: string; squadId?: string };
+        if (!body.requirement) return sendJson(res, 400, { error: "requirement is required" });
+        return sendJson(res, 201, startAutopilotRun(loadAideProject(projectDir), body.requirement, { squadId: body.squadId }));
+      }
+
+      const autoMatch = pathname.match(/^\/api\/autopilot\/([^/]+)\/(pause|takeover|handback)$/);
+      if (autoMatch && req.method === "POST") {
+        const [, runId, action] = autoMatch;
+        const body = JSON.parse((await readBody(req)) || "{}") as { reason?: string; notes?: string; actor?: string };
+        if (action === "pause") return sendJson(res, 200, pauseAutopilotRun(projectDir, runId, body.reason));
+        if (action === "takeover") return sendJson(res, 200, takeOverAutopilotRun(projectDir, runId, body.actor));
+        return sendJson(res, 200, handBackAutopilotRun(projectDir, runId, body.notes));
       }
 
       if (pathname === "/api/complete" && req.method === "POST") {

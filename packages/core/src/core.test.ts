@@ -69,6 +69,13 @@ import {
   listClaimableTasks,
   requestInlineCompletion,
   clearCompletionCache,
+  assertSafeAutopilotBranch,
+  startAutopilotRun,
+  pauseAutopilotRun,
+  takeOverAutopilotRun,
+  handBackAutopilotRun,
+  runParallelWorktreeAgents,
+  listAutopilotRuns,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1470,6 +1477,78 @@ rl.on("line", (line) => {
     } finally {
       server.close();
       clearCompletionCache();
+    }
+  });
+
+  it("supports Autopilot spec/plan, pause/takeover/handback, parallel git worktrees, and forbids pushing to main (F9)", async () => {
+    // 1. Safety invariant: never target/push main or master
+    assert.throws(() => assertSafeAutopilotBranch("main"), /safety violation/i);
+    assert.throws(() => assertSafeAutopilotBranch("master"), /safety violation/i);
+
+    // 2. Initialize a real isolated git repo with initial commit on main
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-f9-autopilot-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    const { spawnSync } = await import("node:child_process");
+    const git = (args: string[]) =>
+      spawnSync("git", args, {
+        cwd: tmpDir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "AIDE Test",
+          GIT_AUTHOR_EMAIL: "test@aide.local",
+          GIT_COMMITTER_NAME: "AIDE Test",
+          GIT_COMMITTER_EMAIL: "test@aide.local",
+        },
+      });
+    git(["init", "-b", "main"]);
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+
+    try {
+      const project = loadAideProject(tmpDir);
+      const run = startAutopilotRun(project, "Add automated fraud score threshold check");
+      assert.equal(run.neverPushMain, true);
+      assert.ok(run.targetBranch.startsWith("autopilot/"));
+      assert.equal(fs.existsSync(path.join(tmpDir, run.specPath)), true);
+      assert.ok(listAutopilotRuns(tmpDir).some((r) => r.runId === run.runId));
+
+      // Pause -> Takeover -> Handback state machine
+      const paused = pauseAutopilotRun(tmpDir, run.runId, "Inspecting spec");
+      assert.equal(paused.status, "paused");
+      const taken = takeOverAutopilotRun(tmpDir, run.runId, "engineer");
+      assert.equal(taken.status, "human_takeover");
+      const resumed = handBackAutopilotRun(tmpDir, run.runId, "Spec approved, proceed");
+      assert.equal(resumed.status, "running");
+
+      // Run 2 agents in parallel inside separate real git worktrees
+      const completed = await runParallelWorktreeAgents(tmpDir, run.runId, [
+        {
+          agentId: "claims-builder",
+          model: "qwen2.5-coder",
+          execute: ({ worktreePath }) => {
+            fs.writeFileSync(path.join(worktreePath, "builder-out.txt"), "builder done\n", "utf8");
+            return "Implemented in isolated worktree";
+          },
+        },
+        {
+          agentId: "security-auditor",
+          model: "llama-3.3",
+          execute: ({ worktreePath }) => {
+            fs.writeFileSync(path.join(worktreePath, "audit-out.txt"), "audit done\n", "utf8");
+            return "Audited in isolated worktree";
+          },
+        },
+      ]);
+
+      assert.equal(completed.status, "review_ready");
+      assert.equal(completed.worktrees.length, 2);
+      assert.ok(completed.worktrees.every((w) => w.status === "completed"));
+      // Main working tree remains completely clean and untouched
+      assert.equal(fs.existsSync(path.join(tmpDir, "builder-out.txt")), false);
+      assert.equal(fs.existsSync(path.join(tmpDir, "audit-out.txt")), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

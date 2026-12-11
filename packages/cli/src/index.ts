@@ -58,6 +58,12 @@ import {
   commentBoardTask,
   listClaimableTasks,
   requestInlineCompletion,
+  startAutopilotRun,
+  listAutopilotRuns,
+  loadAutopilotRun,
+  pauseAutopilotRun,
+  takeOverAutopilotRun,
+  handBackAutopilotRun,
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
@@ -637,6 +643,47 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "autopilot") {
+    const project = loadAideProject(projectDir);
+    if (sub === "list" || !sub) {
+      const runs = listAutopilotRuns(project.rootDir);
+      if (asJson) console.log(JSON.stringify({ runs }, null, 2));
+      else if (runs.length === 0) console.log("No Autopilot runs recorded under .aide/autopilot/.");
+      else for (const r of runs) console.log(`  ${r.runId} [${r.status}] branch=${r.targetBranch} spec=${r.specPath}`);
+      return;
+    }
+    if (sub === "start") {
+      const reqText = positionals.slice(2).join(" ").trim();
+      if (!reqText) throw new Error('Usage: aide autopilot start "<requirement>" [--squad <id>] [--json]');
+      const run = startAutopilotRun(project, reqText, {
+        squadId: typeof flags.squad === "string" ? flags.squad : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(run, null, 2));
+      else console.log(`Autopilot started: ${run.runId}\n  Spec: ${run.specPath}\n  Target branch: ${run.targetBranch} (never pushes to main)`);
+      return;
+    }
+    if (sub === "status" && arg3) {
+      console.log(JSON.stringify(loadAutopilotRun(project.rootDir, arg3), null, 2));
+      return;
+    }
+    if (sub === "pause" && arg3) {
+      const r = pauseAutopilotRun(project.rootDir, arg3);
+      console.log(asJson ? JSON.stringify(r, null, 2) : `Paused ${r.runId}`);
+      return;
+    }
+    if (sub === "takeover" && arg3) {
+      const r = takeOverAutopilotRun(project.rootDir, arg3);
+      console.log(asJson ? JSON.stringify(r, null, 2) : `Human take-over active on ${r.runId}`);
+      return;
+    }
+    if (sub === "handback" && arg3) {
+      const r = handBackAutopilotRun(project.rootDir, arg3, typeof flags.notes === "string" ? flags.notes : undefined);
+      console.log(asJson ? JSON.stringify(r, null, 2) : `Handed back ${r.runId} to Autopilot`);
+      return;
+    }
+    throw new Error('Usage: aide autopilot start "<requirement>" | list | status <id> | pause <id> | takeover <id> | handback <id>');
   }
 
   if (cmd === "complete") {
