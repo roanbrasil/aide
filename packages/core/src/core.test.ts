@@ -76,6 +76,9 @@ import {
   handBackAutopilotRun,
   runParallelWorktreeAgents,
   listAutopilotRuns,
+  publishEvent,
+  readTopicEvents,
+  listEventTopics,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1547,6 +1550,37 @@ rl.on("line", (line) => {
       // Main working tree remains completely clean and untouched
       assert.equal(fs.existsSync(path.join(tmpDir, "builder-out.txt")), false);
       assert.equal(fs.existsSync(path.join(tmpDir, "audit-out.txt")), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports pluggable EDA EventBusProvider with durable JSONL topic logs and PII redaction (#162)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-eda-bus-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+      const registry = createDefaultPluginRegistry();
+      assert.ok(registry.getEventBusProvider("local-jsonl"));
+      assert.ok(registry.getAssistantTool("event_publish"));
+      assert.ok(registry.getAssistantTool("event_tail"));
+
+      const env = await publishEvent(
+        project,
+        "claims.triaged",
+        { claimId: "CLM-99", claimantEmail: "john.doe@example.com", ssn: "123-45-6789", decision: "review" },
+        { source: "claims-agent", registry }
+      );
+      assert.equal(env.topic, "claims.triaged");
+      assert.equal((env.payload as Record<string, string>).claimantEmail, "[REDACTED:EMAIL]");
+      assert.equal((env.payload as Record<string, string>).ssn, "[REDACTED:SSN]");
+
+      const topics = await listEventTopics(project, { registry });
+      assert.ok(topics.includes("claims.triaged"));
+
+      const events = await readTopicEvents(project, "claims.triaged", { limit: 10, registry });
+      assert.equal(events.length, 1);
+      assert.equal(events[0].source, "claims-agent");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

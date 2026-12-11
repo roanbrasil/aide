@@ -626,6 +626,26 @@ export interface CompletionProviderAdapter {
   ): Promise<CompletionResult>;
 }
 
+export interface EventEnvelope {
+  id: string;
+  ts: string;
+  topic: string;
+  source: string;
+  payload: unknown;
+  correlationId?: string;
+}
+
+export interface EventBusProviderAdapter {
+  id: string;
+  publish(project: LoadedAideProject, topic: string, event: EventEnvelope): Promise<EventEnvelope> | EventEnvelope;
+  read(
+    project: LoadedAideProject,
+    topic: string,
+    options?: { limit?: number; sinceTs?: string }
+  ): Promise<EventEnvelope[]> | EventEnvelope[];
+  listTopics(project: LoadedAideProject): Promise<string[]> | string[];
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -653,4 +673,5 @@ export interface AidePlugin {
   policyGates?: Record<string, AssistantPolicyGate>;
   mcpTransports?: Record<string, McpTransportAdapter>;
   completionProviders?: Record<string, CompletionProviderAdapter>;
+  eventBusProviders?: Record<string, EventBusProviderAdapter>;
 }

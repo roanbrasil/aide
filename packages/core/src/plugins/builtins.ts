@@ -6,6 +6,7 @@ import { lifecycleToolsPlugin } from "../assistant/lifecycle-tools.js";
 import { boardToolsPlugin } from "../assistant/board.js";
 import { coreMcpPlugin } from "../mcp/client.js";
 import { coreCompletionPlugin } from "../completion/engine.js";
+import { coreEventBusPlugin } from "../events/bus.js";
 
 const PII_REGEX =
   /\b(?:\d{3}-\d{2}-\d{4}|\d{3}\.\d{3}\.\d{3}-\d{2}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
@@ -215,5 +216,6 @@ export function createDefaultPluginRegistry(): PluginRegistry {
   registry.register(boardToolsPlugin);
   registry.register(coreMcpPlugin);
   registry.register(coreCompletionPlugin);
+  registry.register(coreEventBusPlugin);
   return registry;
 }
