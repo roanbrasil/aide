@@ -184,6 +184,22 @@ node packages/cli/dist/index.js init ./my-client-agent
 
 ---
 
+## AI Coding Assistant, Agent Squads & Git-First Kanban Board
+
+AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero telemetry, 100% CLI parity, Git as single source of truth):
+
+- **Model Provider Layer (`F1`)**: Unified `PluginRegistry` interface for streaming chat, FIM completion, and embeddings across Ollama, vLLM, client VPC endpoints, and opt-in cloud plugins (`aide models list|test|complete|embed`).
+- **Streaming Chat & Transcripts (`F2`)**: SSE streaming in Studio/Desktop, native VS Code Chat (`AIDE: Open AI Chat`), multimodal image attachments, and redacted JSONL transcripts in `.aide/runs/chat/` (`aide chat`).
+- **Pluggable `#context`, Rules & Codebase Index (`F3`, `F4`)**: `#file`, `#folder`, `#symbol`, `#problems`, `#doc`, air-gap-gated `#web`, incremental BM25 + symbol index (`aide index build|query`), and path-glob rules in `.aide/rules/*.md` + `~/.config/aide/rules/*.md` (`aide rules list`).
+- **Policy-Gated Lifecycle Tools (`F11`)**: Assistant tools for `run_evals`, `check_policies`, `security_scan`, `run_flow`, `verify_project`, `deploy_pack`, and `governance_check` gated by AIDE's Policy Engine & `ApprovalQueue` (`aide tools list|run`).
+- **MCP Client (`F7`)**: Native stdio and Streamable HTTP JSON-RPC 2.0 client configured in `.aide/mcp.json` with per-agent allowlists and `<untrusted_mcp_output>` prompt-injection defense (`aide mcp list|tools|call`).
+- **Builder Agent (`F5`)**: Plan-first multi-file edits with per-file/per-hunk unified diffs, deterministic checkpoints & 1-step rollback, command allowlist/denylist, and auto-accept OFF by default (`aide build-task`).
+- **Custom Assistants, Agent Squads & Git-First Kanban Board (`F6`)**: Define `@name` assistants in `agents/assistants/*.yaml`, squads in `agents/squads/*.yaml`, and coordinate tasks on `.aide/board.yaml` with race-free atomic claims, DAG `dependsOn` checks, and human review gates (`aide assistant`, `aide squad`, `aide board`, plus the **Board** workspace in Studio/Desktop).
+- **Tab Inline Completion (`F8`)**: Local-first cancellable FIM completion (`<300ms` latency budget, prefix cache) in Monaco, VS Code, and CLI (`aide complete`).
+- **Autopilot (`F9`)**: Spec + plan generation (`docs/specs/`), parallel agents in isolated `git worktree`s, pause / take-over / hand-back controls, and strict protection against ever pushing to `main` (`aide autopilot`).
+
+---
+
 ## Workspace Packages
 
 | Package | Description |

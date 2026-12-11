@@ -74,3 +74,36 @@ aide models test --project examples/insurance-claims-agent
 aide models complete --prefix "def triage(state):" --project examples/insurance-claims-agent
 aide models embed "insurance claim" --project examples/insurance-claims-agent
 ```
+
+### AI Assistant, Rules, Index & Lifecycle Tools (`F2`–`F4`, `F11`)
+
+```bash
+aide rules list --project examples/insurance-claims-agent
+aide index build --project examples/insurance-claims-agent
+aide index query "lookup_policy" --project examples/insurance-claims-agent
+aide tools list --project examples/insurance-claims-agent
+aide tools run security_scan --project examples/insurance-claims-agent
+aide chat "Audit #file:agents/claims_agent.py" --tools --project examples/insurance-claims-agent
+aide chat sessions --project examples/insurance-claims-agent
+```
+
+### MCP Client, Builder, Squads, Kanban Board & Autopilot (`F5`–`F9`)
+
+```bash
+# MCP servers (.aide/mcp.json)
+aide mcp list --project examples/insurance-claims-agent
+
+# Plan-first Builder with checkpoints & 1-step rollback
+aide build-task "Add unit test for legacy policy normalization" --project examples/insurance-claims-agent
+aide build-task checkpoints --project examples/insurance-claims-agent
+
+# Custom Assistants, Squads & Git-first Kanban Board (.aide/board.yaml)
+aide assistant list --project examples/insurance-claims-agent
+aide squad list --project examples/insurance-claims-agent
+aide board list --project examples/insurance-claims-agent
+aide board claim TASK-001 --agent claims-builder --project examples/insurance-claims-agent
+
+# Inline FIM completion & Autopilot (parallel git worktrees, never pushes to main)
+aide complete agents/claims_agent.py --line 10 --project examples/insurance-claims-agent
+aide autopilot start "Add fraud threshold guardrail" --project examples/insurance-claims-agent
+```
