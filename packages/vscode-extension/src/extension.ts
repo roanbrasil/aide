@@ -158,7 +158,37 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.workspace.onDidSaveTextDocument(() => {
       void refreshDiagnostics();
-    })
+    }),
+
+    vscode.languages.registerInlineCompletionItemProvider(
+      { scheme: "file" },
+      {
+        async provideInlineCompletionItems(document, position, _ctx, token) {
+          const root = getRoot();
+          if (!root || token.isCancellationRequested) return [];
+          const ac = new AbortController();
+          token.onCancellationRequested(() => ac.abort());
+          try {
+            const core = await import("@aide-ide/core");
+            const project = core.loadAideProject(root);
+            const full = document.getText();
+            const offset = document.offsetAt(position);
+            const res = await core.requestInlineCompletion(project, {
+              filePath: path.relative(root, document.uri.fsPath).replace(/\\/g, "/"),
+              language: document.languageId,
+              prefix: full.slice(Math.max(0, offset - 2500), offset),
+              suffix: full.slice(offset, offset + 800),
+              latencyBudgetMs: 300,
+              signal: ac.signal,
+            });
+            if (!res.suggestion || res.cancelled) return [];
+            return [new vscode.InlineCompletionItem(res.suggestion, new vscode.Range(position, position))];
+          } catch {
+            return [];
+          }
+        },
+      }
+    )
   );
 
   void refreshDiagnostics();

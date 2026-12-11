@@ -35,6 +35,7 @@ export * from "./assistant/builder.js";
 export * from "./assistant/custom-agents.js";
 export * from "./assistant/board.js";
 export * from "./mcp/client.js";
+export * from "./completion/engine.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";

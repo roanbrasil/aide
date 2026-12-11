@@ -1754,8 +1754,55 @@ async function init() {
   monaco.editor.defineTheme("aide-black", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#000000" } });
   monaco.editor.defineTheme("aide-dark", { base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#12151c" } });
   applyTheme(localStorage.getItem("aide.theme") ?? "dark");
-  editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });
+  editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, inlineSuggest: { enabled: true }, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });
   editor.onDidChangeCursorPosition(() => renderStatus());
+  // F8: Local-first cancellable FIM Tab inline completion (<300ms budget)
+  let inlineAbort = null;
+  if (monaco.languages?.registerInlineCompletionsProvider) {
+    monaco.languages.registerInlineCompletionsProvider("*", {
+      provideInlineCompletions: async (model, position, _ctx, token) => {
+        if (!state.active || !state.data?.project?.manifest?.models?.length) return { items: [] };
+        if (inlineAbort) inlineAbort.abort();
+        const ac = new AbortController();
+        inlineAbort = ac;
+        token?.onCancellationRequested?.(() => ac.abort());
+        try {
+          const offset = model.getOffsetAt(position);
+          const full = model.getValue();
+          const res = await fetch("/api/complete", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Aide-Token": sessionStorage.getItem("aide.token") ?? "",
+            },
+            body: JSON.stringify({
+              filePath: state.active,
+              language: model.getLanguageId?.(),
+              prefix: full.slice(Math.max(0, offset - 2500), offset),
+              suffix: full.slice(offset, offset + 800),
+              latencyBudgetMs: 300,
+              modelId: state.modelId ?? undefined,
+            }),
+            signal: ac.signal,
+          });
+          if (!res.ok) return { items: [] };
+          const data = await res.json();
+          if (!data.suggestion || data.cancelled) return { items: [] };
+          return {
+            items: [
+              {
+                insertText: data.suggestion,
+                range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+              },
+            ],
+          };
+        } catch {
+          return { items: [] };
+        }
+      },
+      freeInlineCompletions: () => {},
+    });
+  }
   for (const [id, label, run] of [
     ["aide.save", "Save File", () => save()],
     ["aide.agent", "Run Agent", () => commands.agent()],

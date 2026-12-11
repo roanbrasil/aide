@@ -67,6 +67,8 @@ import {
   moveBoardTask,
   commentBoardTask,
   listClaimableTasks,
+  requestInlineCompletion,
+  clearCompletionCache,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1398,6 +1400,76 @@ rl.on("line", (line) => {
     } finally {
       mockServer.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports local-first cancellable FIM inline completion with <300ms budget and prefix cache (F8)", async () => {
+    clearCompletionCache();
+    let delayMs = 0;
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        setTimeout(() => {
+          if (res.writableEnded) return;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ choices: [{ text: "return a + b" }] }));
+        }, delayMs);
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+
+    try {
+      const project = loadAideProject(EXAMPLE_PROJECT);
+      project.manifest.models = [
+        { id: "fast-fim", provider: "local", role: "completion", model: "qwen2.5-coder:1.5b", endpoint: `http://127.0.0.1:${port}/v1` },
+      ];
+
+      // Fast local FIM response within 300ms budget
+      const first = await requestInlineCompletion(project, {
+        filePath: "agents/claims_agent.py",
+        language: "python",
+        prefix: "def add(a, b):\n    ",
+        suffix: "\n",
+        latencyBudgetMs: 300,
+      });
+      assert.equal(first.cancelled, false);
+      assert.equal(first.cached, false);
+      assert.equal(first.suggestion, "return a + b");
+      assert.ok(first.latencyMs < 300);
+
+      // Prefix cache hit
+      const cached = await requestInlineCompletion(project, {
+        filePath: "agents/claims_agent.py",
+        language: "python",
+        prefix: "def add(a, b):\n    ",
+        suffix: "\n",
+      });
+      assert.equal(cached.cached, true);
+      assert.equal(cached.suggestion, "return a + b");
+
+      // Latency budget cancellation when server is slower than budget
+      delayMs = 150;
+      const slow = await requestInlineCompletion(project, {
+        filePath: "agents/claims_agent.py",
+        prefix: "def slow():\n    ",
+        latencyBudgetMs: 30,
+      });
+      assert.equal(slow.cancelled, true);
+      assert.equal(slow.suggestion, "");
+
+      // Refuses .env files
+      const envRefused = await requestInlineCompletion(project, {
+        filePath: ".env",
+        prefix: "API_KEY=",
+      });
+      assert.equal(envRefused.cancelled, true);
+      assert.equal(envRefused.suggestion, "");
+    } finally {
+      server.close();
+      clearCompletionCache();
     }
   });
 });

@@ -36,8 +36,26 @@ declare module "vscode" {
     workspaceFolders?: WorkspaceFolder[];
     onDidSaveTextDocument(cb: () => void): Disposable;
   };
+  export interface CancellationToken {
+    isCancellationRequested: boolean;
+    onCancellationRequested(cb: () => void): Disposable;
+  }
+  export class InlineCompletionItem {
+    constructor(insertText: string, range?: Range);
+  }
   export const languages: {
     createDiagnosticCollection(name: string): DiagnosticCollection;
+    registerInlineCompletionItemProvider(
+      selector: { scheme: string },
+      provider: {
+        provideInlineCompletionItems(
+          document: { uri: { fsPath: string }; languageId: string; getText(range?: Range): string; offsetAt(pos: Position): number },
+          position: Position,
+          context: unknown,
+          token: CancellationToken
+        ): Promise<InlineCompletionItem[]>;
+      }
+    ): Disposable;
   };
   export const commands: {
     registerCommand(id: string, cb: () => unknown): Disposable;

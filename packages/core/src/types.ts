@@ -617,6 +617,15 @@ export interface McpTransportAdapter {
   ): Promise<unknown>;
 }
 
+export interface CompletionProviderAdapter {
+  id: string;
+  complete(
+    project: LoadedAideProject,
+    req: CompletionRequest & { filePath?: string; modelId?: string; mode?: "fim" | "next-edit" },
+    signal?: AbortSignal
+  ): Promise<CompletionResult>;
+}
+
 export interface AidePlugin {
   id: string;
   name: string;
@@ -643,4 +652,5 @@ export interface AidePlugin {
   assistantTools?: Record<string, AssistantToolAdapter>;
   policyGates?: Record<string, AssistantPolicyGate>;
   mcpTransports?: Record<string, McpTransportAdapter>;
+  completionProviders?: Record<string, CompletionProviderAdapter>;
 }
