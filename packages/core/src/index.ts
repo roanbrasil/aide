@@ -2,6 +2,7 @@ export * from "./types.js";
 export * from "./project/loader.js";
 export * from "./project/validator.js";
 export * from "./graph/sync.js";
+export * from "./graph/blocks.js";
 export * from "./evals/runner.js";
 export * from "./policies/engine.js";
 export * from "./flows/engine.js";

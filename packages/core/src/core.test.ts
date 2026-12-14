@@ -83,6 +83,7 @@ import {
   dispatchEventToFlows,
   replayEventsThroughEval,
   diffReplayRuns,
+  AGENT_BLOCK_CATALOG,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1684,6 +1685,82 @@ rl.on("line", (line) => {
       assert.notEqual(run.code, 0);
       assert.match(run.stdout, /Input CSV not found: 'data\/all\.csv'/);
       assert.doesNotMatch(run.stderr, /Traceback/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports extended agent graph blocks (Loop, Parallel, Guardrail, Schema, Subagent, Harness) with lossless sync and Python execution (#154)", async () => {
+    const kinds = new Set(AGENT_BLOCK_CATALOG.map((b) => b.kind));
+    for (const k of ["loop", "parallel", "condition", "subagent", "harness", "guardrail", "schema", "retriever", "judge", "pii_redact"]) {
+      assert.ok(kinds.has(k as any), `missing block kind ${k}`);
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-blocks-154-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    const pyCode = `"""Extended blocks test agent."""
+
+@aide.node(id="retry_loop", kind="loop", label="Retry Loop", max_iterations=3, x=60, y=90)
+def retry_loop(state: dict) -> dict:
+    attempts = state.get("attempts", 0) + 1
+    return {**state, "attempts": attempts, "loop_done": attempts >= 3}
+
+@aide.node(id="fanout", kind="parallel", label="Parallel Check", x=300, y=90)
+def fanout(state: dict) -> dict:
+    return {**state, "fanned": True}
+
+@aide.node(id="branch_a", kind="schema", label="Schema Validate", x=520, y=40)
+def branch_a(state: dict) -> dict:
+    return {**state, "schema_ok": True}
+
+@aide.node(id="branch_b", kind="subagent", label="Risk Subagent", x=520, y=150)
+def branch_b(state: dict) -> dict:
+    return {**state, "risk_score": 0.1}
+
+@aide.node(id="safety_gate", kind="guardrail", label="PII Guardrail", rule="no_pii", x=760, y=90)
+def safety_gate(state: dict) -> dict:
+    if state.get("fail_guard"):
+        return {**state, "guardrail_passed": False, "guardrail_rule": "no_pii", "reason": "PII leaked"}
+    return {**state, "guardrail_passed": True}
+
+# --- AIDE Graph Edges ---
+agent.connect("retry_loop", "fanout")
+agent.connect("fanout", "branch_a")
+agent.connect("fanout", "branch_b")
+agent.connect("branch_a", "safety_gate")
+agent.connect("branch_b", "safety_gate")
+`;
+
+    try {
+      const entryFile = path.join(tmpDir, "agents", "claims_agent.py");
+      fs.writeFileSync(entryFile, pyCode, "utf8");
+
+      // 1. Lossless parse & round-trip sync
+      const project = loadAideProject(tmpDir);
+      const parsed = parseAgentGraphFromSource(project.manifest.agents[0], pyCode);
+      assert.equal(parsed.nodes.find((n) => n.id === "retry_loop")?.kind, "loop");
+      assert.equal(parsed.nodes.find((n) => n.id === "fanout")?.kind, "parallel");
+      assert.equal(parsed.nodes.find((n) => n.id === "branch_a")?.kind, "schema");
+      assert.equal(parsed.nodes.find((n) => n.id === "branch_b")?.kind, "subagent");
+      assert.equal(parsed.nodes.find((n) => n.id === "safety_gate")?.kind, "guardrail");
+      const synced = syncAgentGraphToSource(parsed, pyCode);
+      assert.ok(synced.includes('max_iterations=3'));
+      assert.ok(synced.includes('rule="no_pii"'));
+
+      // 2. Real Python execution: loop runs 3 iterations, parallel branches join, guardrail passes
+      const okRun = await runAgentGraph(project, undefined, {});
+      assert.equal(okRun.status, "completed");
+      const state = okRun.state as Record<string, unknown>;
+      assert.equal(state.attempts, 3);
+      assert.equal(state.schema_ok, true);
+      assert.equal(state.risk_score, 0.1);
+      assert.equal(state.guardrail_passed, true);
+      assert.equal(okRun.steps.filter((s) => s.nodeId === "retry_loop").length, 3);
+
+      // 3. Failing guardrail halts execution and names the failing rule
+      const blockedRun = await runAgentGraph(project, undefined, { fail_guard: true });
+      assert.equal(blockedRun.status, "failed");
+      assert.match(blockedRun.error ?? "", /Guardrail failed \(no_pii\)/);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
