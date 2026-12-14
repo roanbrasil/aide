@@ -13,7 +13,7 @@
       "type": "object",
       "required": ["type"],
       "properties": {
-        "type": { "type": "string", "enum": ["webhook", "cron", "git_event", "slack_message", "ticket_change", "eval_failed", "manual"] },
+        "type": { "type": "string", "enum": ["webhook", "cron", "git_event", "slack_message", "ticket_change", "eval_failed", "event_topic", "manual"] },
         "config": { "type": "object" }
       }
     },

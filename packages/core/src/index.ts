@@ -38,6 +38,8 @@ export * from "./mcp/client.js";
 export * from "./completion/engine.js";
 export * from "./autopilot/engine.js";
 export * from "./events/bus.js";
+export * from "./events/dispatch.js";
+export * from "./events/replay.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";

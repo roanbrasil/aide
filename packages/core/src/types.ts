@@ -318,6 +318,7 @@ export interface FlowSpec {
       | "slack_message"
       | "ticket_change"
       | "eval_failed"
+      | "event_topic"
       | "manual";
     config?: Record<string, unknown>;
   };

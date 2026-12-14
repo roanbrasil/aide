@@ -67,6 +67,8 @@ import {
   publishEvent,
   readTopicEvents,
   listEventTopics,
+  dispatchEventToFlows,
+  replayEventsThroughEval,
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
@@ -675,7 +677,31 @@ async function main(): Promise<void> {
       else for (const e of events) console.log(`[${e.ts}] (${e.source}) ${JSON.stringify(e.payload)}`);
       return;
     }
-    throw new Error("Usage: aide events topics | publish <topic> '<json>' [--source <id>] | tail <topic> [--limit <n>]");
+    if (sub === "dispatch" && arg3) {
+      const rawPayload = positionals.slice(3).join(" ").trim() || "{}";
+      let payload: unknown = rawPayload;
+      try { payload = JSON.parse(rawPayload); } catch { /* keep string */ }
+      const res = await dispatchEventToFlows(project, arg3, payload, {
+        contractId: typeof flags.contract === "string" ? flags.contract : undefined,
+        source: typeof flags.source === "string" ? flags.source : "cli",
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else if (!res.ok) console.error(`Contract check failed: ${res.contractCheck?.errors.join("; ")}`);
+      else console.log(`Dispatched ${res.event?.id} on "${res.topic}" -> triggered ${res.triggeredFlows.length} flow(s)`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "replay" && arg3) {
+      const report = await replayEventsThroughEval(project, arg3, {
+        agentId: typeof flags.agent === "string" ? flags.agent : undefined,
+        limit: typeof flags.limit === "string" ? Number(flags.limit) : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else console.log(`Event Replay (${report.source} -> ${report.agentId}): ${report.passed}/${report.total} passed (${Math.round(report.passRate * 100)}%, avg ${report.avgLatencyMs}ms, policyViolations=${report.policyViolations})`);
+      if (report.failed > 0) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide events topics | publish <topic> '<json>' | tail <topic> | dispatch <topic> '<json>' [--contract <id>] | replay <topic-or-jsonl>");
   }
 
   if (cmd === "autopilot") {
