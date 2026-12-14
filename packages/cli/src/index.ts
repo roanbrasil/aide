@@ -69,6 +69,8 @@ import {
   listEventTopics,
   dispatchEventToFlows,
   replayEventsThroughEval,
+  importWorkflowFile,
+  type ImportFormat,
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
@@ -647,6 +649,31 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "import") {
+    const fileArg = sub;
+    if (!fileArg) throw new Error("Usage: aide import <workflow.json> [--format n8n|flowise] [--write] [--json]");
+    const report = importWorkflowFile(projectDir, fileArg, {
+      format: typeof flags.format === "string" ? (flags.format as ImportFormat) : undefined,
+      id: typeof flags.id === "string" ? flags.id : undefined,
+      write: Boolean(flags.write),
+    });
+    if (asJson) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`Imported ${report.format} workflow "${report.sourceName}": ${report.converted.length} converted, ${report.approximated.length} approximated, ${report.unsupported.length} unsupported`);
+      if (report.requiredCredentials.length > 0) {
+        console.log(`  Credentials NOT imported (configure in SecretStore/env): ${report.requiredCredentials.join(", ")}`);
+      }
+      if (report.reviewRequired) {
+        console.log("  Note: Review generated code/stubs before executing.");
+      }
+      for (const f of report.generatedFiles) {
+        console.log(`  ${flags.write ? "Wrote" : "Preview"}: ${f.path}`);
+      }
+    }
     return;
   }
 

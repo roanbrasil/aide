@@ -68,6 +68,8 @@ import {
   listEventTopics,
   dispatchEventToFlows,
   replayEventsThroughEval,
+  importWorkflowJson,
+  type ImportFormat,
   type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
@@ -370,6 +372,23 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if ((pathname === "/api/import/preview" || pathname === "/api/import/apply") && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          workflow?: Record<string, unknown>;
+          format?: ImportFormat;
+          id?: string;
+        };
+        if (!body.workflow || typeof body.workflow !== "object") {
+          return sendJson(res, 400, { error: "workflow JSON object is required" });
+        }
+        const report = importWorkflowJson(projectDir, body.workflow, {
+          format: body.format,
+          id: body.id,
+          write: pathname === "/api/import/apply",
+        });
+        return sendJson(res, 200, report);
       }
 
       if (pathname === "/api/events/topics" && req.method === "GET") {

@@ -84,6 +84,7 @@ import {
   replayEventsThroughEval,
   diffReplayRuns,
   AGENT_BLOCK_CATALOG,
+  importWorkflowJson,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1761,6 +1762,88 @@ agent.connect("branch_b", "safety_gate")
       const blockedRun = await runAgentGraph(project, undefined, { fail_guard: true });
       assert.equal(blockedRun.status, "failed");
       assert.match(blockedRun.error ?? "", /Guardrail failed \(no_pii\)/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("imports n8n and Flowise workflows with gap reports, zero copied credentials, and review markers (#130)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-import-130-"));
+    try {
+      // 1. Representative n8n export
+      const n8nExport = {
+        name: "Claim Alert Pipeline",
+        nodes: [
+          { id: "1", name: "Webhook", type: "n8n-nodes-base.webhook", position: [100, 120] },
+          { id: "2", name: "High Value Check", type: "n8n-nodes-base.if", position: [340, 120] },
+          {
+            id: "3",
+            name: "Notify Slack",
+            type: "n8n-nodes-base.slack",
+            position: [580, 120],
+            credentials: { slackApi: { id: "cred-1", name: "Prod Slack" } },
+          },
+          { id: "4", name: "Mystery Custom", type: "n8n-nodes-community.proprietaryWidget", position: [800, 120] },
+        ],
+        connections: {
+          Webhook: { main: [[{ node: "High Value Check" }]] },
+          "High Value Check": { main: [[{ node: "Notify Slack" }], []] },
+        },
+      };
+
+      const n8nReport = importWorkflowJson(tmpDir, n8nExport, { write: true });
+      assert.equal(n8nReport.format, "n8n");
+      assert.equal(n8nReport.converted.length, 3);
+      assert.equal(n8nReport.unsupported.length, 1);
+      assert.deepEqual(n8nReport.requiredCredentials, ["n8n:slackApi"]);
+      assert.equal(fs.existsSync(path.join(tmpDir, "flows/claim-alert-pipeline.yaml")), true);
+      assert.doesNotMatch(n8nReport.generatedFiles[0].content, /cred-1/);
+
+      // 2. Representative Flowise export
+      const flowiseExport = {
+        name: "Claims RAG Assistant",
+        nodes: [
+          {
+            id: "retriever_0",
+            position: { x: 80, y: 100 },
+            data: { label: "Policy Retriever", category: "Retrievers", inputs: { openAIApiKey: "sk-should-never-copy" } },
+          },
+          {
+            id: "chatOpenAI_0",
+            position: { x: 340, y: 100 },
+            data: { label: "Chat Model", category: "Chat Models", credential: "openai-prod" },
+          },
+          {
+            id: "customTool_0",
+            position: { x: 600, y: 100 },
+            data: { label: "Legacy Lookup", category: "Custom Tools", inputs: { func: "return 42;" } },
+          },
+        ],
+        edges: [
+          { source: "retriever_0", target: "chatOpenAI_0" },
+          { source: "chatOpenAI_0", target: "customTool_0" },
+        ],
+      };
+
+      const flowiseReport = importWorkflowJson(tmpDir, flowiseExport, { write: true });
+      assert.equal(flowiseReport.format, "flowise");
+      assert.equal(flowiseReport.converted.length, 2);
+      assert.equal(flowiseReport.approximated.length, 1);
+      assert.equal(flowiseReport.reviewRequired, true);
+      assert.ok(flowiseReport.requiredCredentials.includes("flowise:openai-prod"));
+      assert.ok(flowiseReport.requiredCredentials.includes("flowise:Policy Retriever:openAIApiKey"));
+      // Credentials are NEVER copied into generated Python code
+      const pyContent = flowiseReport.generatedFiles[0].content;
+      assert.doesNotMatch(pyContent, /sk-should-never-copy/);
+      assert.match(pyContent, /# REVIEW REQUIRED:/);
+
+      // Generated Python parses cleanly with AIDE's Agent Graph parser
+      const parsedGraph = parseAgentGraphFromSource(
+        { id: "claims-rag", name: "Claims RAG", entry: "agents/claims_rag_assistant.py", runtime: "python" },
+        pyContent
+      );
+      assert.equal(parsedGraph.nodes.length, 3);
+      assert.equal(parsedGraph.edges.length, 2);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
