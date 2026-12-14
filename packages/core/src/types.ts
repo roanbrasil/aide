@@ -11,6 +11,7 @@ export interface AideManifest {
   name: string;
   version: string;
   description?: string;
+  mode?: string | string[];
   client?: {
     name?: string;
     environment?: "air-gapped" | "vpc" | "hybrid" | "cloud";

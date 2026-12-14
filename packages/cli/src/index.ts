@@ -70,6 +70,11 @@ import {
   dispatchEventToFlows,
   replayEventsThroughEval,
   importWorkflowFile,
+  PROJECT_MODES,
+  inferProjectModes,
+  resolveEffectiveModeConfig,
+  setProjectMode,
+  type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
   type SecuritySeverity,
@@ -649,6 +654,29 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "mode") {
+    if (sub === "list") {
+      const list = Object.values(PROJECT_MODES);
+      if (asJson) console.log(JSON.stringify({ modes: list }, null, 2));
+      else for (const m of list) console.log(`  ${m.id.padEnd(11)} ${m.name} — ${m.description}`);
+      return;
+    }
+    if (sub === "set" && arg3) {
+      const ids = arg3.split(",").map((s) => s.trim()) as ProjectModeId[];
+      const saved = setProjectMode(projectDir, ids);
+      const effective = resolveEffectiveModeConfig(saved);
+      if (asJson) console.log(JSON.stringify(effective, null, 2));
+      else console.log(`Project mode set to: ${saved.join(", ")} (workspaces: ${effective.workspaces.join(", ")})`);
+      return;
+    }
+    const project = loadAideProject(projectDir);
+    const modes = inferProjectModes(project);
+    const effective = resolveEffectiveModeConfig(modes, { showAll: Boolean(flags["show-all"]) });
+    if (asJson) console.log(JSON.stringify(effective, null, 2));
+    else console.log(`Active mode(s): ${effective.modes.join(", ")}\nWorkspaces: ${effective.workspaces.join(", ")}\nCanvas: ${effective.showAgentCanvas ? "on" : "off"} · Flows: ${effective.showFlows ? "on" : "off"}`);
     return;
   }
 
