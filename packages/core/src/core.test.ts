@@ -1675,6 +1675,19 @@ rl.on("line", (line) => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("split snippet reports a clear message when data/all.csv is missing (#143)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-split-snippet-"));
+    try {
+      const added = addSnippet(tmpDir, "split");
+      const run = await runFile(tmpDir, added);
+      assert.notEqual(run.code, 0);
+      assert.match(run.stdout, /Input CSV not found: 'data\/all\.csv'/);
+      assert.doesNotMatch(run.stderr, /Traceback/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("sample projects", () => {
