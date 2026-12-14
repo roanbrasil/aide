@@ -284,16 +284,25 @@ for epoch in range(3):
     file: "split_data.py",
     requires: [],
     code: `import csv
+import os
 import random
+import sys
 
-with open("data/all.csv", newline="") as handle:
+input_path = sys.argv[1] if len(sys.argv) > 1 else "data/all.csv"
+if not os.path.exists(input_path):
+    print(f"Input CSV not found: '{input_path}'. Create it or pass a path: python {sys.argv[0]} path/to/file.csv")
+    sys.exit(1)
+
+with open(input_path, newline="") as handle:
     header, *rows = list(csv.reader(handle))
 random.Random(42).shuffle(rows)
 cut = int(len(rows) * 0.8)
+out_dir = os.path.dirname(input_path) or "."
 for name, part in (("train", rows[:cut]), ("test", rows[cut:])):
-    with open(f"data/{name}.csv", "w", newline="") as handle:
+    out_path = os.path.join(out_dir, f"{name}.csv")
+    with open(out_path, "w", newline="") as handle:
         csv.writer(handle).writerows([header, *part])
-    print(name, len(part))
+    print(out_path, len(part))
 `,
   },
   {

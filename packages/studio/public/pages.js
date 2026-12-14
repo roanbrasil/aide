@@ -24,6 +24,11 @@ export function markdown(text) {
     } else if (/^#{1,3} /.test(line)) {
       const level = line.indexOf(" ");
       out.append(h(`h${level}`, {}, inline(line.slice(level + 1))));
+    } else if (/^>\s?/.test(line)) {
+      const quote = [];
+      for (; i < lines.length && /^>\s?/.test(lines[i]); i++) quote.push(lines[i].replace(/^>\s?/, ""));
+      i--;
+      out.append(h("blockquote", {}, quote.map((q) => h("p", {}, inline(q)))));
     } else if (/^\s*([-*]|\d+\.) /.test(line)) {
       const list = h(/^\s*\d/.test(line) ? "ol" : "ul");
       for (; i < lines.length && /^\s*([-*]|\d+\.) /.test(lines[i]); i++) list.append(h("li", {}, inline(lines[i].replace(/^\s*([-*]|\d+\.) /, ""))));

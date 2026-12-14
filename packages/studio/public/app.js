@@ -762,7 +762,7 @@ function drawCanvas() {
       }),
       toolbar: [
         button([icon("plus", 12), "Add block"], guard(() => addNode())),
-        button([icon("play", 12), "Run agent"], guard(() => commands.agent())),
+        ...(state.view === "split" ? [] : [button([icon("play", 12), "Run agent"], guard(() => commands.agent()))]),
       ],
     }
   );
@@ -1013,7 +1013,7 @@ function renderBuildBar() {
   const option = (value, iconName, label) => h("button", { class: state.view === value ? "on" : "", onclick: guard(() => setView(value)) }, icon(iconName, 13), label);
   const items = [
     h("div", { class: "segmented" }, option("visual", "eye", "Visual"), option("split", "split", "Split"), option("code", "code", "Code")),
-    h("span", { class: "dim small" }, state.view === "code" ? "Editing files" : state.canvas === "flow" ? `Flow · ${flow()?.name ?? ""}` : `Agent · ${graph()?.agentId ?? "none"}`),
+    h("span", { class: "dim small", style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:96px;max-width:260px;" }, state.view === "code" ? (state.active || "No file open") : state.canvas === "flow" ? `Flow · ${flow()?.name ?? ""}` : `Agent · ${graph()?.agentId ?? "none"}`),
     h("span", { class: "spacer" }),
     ...(state.view !== "visual" && /\.(py|rs)$/.test(state.active ?? "") ? [
       /\.rs$/.test(state.active) ? button("Check crate", () => commands.check(state.active)) : null,
@@ -1326,7 +1326,25 @@ function assistantPanel() {
   const logEl = h(
     "div",
     { class: "chat-log" },
-    state.chat.length ? state.chat.map((m) => h("div", { class: `msg ${m.role}` }, m.content || (state.chatBusy && m.role === "assistant" ? "…" : ""))) : h("div", { class: "dim small" }, "Streaming AI Assistant with #file, #symbol, #problems, multimodal images, and transcripts saved to .aide/runs/chat/."),
+    state.chat.length
+      ? state.chat.map((m) =>
+          m.role === "error"
+            ? h(
+                "div",
+                { class: "msg error" },
+                h("div", {}, m.content),
+                /(ENOTFOUND|ECONNREFUSED|fetch failed|not reachable|HTTP 502|No models)/i.test(m.content)
+                  ? h(
+                      "div",
+                      { class: "row small", style: "margin-top:6px;gap:6px;" },
+                      h("span", { class: "dim" }, "The configured model endpoint could not be reached."),
+                      button("Open Models", () => { state.right = "models"; renderRight(); }, "primary")
+                    )
+                  : null
+              )
+            : h("div", { class: `msg ${m.role}` }, m.content || (state.chatBusy && m.role === "assistant" ? "…" : ""))
+        )
+      : h("div", { class: "dim small" }, "Streaming AI Assistant with #file, #symbol, #problems, multimodal images, and transcripts saved to .aide/runs/chat/."),
     state.chatBusy && !state.chat[state.chat.length - 1]?.content ? h("div", { class: "msg tool" }, "Streaming…") : null
   );
   requestAnimationFrame(() => (logEl.scrollTop = logEl.scrollHeight));
