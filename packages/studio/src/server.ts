@@ -69,6 +69,11 @@ import {
   dispatchEventToFlows,
   replayEventsThroughEval,
   importWorkflowJson,
+  PROJECT_MODES,
+  inferProjectModes,
+  resolveEffectiveModeConfig,
+  setProjectMode,
+  type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
   type ChatImageAttachment,
@@ -372,6 +377,26 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/modes" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const active = inferProjectModes(project);
+        const showAll = urlObj.searchParams.get("showAll") === "true";
+        return sendJson(res, 200, {
+          available: Object.values(PROJECT_MODES),
+          effective: resolveEffectiveModeConfig(active, { showAll }),
+        });
+      }
+
+      if (pathname === "/api/mode" && req.method === "PUT") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { mode?: ProjectModeId | ProjectModeId[]; showAll?: boolean };
+        if (!body.mode) return sendJson(res, 400, { error: "mode is required" });
+        const saved = setProjectMode(projectDir, body.mode);
+        return sendJson(res, 200, {
+          modes: saved,
+          effective: resolveEffectiveModeConfig(saved, { showAll: body.showAll === true }),
+        });
       }
 
       if ((pathname === "/api/import/preview" || pathname === "/api/import/apply") && req.method === "POST") {

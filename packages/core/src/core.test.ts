@@ -85,6 +85,9 @@ import {
   diffReplayRuns,
   AGENT_BLOCK_CATALOG,
   importWorkflowJson,
+  inferProjectModes,
+  resolveEffectiveModeConfig,
+  setProjectMode,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1844,6 +1847,38 @@ agent.connect("branch_b", "safety_gate")
       );
       assert.equal(parsedGraph.nodes.length, 3);
       assert.equal(parsedGraph.edges.length, 2);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("infers, combines, and switches project modes without touching non-manifest files (#124)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-modes-124-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+      const inferred = inferProjectModes(project);
+      assert.ok(inferred.includes("agent"));
+
+      // ML mode hides agent canvas and flows
+      const mlCfg = resolveEffectiveModeConfig(["ml"]);
+      assert.equal(mlCfg.showAgentCanvas, false);
+      assert.equal(mlCfg.showFlows, false);
+      assert.equal(mlCfg.defaultView, "code");
+
+      // Combining agent + rag includes both capabilities
+      const combined = resolveEffectiveModeConfig(["agent", "rag"]);
+      assert.equal(combined.showAgentCanvas, true);
+      assert.equal(combined.showFlows, true);
+      assert.ok(combined.workspaces.includes("board"));
+
+      // Switching mode updates aide.yaml and passes schema validation
+      const agentBefore = fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8");
+      setProjectMode(tmpDir, ["agent", "rag"]);
+      assert.equal(validateAideProject(tmpDir).valid, true);
+      const reloaded = loadAideProject(tmpDir);
+      assert.deepEqual(inferProjectModes(reloaded), ["agent", "rag"]);
+      assert.equal(fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8"), agentBefore);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
