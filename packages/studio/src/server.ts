@@ -66,6 +66,8 @@ import {
   publishEvent,
   readTopicEvents,
   listEventTopics,
+  dispatchEventToFlows,
+  replayEventsThroughEval,
   type BoardColumn,
   type ChatImageAttachment,
   type RuntimeGuardRule,
@@ -372,6 +374,37 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/events/topics" && req.method === "GET") {
         return sendJson(res, 200, { topics: await listEventTopics(loadAideProject(projectDir), { registry }) });
+      }
+
+      if (pathname === "/api/events/dispatch" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          topic?: string;
+          payload?: unknown;
+          contractId?: string;
+          source?: string;
+        };
+        if (!body.topic) return sendJson(res, 400, { error: "topic is required" });
+        const result = await dispatchEventToFlows(loadAideProject(projectDir), body.topic, body.payload ?? {}, {
+          contractId: body.contractId,
+          source: body.source ?? "studio",
+          registry,
+        });
+        return sendJson(res, result.ok ? 200 : 422, result);
+      }
+
+      if (pathname === "/api/events/replay" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          source?: string;
+          agentId?: string;
+          limit?: number;
+        };
+        if (!body.source) return sendJson(res, 400, { error: "source (topic or jsonl path) is required" });
+        const report = await replayEventsThroughEval(loadAideProject(projectDir), body.source, {
+          agentId: body.agentId,
+          limit: body.limit,
+          registry,
+        });
+        return sendJson(res, 200, report);
       }
 
       if (pathname === "/api/events/publish" && req.method === "POST") {

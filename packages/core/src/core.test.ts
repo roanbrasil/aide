@@ -79,6 +79,10 @@ import {
   publishEvent,
   readTopicEvents,
   listEventTopics,
+  validateEventAgainstContract,
+  dispatchEventToFlows,
+  replayEventsThroughEval,
+  diffReplayRuns,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1581,6 +1585,92 @@ rl.on("line", (line) => {
       const events = await readTopicEvents(project, "claims.triaged", { limit: 10, registry });
       assert.equal(events.length, 1);
       assert.equal(events[0].source, "claims-agent");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("validates event contracts, triggers event_topic flows (#163), and replays streams through aide eval (#164)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-eda-replay-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+
+      // 1. Contract validation + PII field redaction (#163)
+      const invalidCheck = validateEventAgainstContract(project, "claim-record", { policy_id: "POL-1" });
+      assert.equal(invalidCheck.valid, false);
+      assert.ok(invalidCheck.errors.length > 0);
+
+      const validCheck = validateEventAgainstContract(project, "claim-record", {
+        claim_id: "CLM-777",
+        policy_id: "POL-1001",
+        status: "escalated",
+        claimant_ssn: "123-45-6789",
+      });
+      assert.equal(validCheck.valid, true);
+      assert.deepEqual(validCheck.piiFieldsRedacted, ["claimant_ssn"]);
+      assert.equal(
+        (validCheck.redactedPayload as Record<string, string>).claimant_ssn,
+        "[REDACTED:CONTRACT_PII:claimant_ssn]"
+      );
+
+      // 2. Event-driven flow trigger on topic "claims.triaged"
+      project.flows.push({
+        apiVersion: "aide/v1",
+        id: "claims-event-listener",
+        name: "Claims Event Listener",
+        trigger: { type: "event_topic", config: { topic: "claims.triaged" } },
+        nodes: [
+          { id: "t1", type: "trigger", label: "On claims.triaged" },
+          { id: "a1", type: "action", label: "Notify Ops", action: "log" },
+        ],
+        edges: [{ from: "t1", to: "a1" }],
+      });
+
+      const dispatched = await dispatchEventToFlows(
+        project,
+        "claims.triaged",
+        { claim_id: "CLM-777", policy_id: "POL-1001", status: "escalated", claimant_ssn: "123-45-6789" },
+        { contractId: "claim-record" }
+      );
+      assert.equal(dispatched.ok, true);
+      assert.equal(dispatched.triggeredFlows.length, 1);
+      assert.equal(dispatched.triggeredFlows[0].flowId, "claims-event-listener");
+      assert.equal(dispatched.triggeredFlows[0].status, "completed");
+
+      // 3. Event replay & time-travel diff (#164)
+      await publishEvent(project, "claims.incoming", {
+        claim_id: "CLM-100",
+        policy_id: "POL-2024-8891",
+        damage_estimate: 1200,
+        description: "Windshield replacement",
+      });
+      await publishEvent(project, "claims.incoming", {
+        claim_id: "CLM-101",
+        policy_id: "LEGACY-POL-4421",
+        damage_estimate: 8500,
+        description: "Front bumper collision",
+      });
+
+      const replay1 = await replayEventsThroughEval(project, "claims.incoming");
+      assert.equal(replay1.total, 2);
+      assert.equal(replay1.passed, 2);
+      assert.equal(replay1.policyViolations, 0);
+      assert.ok(replay1.savedTo);
+
+      // Simulate candidate replay with one regression to verify diffReplayRuns
+      const syntheticCandidate = {
+        ...replay1,
+        replayId: "replay_candidate",
+        passed: 1,
+        failed: 1,
+        passRate: 0.5,
+        outcomes: replay1.outcomes.map((o, idx) => (idx === 1 ? { ...o, passed: false } : o)),
+      };
+      const diff = diffReplayRuns(replay1, syntheticCandidate);
+      assert.equal(diff.passRateDelta, -0.5);
+      assert.equal(diff.regressions.length, 1);
+      assert.equal(diff.improvements.length, 0);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
