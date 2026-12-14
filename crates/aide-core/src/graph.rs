@@ -8,7 +8,26 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
-const VALID_KINDS: [&str; 5] = ["model", "tool", "router", "memory", "human_in_loop"];
+const VALID_KINDS: [&str; 18] = [
+    "model",
+    "tool",
+    "router",
+    "memory",
+    "human_in_loop",
+    "loop",
+    "parallel",
+    "condition",
+    "subagent",
+    "harness",
+    "planner",
+    "supervisor",
+    "retriever",
+    "schema",
+    "transform",
+    "guardrail",
+    "judge",
+    "pii_redact",
+];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Position {

@@ -779,7 +779,20 @@ async function addNode(preset = {}) {
   if (!g) return toast("This project has no agent yet", "err");
   const result = await dialog("Add block", (done) => {
     const label = h("input", { placeholder: "e.g. Human Review", value: preset.kind ? KINDS[preset.kind].label : "" });
-    const kind = h("select", {}, ["model", "tool", "router", "memory", "human_in_loop"].map((k) => h("option", { value: k, selected: k === preset.kind }, KINDS[k].label)));
+    const groups = ["Control", "Agents", "Data", "Safety"];
+    const kind = h(
+      "select",
+      {},
+      groups.map((grp) =>
+        h(
+          "optgroup",
+          { label: grp },
+          Object.entries(KINDS)
+            .filter(([, meta]) => meta.group === grp)
+            .map(([k, meta]) => h("option", { value: k, selected: k === preset.kind }, meta.label))
+        )
+      )
+    );
     const from = h("select", {}, [h("option", { value: "" }, "(not connected)"), ...g.nodes.map((n, i) => h("option", { value: n.id, selected: i === g.nodes.length - 1 }, n.label))]);
     const submit = () => done({ label: label.value.trim() || "New node", kind: kind.value, from: from.value });
     label.addEventListener("keydown", (e) => e.key === "Enter" && submit());

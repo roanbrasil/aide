@@ -8,6 +8,19 @@ const VALID_KINDS = new Set<AgentNodeKind>([
   "router",
   "memory",
   "human_in_loop",
+  "loop",
+  "parallel",
+  "condition",
+  "subagent",
+  "harness",
+  "planner",
+  "supervisor",
+  "retriever",
+  "schema",
+  "transform",
+  "guardrail",
+  "judge",
+  "pii_redact",
 ]);
 
 function parseAttrMap(raw: string): Record<string, string> {

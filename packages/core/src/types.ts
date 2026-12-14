@@ -132,7 +132,25 @@ export interface DataContract {
 
 // --- Agent Graph (Bidirectional Code <-> Canvas) ---
 
-export type AgentNodeKind = "model" | "tool" | "router" | "memory" | "human_in_loop";
+export type AgentNodeKind =
+  | "model"
+  | "tool"
+  | "router"
+  | "memory"
+  | "human_in_loop"
+  | "loop"
+  | "parallel"
+  | "condition"
+  | "subagent"
+  | "harness"
+  | "planner"
+  | "supervisor"
+  | "retriever"
+  | "schema"
+  | "transform"
+  | "guardrail"
+  | "judge"
+  | "pii_redact";
 
 export interface AgentGraphNode {
   id: string;
