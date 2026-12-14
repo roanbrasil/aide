@@ -41,6 +41,7 @@ export * from "./autopilot/engine.js";
 export * from "./events/bus.js";
 export * from "./events/dispatch.js";
 export * from "./events/replay.js";
+export * from "./importers/index.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";
