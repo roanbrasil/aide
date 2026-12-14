@@ -1,6 +1,6 @@
 {
   "name": "aide-desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AIDE — Native Electron Desktop IDE for Forward Deployed Engineers (Community Edition)",
   "homepage": "https://github.com/roanbrasil/aide",
   "author": "Roan Brasil Monteiro <roanbrasil@gmail.com>",
@@ -31,7 +31,9 @@
       {
         "from": "vendor",
         "to": "app/vendor",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "../../assets/aide-icon.png",
@@ -40,7 +42,11 @@
       {
         "from": "../../examples/insurance-claims-agent",
         "to": "examples/insurance-claims-agent",
-        "filter": ["**/*", "!.aide/**", "!deploy/bundles/**"]
+        "filter": [
+          "**/*",
+          "!.aide/**",
+          "!deploy/bundles/**"
+        ]
       }
     ],
     "linux": {
@@ -49,24 +55,61 @@
       "category": "Development;IDE;",
       "synopsis": "Artificial Intelligent Development Environment for Forward Deployed Engineers",
       "target": [
-        { "target": "dir", "arch": ["x64"] },
-        { "target": "AppImage", "arch": ["x64"] },
-        { "target": "deb", "arch": ["x64"] }
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "../../assets/aide-icon.png",
       "target": [
-        { "target": "dmg", "arch": ["arm64", "x64"] },
-        { "target": "zip", "arch": ["arm64", "x64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
       ]
     },
     "win": {
       "icon": "../../assets/aide-icon.png",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "nsis": {
