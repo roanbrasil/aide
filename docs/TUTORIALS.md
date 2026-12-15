@@ -107,3 +107,27 @@ aide board claim TASK-001 --agent claims-builder --project examples/insurance-cl
 aide complete agents/claims_agent.py --line 10 --project examples/insurance-claims-agent
 aide autopilot start "Add fraud threshold guardrail" --project examples/insurance-claims-agent
 ```
+
+### Event-Driven Agents, Importers, Modes, Specs, Local History, Publish & Delivery (`v0.3`–`v0.4`)
+
+```bash
+# Event-Driven Architecture (EDA): publish, contract-validated dispatch, and replay evals
+aide events publish claims.triaged '{"claim_id":"CLM-1","status":"escalated"}' --project examples/insurance-claims-agent
+aide events dispatch claims.triaged '{"claim_id":"CLM-1","policy_id":"POL-1","status":"escalated"}' --contract claim-record --project examples/insurance-claims-agent
+aide events replay claims.triaged --project examples/insurance-claims-agent
+
+# Import n8n or Flowise workflows (credentials stripped, mapping report printed)
+aide import ./workflow.json --write --project examples/insurance-claims-agent
+
+# Project Modes & Spec-Driven Development
+aide mode show --project examples/insurance-claims-agent
+aide spec list --project examples/insurance-claims-agent
+aide spec trace legacy-policy-normalization --project examples/insurance-claims-agent
+
+# Local History (independent of git), Publish Web App & Delivery Pipeline
+aide history list --project examples/insurance-claims-agent
+aide publish --mode form --project examples/insurance-claims-agent
+aide deliver test --project examples/insurance-claims-agent
+aide deliver promote --approver "release-manager" --project examples/insurance-claims-agent
+aide deliver ci github --project examples/insurance-claims-agent
+```

@@ -197,6 +197,20 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Custom Assistants, Agent Squads & Git-First Kanban Board (`F6`)**: Define `@name` assistants in `agents/assistants/*.yaml`, squads in `agents/squads/*.yaml`, and coordinate tasks on `.aide/board.yaml` with race-free atomic claims, DAG `dependsOn` checks, and human review gates (`aide assistant`, `aide squad`, `aide board`, plus the **Board** workspace in Studio/Desktop).
 - **Tab Inline Completion (`F8`)**: Local-first cancellable FIM completion (`<300ms` latency budget, prefix cache) in Monaco, VS Code, and CLI (`aide complete`).
 - **Autopilot (`F9`)**: Spec + plan generation (`docs/specs/`), parallel agents in isolated `git worktree`s, pause / take-over / hand-back controls, and strict protection against ever pushing to `main` (`aide autopilot`).
+- **Browser Preview & Voice Input (`F10`)**: Sandboxed localhost preview with `#element:<selector>` context injection and push-to-talk voice input in Studio & Desktop.
+
+---
+
+## Event-Driven Agents, Visual Blocks, Importers & Delivery (`v0.3`–`v0.4`)
+
+- **Event-Driven Architecture (`#162`, `#163`, `#164`)**: Pluggable `EventBusProvider` in `PluginRegistry` (air-gap durable JSONL logs in `.aide/runs/events/<topic>.jsonl` with automatic PII redaction), typed `contracts/*.yaml` validation + `event_topic` triggers in `flows/*.yaml`, and time-travel stream replay evals (`aide events topics|publish|tail|dispatch|replay`).
+- **18 Agent Graph Blocks (`#154`)**: Lossless Python/TS/Rust canvas ↔ code sync across **Control** (`router`, `condition`, `loop` with `max_iterations`, `parallel` concurrent fan-out & join), **Agents** (`model`, `tool`, `subagent`, `harness`, `planner`, `supervisor`), **Data** (`memory`, `retriever`, `schema`, `transform`), and **Safety** (`guardrail`, `judge`, `pii_redact`, `human_in_loop`).
+- **Workflow Importers (`#130`)**: Convert exported **n8n** JSON → `flows/<id>.yaml` and **Flowise** JSON → Python `@aide.node(...)` Agent Graphs with structured mapping reports (`converted`, `approximated`, `unsupported`, `requiredCredentials`), zero copied secrets, and `# REVIEW REQUIRED` markers (`aide import`).
+- **Data-Driven Project Modes (`#124`)**: Declare `mode` in `aide.yaml` (`agent`, `rag`, `ml`, `dl`, `notebook`, `code`, `media`, `governance`, `blank`, or combinations like `["agent", "rag"]`) to adapt workspaces and tools without touching project files (`aide mode list|show|set`).
+- **Spec-Driven Development (`#125`)**: Plain-Markdown `specs/<feature>/requirements.md`, `design.md`, and `tasks.md` with stable IDs (`REQ-*`, `AC-*`, `TASK-*`), traceability matrix, spec-to-code drift detection, and criteria-to-eval JSONL generation (`aide spec list|init|trace|to-evals`).
+- **Local History Independent of Git (`#128`)**: Content-addressed SHA-256 snapshots stored outside the project (`~/.local/share/aide/history/`), automatic secret exclusion (`.env*`, keys, credentials), restore after file deletion, named checkpoints, and auto-snapshot on Studio save (`aide history list|snapshot|restore`).
+- **Publish Agent as Web App (`#129`)**: Schema-driven interactive form or chat web app (`GET /app` live preview + standalone bundle export) with 👍/👎 feedback routed straight into AIDE's `AnnotationQueue` (`aide publish`).
+- **Delivery Pipeline (`#136`)**: End-to-end `local → test → production` delivery with release-gate enforcement, immutable SHA-256 artifact promotion (never rebuilds between test and production), mandatory named approver, 1-step rollback, GitHub Actions/GitLab CI generation, and `systemd`/`launchd` service generators (`aide deliver status|test|promote|rollback|ci|service`).
 
 ---
 
@@ -204,11 +218,13 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 
 | Package | Description |
 | :--- | :--- |
-| [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync, Eval runner, Policy engine, Flow engine, Hook engine, Deploy packager, and public Plugin API |
-| [`@aide-ide/cli`](packages/cli) | Headless `aide` CLI for CI/CD and air-gapped client environments |
-| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive 6-phase Visual IDE (Agent Graph Canvas, Automation Flow Canvas, Code Editor, Integrated Terminal) |
-| [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, CLI commands, and embedded AIDE Studio webview |
-| [`examples/insurance-claims-agent`](examples/insurance-claims-agent) | Complete FDE reference project with 12 discovered client systems, 50-case eval dataset, PII guardrails, Jira/Slack hooks, and VPC deploy target |
+| [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync (18 blocks), Eval runner, Policy & Security scanners, Flow/Hook/Event Bus engines, Importers, Specs, Local History, Published Web Apps, Delivery Pipeline, AI Assistant layer, and public `PluginRegistry` |
+| [`@aide-ide/cli`](packages/cli) | Headless `aide` CLI with 100% parity for CI/CD and air-gapped client environments |
+| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive Visual IDE (Agent Graph Canvas, Automation Flow Canvas, Board/Squads/Autopilot, Monaco Editor + Tab FIM, Streaming AI Assistant, Published App `/app`, Integrated Terminal) |
+| [`packages/desktop`](packages/desktop) | Native Electron Desktop IDE with automated Linux (`.AppImage`, `.deb`), macOS (`.dmg`, `.zip`), and Windows (`.exe`) installers |
+| [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, native AI Chat panel, Tab FIM `InlineCompletionItemProvider`, and embedded AIDE Studio webview |
+| [`crates/`](crates) | Rust parity engine (`aide-core`, `aide-cli`) validating schemas, graphs, and guardrails in lockstep via `scripts/parity.mjs` |
+| [`examples/insurance-claims-agent`](examples/insurance-claims-agent) | Complete FDE reference project with 12 discovered client systems, 50-case eval dataset, PII guardrails, Jira/Slack hooks, MCP config, Custom Assistants, Agent Squad, Kanban Board, Feature Spec, and VPC deploy target |
 
 ---
 
