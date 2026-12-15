@@ -98,6 +98,9 @@ import {
   restoreFileSnapshot,
   createLocalCheckpoint,
   restoreLocalCheckpoint,
+  generatePublishedAppHtml,
+  recordPublishedAppFeedback,
+  exportPublishedAppBundle,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1970,6 +1973,40 @@ agent.connect("branch_b", "safety_gate")
     } finally {
       fs.rmSync(tmpProject, { recursive: true, force: true });
       fs.rmSync(tmpStore, { recursive: true, force: true });
+    }
+  });
+
+  it("publishes an agent as a schema-driven web app and routes feedback to AnnotationQueue (#129)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-publish-129-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+      const { html, fields, agentId } = generatePublishedAppHtml(project, { mode: "form" });
+      assert.equal(agentId, "claims-agent");
+      assert.ok(fields.some((f) => f.name === "claim_id"));
+      assert.ok(fields.some((f) => f.name === "status" && f.type === "enum"));
+      assert.match(html, /name="claim_id"/);
+      assert.match(html, /<select name="status"/);
+      assert.match(html, /\/api\/publish\/feedback/);
+
+      const exported = exportPublishedAppBundle(project, { outDir: "deploy/app/test-out" });
+      assert.equal(fs.existsSync(path.join(tmpDir, "deploy/app/test-out/index.html")), true);
+      assert.equal(fs.existsSync(path.join(tmpDir, "deploy/app/test-out/manifest.json")), true);
+      assert.equal(exported.files.length, 2);
+
+      // Feedback flows straight into AnnotationQueue
+      const ann = recordPublishedAppFeedback(tmpDir, {
+        agentId: "claims-agent",
+        input: { policy_id: "POL-1" },
+        output: { status: "escalated" },
+        rating: "negative",
+        note: "Should approve standard deductible",
+      });
+      assert.equal(ann.candidate, true);
+      const queue = new AnnotationQueue(tmpDir);
+      assert.ok(queue.list().some((i) => i.id === ann.id));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

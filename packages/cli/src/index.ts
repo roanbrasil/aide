@@ -81,6 +81,7 @@ import {
   snapshotFile,
   listLocalHistory,
   restoreFileSnapshot,
+  exportPublishedAppBundle,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -661,6 +662,18 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "publish") {
+    const project = loadAideProject(projectDir);
+    const res = exportPublishedAppBundle(project, {
+      agentId: typeof flags.agent === "string" ? flags.agent : undefined,
+      mode: flags.mode === "chat" ? "chat" : "form",
+      outDir: typeof flags.out === "string" ? flags.out : undefined,
+    });
+    if (asJson) console.log(JSON.stringify(res, null, 2));
+    else console.log(`Published app bundle for "${res.agentId}" -> ${res.outDir} (${res.files.join(", ")})`);
     return;
   }
 
