@@ -91,6 +91,8 @@ import {
   listManagedAgentTasks,
   detectTaskFileConflicts,
   discardManagedAgentTask,
+  buildDataLineageGraph,
+  findModelsUsingColumn,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -671,6 +673,25 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "lineage") {
+    const project = loadAideProject(projectDir);
+    const graph = buildDataLineageGraph(project);
+    if (typeof flags.column === "string") {
+      const models = findModelsUsingColumn(graph, flags.column);
+      if (asJson) console.log(JSON.stringify({ column: flags.column, models }, null, 2));
+      else console.log(`Models using column "${flags.column}": ${models.join(", ") || "(none)"}`);
+      return;
+    }
+    if (asJson) console.log(JSON.stringify(graph, null, 2));
+    else {
+      console.log(`Data Lineage: ${graph.nodes.length} node(s), ${graph.edges.length} edge(s)`);
+      for (const n of graph.nodes) {
+        console.log(`  [${n.kind}] ${n.label}${n.piiTags.length ? ` pii=[${n.piiTags.join(",")}]` : ""}${n.versionHash ? ` sha=${n.versionHash.slice(0, 10)}` : ""}`);
+      }
+    }
     return;
   }
 

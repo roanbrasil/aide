@@ -90,6 +90,8 @@ import {
   listManagedAgentTasks,
   detectTaskFileConflicts,
   discardManagedAgentTask,
+  buildDataLineageGraph,
+  findModelsUsingColumn,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -395,6 +397,12 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/lineage" && req.method === "GET") {
+        const graph = buildDataLineageGraph(loadAideProject(projectDir));
+        const col = urlObj.searchParams.get("column");
+        return sendJson(res, 200, col ? { column: col, models: findModelsUsingColumn(graph, col), graph } : graph);
       }
 
       if (pathname === "/api/agents-manager/tasks" && req.method === "GET") {
