@@ -101,6 +101,11 @@ import {
   generatePublishedAppHtml,
   recordPublishedAppFeedback,
   exportPublishedAppBundle,
+  deliverToTest,
+  promoteTestToProduction,
+  rollbackDeliveryEnvironment,
+  generateCiPipeline,
+  generateLocalServiceSpec,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -2005,6 +2010,53 @@ agent.connect("branch_b", "safety_gate")
       assert.equal(ann.candidate, true);
       const queue = new AnnotationQueue(tmpDir);
       assert.ok(queue.list().some((i) => i.id === ann.id));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("delivers immutable artifacts from local -> test -> production with named approver, 1-step rollback, and CI/service generators (#136)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-deliver-136-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+
+      // 1. Deliver v1 to test
+      const test1 = await deliverToTest(project, { actor: "alice" });
+      assert.equal(test1.ok, true);
+      assert.ok(test1.artifact?.sha256);
+
+      // 2. Promotion without named approver is blocked
+      const noApprover = promoteTestToProduction(tmpDir, "");
+      assert.equal(noApprover.ok, false);
+
+      // 3. Promotion with named approver promotes the EXACT same immutable artifact (no rebuild)
+      const prod1 = promoteTestToProduction(tmpDir, "bob-release-mgr");
+      assert.equal(prod1.ok, true);
+      assert.equal(prod1.artifact?.artifactId, test1.artifact?.artifactId);
+      assert.equal(prod1.artifact?.sha256, test1.artifact?.sha256);
+
+      // 4. Deliver v2 to test, promote to production, then 1-step rollback to v1
+      project.manifest.version = "0.2.0";
+      const test2 = await deliverToTest(project, { actor: "alice" });
+      assert.equal(test2.ok, true);
+      const prod2 = promoteTestToProduction(tmpDir, "bob-release-mgr");
+      assert.equal(prod2.ok, true);
+      assert.equal(prod2.artifact?.version, "0.2.0");
+
+      const rolled = rollbackDeliveryEnvironment(tmpDir, "production", "bob-release-mgr");
+      assert.equal(rolled.ok, true);
+      assert.equal(rolled.restoredArtifact?.artifactId, prod1.artifact?.artifactId);
+
+      // 5. CI pipeline & local service generators
+      const ghCi = generateCiPipeline(project, "github", false);
+      assert.equal(ghCi.path, ".github/workflows/aide-deliver.yml");
+      assert.match(ghCi.content, /@aide-ide\/cli deploy pack/);
+      const glCi = generateCiPipeline(project, "gitlab", false);
+      assert.equal(glCi.path, ".gitlab-ci.yml");
+      const svc = generateLocalServiceSpec(project, { platform: "systemd" });
+      assert.match(svc.unitName, /\.service$/);
+      assert.match(svc.content, /ExecStart=.*aide verify/);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
