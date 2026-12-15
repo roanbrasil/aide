@@ -28,6 +28,7 @@ export * from "./context/solo.js";
 export * from "./models/providers.js";
 export * from "./models/network.js";
 export * from "./models/client.js";
+export * from "./models/gateway.js";
 export * from "./connectors/check.js";
 export * from "./harness/files.js";
 export * from "./harness/agent.js";

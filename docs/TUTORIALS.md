@@ -131,3 +131,27 @@ aide deliver test --project examples/insurance-claims-agent
 aide deliver promote --approver "release-manager" --project examples/insurance-claims-agent
 aide deliver ci github --project examples/insurance-claims-agent
 ```
+
+### Agents Manager, Data Lineage, Co-worker, Dev Containers & Model Gateway (`v0.5`–`v0.6`)
+
+```bash
+# Parallel coding agents in isolated git worktrees & conflict detection
+aide agents list --project examples/insurance-claims-agent
+aide agents conflicts --project examples/insurance-claims-agent
+
+# Data Lineage & column-to-model impact analysis
+aide lineage --project examples/insurance-claims-agent
+
+# Co-worker templates & pause/resume kill-switch
+aide coworker templates
+aide coworker status --project examples/insurance-claims-agent
+
+# Dev Containers & reproducible air-gap environments
+aide devenv inspect --project examples/insurance-claims-agent
+
+# Model Gateway: routing, sensitivity local-only enforcement, cache & budget tracking
+aide gateway config --project examples/insurance-claims-agent
+aide gateway route --task chat --sensitivity restricted --project examples/insurance-claims-agent
+aide gateway usage --project examples/insurance-claims-agent
+aide gateway cache --project examples/insurance-claims-agent
+```

@@ -201,7 +201,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 
 ---
 
-## Event-Driven Agents, Visual Blocks, Importers & Delivery (`v0.3`–`v0.4`)
+## Event-Driven Agents, Visual Blocks, Importers & Delivery (`v0.3`–`v0.6`)
 
 - **Event-Driven Architecture (`#162`, `#163`, `#164`)**: Pluggable `EventBusProvider` in `PluginRegistry` (air-gap durable JSONL logs in `.aide/runs/events/<topic>.jsonl` with automatic PII redaction), typed `contracts/*.yaml` validation + `event_topic` triggers in `flows/*.yaml`, and time-travel stream replay evals (`aide events topics|publish|tail|dispatch|replay`).
 - **18 Agent Graph Blocks (`#154`)**: Lossless Python/TS/Rust canvas ↔ code sync across **Control** (`router`, `condition`, `loop` with `max_iterations`, `parallel` concurrent fan-out & join), **Agents** (`model`, `tool`, `subagent`, `harness`, `planner`, `supervisor`), **Data** (`memory`, `retriever`, `schema`, `transform`), and **Safety** (`guardrail`, `judge`, `pii_redact`, `human_in_loop`).
@@ -215,6 +215,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Feature Store & Data Lineage (`#131`)**: Point-in-time correct joins preventing future data leakage, SHA-256 dataset versioning, end-to-end `source → dataset → feature → model → deployment` lineage graph with automatic PII tag propagation, and column-to-model impact queries (`aide lineage [--column <name>]`).
 - **Co-worker Projects (`#135`)**: Templates for inbox triage, daily briefings, meeting scheduling, follow-ups, and ticket triage with explainable priority rules, action levels (`read_only`, `draft`, `act_after_approval`, `auto_limited`), prompt-injection defense on untrusted messages, dry-run mode, approval gates on sends/meetings/deletes, and one-click pause/revoke (`aide coworker templates|status|pause|resume`).
 - **Dev Containers & Reproducible Environments (`#133`)**: Inspect and generate `.devcontainer/devcontainer.json` with offline local image registry support, `--network=none` air-gap enforcement, lockfile SHA-256 hashing, and Docker/Podman command generation (`aide devenv inspect|init`).
+- **Model Gateway — Routing, Fallback, Cache & Budgets (`#106`)**: Git-versioned `.aide/gateway.yaml` routing by task type, input size, and sensitivity (`restricted` automatically forces local-only models); primary → fallback chains with retry rules and attempt traces; SHA-256 response cache and offline record/replay cassettes; per-run, per-day, and per-project hard-stop budgets with editable cost tables; and Ajv structured JSON output enforcement with repair retries (`aide gateway config|init|route|usage|cache`).
 
 ---
 
