@@ -88,6 +88,9 @@ import {
   rollbackDeliveryEnvironment,
   generateCiPipeline,
   generateLocalServiceSpec,
+  listManagedAgentTasks,
+  detectTaskFileConflicts,
+  discardManagedAgentTask,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -668,6 +671,26 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "agents") {
+    if (sub === "conflicts") {
+      const conflicts = detectTaskFileConflicts(projectDir);
+      if (asJson) console.log(JSON.stringify({ conflicts }, null, 2));
+      else if (conflicts.length === 0) console.log("No file conflicts across parallel agent tasks.");
+      else for (const c of conflicts) console.log(`  CONFLICT ${c.file}: tasks [${c.taskIds.join(", ")}]`);
+      return;
+    }
+    if (sub === "discard" && arg3) {
+      const t = discardManagedAgentTask(projectDir, arg3);
+      console.log(asJson ? JSON.stringify(t, null, 2) : `Discarded ${t.id} (working tree untouched)`);
+      return;
+    }
+    const tasks = listManagedAgentTasks(projectDir);
+    if (asJson) console.log(JSON.stringify({ tasks }, null, 2));
+    else if (tasks.length === 0) console.log("No managed parallel agent tasks.");
+    else for (const t of tasks) console.log(`  [${t.status}] ${t.id} (@${t.agentId}) ${t.title} files=${t.artifacts.touchedFiles.length}`);
     return;
   }
 

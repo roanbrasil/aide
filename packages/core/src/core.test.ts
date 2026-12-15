@@ -106,6 +106,9 @@ import {
   rollbackDeliveryEnvironment,
   generateCiPipeline,
   generateLocalServiceSpec,
+  runManagedAgentTask,
+  detectTaskFileConflicts,
+  discardManagedAgentTask,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -2057,6 +2060,70 @@ agent.connect("branch_b", "safety_gate")
       const svc = generateLocalServiceSpec(project, { platform: "systemd" });
       assert.match(svc.unitName, /\.service$/);
       assert.match(svc.content, /ExecStart=.*aide verify/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs parallel coding agents in isolated git worktrees, detects file conflicts, and discards cleanly (#126)", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-agents-mgr-126-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    const { spawnSync } = await import("node:child_process");
+    const git = (args: string[]) =>
+      spawnSync("git", args, {
+        cwd: tmpDir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "AIDE Test",
+          GIT_AUTHOR_EMAIL: "test@aide.local",
+          GIT_COMMITTER_NAME: "AIDE Test",
+          GIT_COMMITTER_EMAIL: "test@aide.local",
+        },
+      });
+    git(["init", "-b", "main"]);
+    git(["add", "."]);
+    git(["commit", "-m", "init"]);
+
+    const originalAgent = fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8");
+    try {
+      const [t1, t2] = await Promise.all([
+        runManagedAgentTask(tmpDir, {
+          title: "Refactor triage",
+          agentId: "builder-1",
+          execute: ({ worktreePath }) => {
+            fs.appendFileSync(path.join(worktreePath, "agents/claims_agent.py"), "\n# builder-1 edit\n");
+            return { testOutput: "ok" };
+          },
+        }),
+        runManagedAgentTask(tmpDir, {
+          title: "Add logging",
+          agentId: "builder-2",
+          execute: ({ worktreePath }) => {
+            fs.appendFileSync(path.join(worktreePath, "agents/claims_agent.py"), "\n# builder-2 edit\n");
+            return { testOutput: "ok" };
+          },
+        }),
+      ]);
+
+      assert.equal(t1.status, "waiting_approval");
+      assert.equal(t2.status, "waiting_approval");
+      // Main working tree was NEVER touched
+      assert.equal(fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8"), originalAgent);
+
+      // Conflict detector flags the shared file across both parallel tasks
+      const conflicts = detectTaskFileConflicts(tmpDir);
+      assert.equal(conflicts.length, 1);
+      assert.equal(conflicts[0].file, "agents/claims_agent.py");
+      assert.equal(conflicts[0].taskIds.length, 2);
+
+      // Discard removes isolated worktrees/branches and leaves working tree untouched
+      const d1 = discardManagedAgentTask(tmpDir, t1.id);
+      const d2 = discardManagedAgentTask(tmpDir, t2.id);
+      assert.equal(d1.status, "discarded");
+      assert.equal(d2.status, "discarded");
+      assert.equal(detectTaskFileConflicts(tmpDir).length, 0);
+      assert.equal(fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8"), originalAgent);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
