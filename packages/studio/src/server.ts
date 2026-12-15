@@ -73,6 +73,9 @@ import {
   inferProjectModes,
   resolveEffectiveModeConfig,
   setProjectMode,
+  initFeatureSpec,
+  listFeatureSpecs,
+  buildTraceabilityReport,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -377,6 +380,22 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/specs" && req.method === "GET") {
+        return sendJson(res, 200, { specs: listFeatureSpecs(projectDir) });
+      }
+
+      if (pathname === "/api/specs/init" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { feature?: string; idea?: string; criteria?: string[]; files?: string[] };
+        if (!body.feature) return sendJson(res, 400, { error: "feature is required" });
+        return sendJson(res, 201, initFeatureSpec(projectDir, body.feature, body));
+      }
+
+      const specTraceMatch = pathname.match(/^\/api\/specs\/([^/]+)\/trace$/);
+      if (specTraceMatch && req.method === "GET") {
+        const featureId = decodeURIComponent(specTraceMatch[1]);
+        return sendJson(res, 200, buildTraceabilityReport(loadAideProject(projectDir), featureId));
       }
 
       if (pathname === "/api/modes" && req.method === "GET") {
