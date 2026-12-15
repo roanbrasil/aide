@@ -1,7 +1,7 @@
 {
   "name": "@aide-ide/vscode",
   "displayName": "AIDE — Artificial Intelligent Development Environment",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "VS Code extension for Forward Deployed Engineers: Visual Agent Canvas, n8n Flows, Evals, Guardrails, and Air-Gapped Deployments",
   "publisher": "aide-ide",
   "license": "Apache-2.0",
@@ -76,7 +76,7 @@
     ]
   },
   "dependencies": {
-    "@aide-ide/core": "0.4.0",
-    "@aide-ide/studio": "0.4.0"
+    "@aide-ide/core": "0.5.0",
+    "@aide-ide/studio": "0.5.0"
   }
 }
