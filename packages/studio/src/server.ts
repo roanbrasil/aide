@@ -92,6 +92,13 @@ import {
   discardManagedAgentTask,
   buildDataLineageGraph,
   findModelsUsingColumn,
+  COWORKER_TEMPLATES,
+  loadCoworkerState,
+  setCoworkerPaused,
+  runCoworkerDigest,
+  type CoworkerMessage,
+  type CoworkerActionLevel,
+  type CoworkerTemplateId,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -397,6 +404,26 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/coworker/status" && req.method === "GET") {
+        return sendJson(res, 200, { templates: COWORKER_TEMPLATES, state: loadCoworkerState(projectDir) });
+      }
+
+      if (pathname === "/api/coworker/pause" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { paused?: boolean; revoke?: boolean };
+        return sendJson(res, 200, setCoworkerPaused(projectDir, body.paused !== false, body.revoke === true));
+      }
+
+      if (pathname === "/api/coworker/digest" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          messages?: CoworkerMessage[];
+          template?: CoworkerTemplateId;
+          actionLevel?: CoworkerActionLevel;
+          dryRun?: boolean;
+          proposeReplyForUrgent?: boolean;
+        };
+        return sendJson(res, 200, runCoworkerDigest(projectDir, body.messages ?? [], body));
       }
 
       if (pathname === "/api/lineage" && req.method === "GET") {

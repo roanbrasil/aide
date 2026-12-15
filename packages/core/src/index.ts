@@ -49,6 +49,7 @@ export * from "./specs/engine.js";
 export * from "./history/store.js";
 export * from "./publish/app.js";
 export * from "./data/lineage.js";
+export * from "./coworker/engine.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";
