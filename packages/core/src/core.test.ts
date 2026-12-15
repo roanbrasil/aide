@@ -88,6 +88,11 @@ import {
   inferProjectModes,
   resolveEffectiveModeConfig,
   setProjectMode,
+  initFeatureSpec,
+  listFeatureSpecs,
+  updateSpecTaskStatus,
+  buildTraceabilityReport,
+  generateEvalCasesFromSpec,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1879,6 +1884,45 @@ agent.connect("branch_b", "safety_gate")
       const reloaded = loadAideProject(tmpDir);
       assert.deepEqual(inferProjectModes(reloaded), ["agent", "rag"]);
       assert.equal(fs.readFileSync(path.join(tmpDir, "agents/claims_agent.py"), "utf8"), agentBefore);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports spec-driven development with stable IDs, traceability, drift detection, and criteria-to-evals (#125)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-specs-125-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      // 1. Existing example spec loads and traces against real eval datasets
+      const specs = listFeatureSpecs(tmpDir);
+      assert.ok(specs.some((s) => s.featureId === "legacy-policy-normalization"));
+      const project = loadAideProject(tmpDir);
+      const exampleTrace = buildTraceabilityReport(project, "legacy-policy-normalization");
+      assert.equal(exampleTrace.progress.percent, 100);
+      assert.ok(exampleTrace.criteria.every((c) => c.status === "covered"));
+
+      // 2. Scaffold new feature spec, toggle task, generate evals, and detect code drift
+      const created = initFeatureSpec(tmpDir, "fraud-threshold", {
+        idea: "Flag claims over $25,000 for manual review",
+        criteria: ["High-value claims trigger manual review"],
+        files: ["agents/claims_agent.py"],
+      });
+      assert.equal(created.requirements[0].id, "REQ-001");
+      assert.equal(created.criteria[0].id, "AC-001");
+      assert.equal(created.progress.done, 0);
+
+      const updated = updateSpecTaskStatus(tmpDir, "fraud-threshold", "TASK-001", true);
+      assert.equal(updated.progress.done, 1);
+
+      const evalCases = generateEvalCasesFromSpec(tmpDir, "fraud-threshold");
+      assert.equal(evalCases.length, 1);
+      assert.equal(evalCases[0].sourceCriterion, "AC-001");
+
+      // Touch linked code file after spec creation -> drift detector flags code_newer_than_spec
+      const future = new Date(Date.now() + 5000);
+      fs.utimesSync(path.join(tmpDir, "agents/claims_agent.py"), future, future);
+      const driftReport = buildTraceabilityReport(project, "fraud-threshold");
+      assert.ok(driftReport.drift.some((d) => d.kind === "code_newer_than_spec"));
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

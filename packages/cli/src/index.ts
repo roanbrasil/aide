@@ -74,6 +74,10 @@ import {
   inferProjectModes,
   resolveEffectiveModeConfig,
   setProjectMode,
+  initFeatureSpec,
+  listFeatureSpecs,
+  buildTraceabilityReport,
+  generateEvalCasesFromSpec,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -655,6 +659,41 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "spec") {
+    if (sub === "list" || !sub) {
+      const specs = listFeatureSpecs(projectDir);
+      if (asJson) console.log(JSON.stringify({ specs }, null, 2));
+      else if (specs.length === 0) console.log("No feature specs found under specs/.");
+      else for (const s of specs) console.log(`  ${s.featureId} (${s.progress.done}/${s.progress.total} tasks, ${s.progress.percent}%) — ${s.criteria.length} criteria`);
+      return;
+    }
+    if (sub === "init" && arg3) {
+      const idea = positionals.slice(3).join(" ").trim();
+      const spec = initFeatureSpec(projectDir, arg3, { idea: idea || undefined });
+      if (asJson) console.log(JSON.stringify(spec, null, 2));
+      else console.log(`Initialized spec ${spec.dir} (${spec.requirements.length} reqs, ${spec.criteria.length} criteria, ${spec.tasks.length} tasks)`);
+      return;
+    }
+    if (sub === "trace" && arg3) {
+      const project = loadAideProject(projectDir);
+      const report = buildTraceabilityReport(project, arg3);
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`Traceability (${report.featureId}): ${report.healthy ? "HEALTHY" : "NEEDS ATTENTION"} (${report.progress.done}/${report.progress.total} tasks)`);
+        for (const c of report.criteria) console.log(`  [${c.status.toUpperCase()}] ${c.criterionId}: ${c.text} (evals=${c.matchedEvalCases.length})`);
+        for (const d of report.drift) console.log(`  [DRIFT:${d.kind}] ${d.detail}`);
+      }
+      return;
+    }
+    if (sub === "to-evals" && arg3) {
+      const cases = generateEvalCasesFromSpec(projectDir, arg3);
+      if (asJson) console.log(JSON.stringify({ cases }, null, 2));
+      else for (const c of cases) console.log(JSON.stringify(c));
+      return;
+    }
+    throw new Error('Usage: aide spec list | init <feature> "<idea>" | trace <feature> | to-evals <feature>');
   }
 
   if (cmd === "mode") {
