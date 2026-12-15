@@ -214,6 +214,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Agents Manager (`#126`)**: Run multiple coding agents in parallel inside isolated `git worktree`s with reviewable artifacts (`plan`, `diff`, `testOutput`), automatic cross-task file conflict detection, and safe discard leaving the user's working tree untouched (`aide agents list|conflicts|discard`).
 - **Feature Store & Data Lineage (`#131`)**: Point-in-time correct joins preventing future data leakage, SHA-256 dataset versioning, end-to-end `source → dataset → feature → model → deployment` lineage graph with automatic PII tag propagation, and column-to-model impact queries (`aide lineage [--column <name>]`).
 - **Co-worker Projects (`#135`)**: Templates for inbox triage, daily briefings, meeting scheduling, follow-ups, and ticket triage with explainable priority rules, action levels (`read_only`, `draft`, `act_after_approval`, `auto_limited`), prompt-injection defense on untrusted messages, dry-run mode, approval gates on sends/meetings/deletes, and one-click pause/revoke (`aide coworker templates|status|pause|resume`).
+- **Dev Containers & Reproducible Environments (`#133`)**: Inspect and generate `.devcontainer/devcontainer.json` with offline local image registry support, `--network=none` air-gap enforcement, lockfile SHA-256 hashing, and Docker/Podman command generation (`aide devenv inspect|init`).
 
 ---
 

@@ -96,6 +96,8 @@ import {
   loadCoworkerState,
   setCoworkerPaused,
   runCoworkerDigest,
+  inspectDevEnvironment,
+  initDevContainer,
   type CoworkerMessage,
   type CoworkerActionLevel,
   type CoworkerTemplateId,
@@ -404,6 +406,15 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/devenv" && req.method === "GET") {
+        return sendJson(res, 200, inspectDevEnvironment(loadAideProject(projectDir)));
+      }
+
+      if (pathname === "/api/devenv/init" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { registry?: string };
+        return sendJson(res, 201, initDevContainer(loadAideProject(projectDir), { registry: body.registry, write: true }));
       }
 
       if (pathname === "/api/coworker/status" && req.method === "GET") {

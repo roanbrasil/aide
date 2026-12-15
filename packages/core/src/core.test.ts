@@ -115,6 +115,9 @@ import {
   runCoworkerDigest,
   setCoworkerPaused,
   evaluateCoworkerAction,
+  initDevContainer,
+  inspectDevEnvironment,
+  buildContainerRunCommand,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -2227,6 +2230,29 @@ agent.connect("branch_b", "safety_gate")
       const pausedDigest = runCoworkerDigest(tmpDir, [{ id: "m3", sender: "a@b.com", subject: "Hi", body: "Test", receivedAt: "2026-12-15T09:00:00Z" }]);
       assert.equal(pausedDigest.paused, true);
       assert.equal(pausedDigest.readCount, 0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("generates and inspects Dev Containers with offline registry and air-gap --network=none (#133)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-devenv-133-"));
+    fs.cpSync(EXAMPLE_PROJECT, tmpDir, { recursive: true });
+    try {
+      const project = loadAideProject(tmpDir);
+      const created = initDevContainer(project, { registry: "registry.client.internal:5000", write: true });
+      assert.equal(created.path, ".devcontainer/devcontainer.json");
+      assert.equal(created.config.image, "registry.client.internal:5000/python:3.12-slim");
+      assert.ok(created.config.runArgs?.includes("--network=none"));
+
+      const info = inspectDevEnvironment(project);
+      assert.equal(info.hasDevContainer, true);
+      assert.equal(info.airGapClosed, true);
+      assert.ok(info.lockfileHashes["aide.yaml"]);
+
+      const cmd = buildContainerRunCommand(project, created.config, ["python3", "agents/claims_agent.py"]);
+      assert.ok(cmd.includes("--network=none"));
+      assert.ok(cmd.includes("registry.client.internal:5000/python:3.12-slim"));
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
