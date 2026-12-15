@@ -79,6 +79,9 @@ import {
   snapshotFile,
   listLocalHistory,
   restoreFileSnapshot,
+  generatePublishedAppHtml,
+  recordPublishedAppFeedback,
+  exportPublishedAppBundle,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -384,6 +387,44 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/app" && req.method === "GET") {
+        const mode = urlObj.searchParams.get("mode") === "chat" ? "chat" : "form";
+        const agentId = urlObj.searchParams.get("agent") ?? undefined;
+        const { html } = generatePublishedAppHtml(loadAideProject(projectDir), { agentId, mode });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(html);
+        return;
+      }
+
+      if (pathname === "/api/publish/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { agentId?: string; input?: Record<string, unknown> };
+        const result = await runAgentGraph(loadAideProject(projectDir), body.agentId, body.input ?? {});
+        return sendJson(res, 200, result);
+      }
+
+      if (pathname === "/api/publish/feedback" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          agentId?: string;
+          input?: unknown;
+          output?: unknown;
+          rating?: "positive" | "negative";
+          note?: string;
+        };
+        const item = recordPublishedAppFeedback(projectDir, {
+          agentId: body.agentId ?? "default",
+          input: body.input ?? {},
+          output: body.output ?? {},
+          rating: body.rating === "negative" ? "negative" : "positive",
+          note: body.note,
+        });
+        return sendJson(res, 201, item);
+      }
+
+      if (pathname === "/api/publish/export" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { agentId?: string; mode?: "form" | "chat"; outDir?: string };
+        return sendJson(res, 200, exportPublishedAppBundle(loadAideProject(projectDir), body));
       }
 
       if (pathname === "/api/history" && req.method === "GET") {

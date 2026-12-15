@@ -191,6 +191,31 @@ export class AnnotationQueue {
     return added;
   }
 
+  enqueueFeedback(feedback: {
+    agentId: string;
+    input: Record<string, unknown>;
+    actualOutput: Record<string, unknown>;
+    rating: "positive" | "negative";
+    notes?: string;
+  }): AnnotationItem {
+    const existing = this.readAll();
+    const item: AnnotationItem = {
+      id: `ann_${crypto.randomBytes(4).toString("hex")}`,
+      caseId: `feedback_${Date.now()}`,
+      suiteId: `published:${feedback.agentId}`,
+      input: feedback.input,
+      actualOutput: feedback.actualOutput,
+      verdict: feedback.rating === "positive" ? "correct" : "wrong",
+      tags: ["published-app", feedback.rating, feedback.agentId, ...(feedback.notes ? [`note:${feedback.notes}`] : [])],
+      candidate: feedback.rating === "negative",
+      approved: false,
+      updatedAt: new Date().toISOString(),
+    };
+    existing.unshift(item);
+    this.writeAll(existing);
+    return item;
+  }
+
   annotate(
     id: string,
     review: { verdict: "correct" | "wrong"; expected?: Record<string, unknown>; reviewer: string; promoteToDataset?: string }

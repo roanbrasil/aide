@@ -45,6 +45,7 @@ export * from "./events/replay.js";
 export * from "./importers/index.js";
 export * from "./specs/engine.js";
 export * from "./history/store.js";
+export * from "./publish/app.js";
 export * from "./templates/index.js";
 export * from "./lint/index.js";
 export * from "./toolchain/index.js";
