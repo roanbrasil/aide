@@ -212,6 +212,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Publish Agent as Web App (`#129`)**: Schema-driven interactive form or chat web app (`GET /app` live preview + standalone bundle export) with 👍/👎 feedback routed straight into AIDE's `AnnotationQueue` (`aide publish`).
 - **Delivery Pipeline (`#136`)**: End-to-end `local → test → production` delivery with release-gate enforcement, immutable SHA-256 artifact promotion (never rebuilds between test and production), mandatory named approver, 1-step rollback, GitHub Actions/GitLab CI generation, and `systemd`/`launchd` service generators (`aide deliver status|test|promote|rollback|ci|service`).
 - **Agents Manager (`#126`)**: Run multiple coding agents in parallel inside isolated `git worktree`s with reviewable artifacts (`plan`, `diff`, `testOutput`), automatic cross-task file conflict detection, and safe discard leaving the user's working tree untouched (`aide agents list|conflicts|discard`).
+- **Feature Store & Data Lineage (`#131`)**: Point-in-time correct joins preventing future data leakage, SHA-256 dataset versioning, end-to-end `source → dataset → feature → model → deployment` lineage graph with automatic PII tag propagation, and column-to-model impact queries (`aide lineage [--column <name>]`).
 
 ---
 

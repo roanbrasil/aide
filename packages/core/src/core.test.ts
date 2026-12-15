@@ -109,6 +109,9 @@ import {
   runManagedAgentTask,
   detectTaskFileConflicts,
   discardManagedAgentTask,
+  pointInTimeJoin,
+  buildDataLineageGraph,
+  findModelsUsingColumn,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -2127,6 +2130,44 @@ agent.connect("branch_b", "safety_gate")
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("supports point-in-time correct joins (no future leakage) and data lineage with PII tag propagation (#131)", () => {
+    // 1. Point-in-time join never leaks future feature values
+    const entities = [
+      { entityId: "u1", ts: "2026-01-10T10:00:00Z", label: 1 },
+      { entityId: "u1", ts: "2026-01-20T10:00:00Z", label: 0 },
+    ];
+    const features = [
+      { entityId: "u1", ts: "2026-01-05T00:00:00Z", risk_score: 0.2 },
+      { entityId: "u1", ts: "2026-01-15T00:00:00Z", risk_score: 0.9 }, // future relative to Jan 10!
+    ];
+    const joined = pointInTimeJoin(entities, features, ["risk_score"]);
+    assert.equal(joined[0].risk_score, 0.2); // Must NOT see 0.9 from Jan 15
+    assert.equal(joined[1].risk_score, 0.9); // On Jan 20, Jan 15 is valid
+
+    // 2. Lineage graph propagates PII tags downstream to models & deployments and answers column impact
+    const project = loadAideProject(EXAMPLE_PROJECT);
+    const dsPath = project.evals[0].dataset;
+    const graph = buildDataLineageGraph(project, [
+      {
+        id: "claims.claimant_ssn",
+        name: "claimant_ssn",
+        owner: "risk-team",
+        dtype: "string",
+        source: "claims-db",
+        dataset: dsPath,
+        column: "claimant_ssn",
+        piiTags: ["PII:SSN"],
+        usedByModels: ["fraud-xgb"],
+      },
+    ]);
+    assert.ok(graph.datasetVersions[dsPath]);
+    const modelNode = graph.nodes.find((n) => n.id === "model:fraud-xgb");
+    assert.ok(modelNode?.piiTags.includes("PII:SSN"));
+    const deployNode = graph.nodes.find((n) => n.kind === "deployment");
+    assert.ok(deployNode?.piiTags.includes("PII:SSN"));
+    assert.deepEqual(findModelsUsingColumn(graph, "claimant_ssn"), ["fraud-xgb"]);
   });
 });
 
