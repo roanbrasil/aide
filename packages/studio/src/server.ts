@@ -104,6 +104,10 @@ import {
   summarizeGatewayUsage,
   clearGatewayCache,
   getGatewayCacheStats,
+  listCompliancePacks,
+  evaluateCompliancePack,
+  exportComplianceEvidencePackage,
+  type RiskTier,
   type GatewayConfig,
   type GatewaySensitivity,
   type CoworkerMessage,
@@ -1208,6 +1212,31 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const cfg = loadGatewayConfig(project);
         return sendJson(res, 200, resolveGatewayRoute(project, cfg, body));
+      }
+
+      // --- Compliance Framework Packs (#112) ---
+      if (pathname === "/api/compliance/packs" && req.method === "GET") {
+        return sendJson(res, 200, { packs: listCompliancePacks(projectDir) });
+      }
+
+      if (pathname === "/api/compliance/evaluate" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { packId?: string; riskTier?: RiskTier };
+        const project = loadAideProject(projectDir);
+        return sendJson(
+          res,
+          200,
+          evaluateCompliancePack(project, body.packId ?? "eu-ai-act", { riskTier: body.riskTier })
+        );
+      }
+
+      if (pathname === "/api/compliance/export" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { packId?: string; riskTier?: RiskTier };
+        const project = loadAideProject(projectDir);
+        return sendJson(
+          res,
+          200,
+          exportComplianceEvidencePackage(project, body.packId ?? "eu-ai-act", { riskTier: body.riskTier })
+        );
       }
 
       // --- Static UI Assets ---

@@ -21,6 +21,7 @@ export * from "./approvals/queue.js";
 export * from "./security/supply-chain.js";
 export * from "./evals/datasets.js";
 export * from "./governance/govern.js";
+export * from "./governance/compliance-packs.js";
 export * from "./docs/report.js";
 export * from "./context/engine.js";
 export * from "./context/index.js";

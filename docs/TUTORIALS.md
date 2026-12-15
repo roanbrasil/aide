@@ -154,4 +154,9 @@ aide gateway config --project examples/insurance-claims-agent
 aide gateway route --task chat --sensitivity restricted --project examples/insurance-claims-agent
 aide gateway usage --project examples/insurance-claims-agent
 aide gateway cache --project examples/insurance-claims-agent
+
+# Compliance Framework Packs (EU AI Act, NIST AI RMF, ISO 42001, Canada DADM, custom packs)
+aide compliance list --project examples/insurance-claims-agent
+aide compliance check eu-ai-act --tier high --project examples/insurance-claims-agent
+aide compliance export nist-ai-rmf --project examples/insurance-claims-agent
 ```
