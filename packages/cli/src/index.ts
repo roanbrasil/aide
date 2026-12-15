@@ -93,6 +93,9 @@ import {
   discardManagedAgentTask,
   buildDataLineageGraph,
   findModelsUsingColumn,
+  COWORKER_TEMPLATES,
+  loadCoworkerState,
+  setCoworkerPaused,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -673,6 +676,28 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "coworker") {
+    if (sub === "templates") {
+      if (asJson) console.log(JSON.stringify({ templates: COWORKER_TEMPLATES }, null, 2));
+      else for (const [id, t] of Object.entries(COWORKER_TEMPLATES)) console.log(`  ${id.padEnd(20)} [${t.defaultLevel}] ${t.name} — ${t.description}`);
+      return;
+    }
+    if (sub === "pause") {
+      const st = setCoworkerPaused(projectDir, true, Boolean(flags.revoke));
+      console.log(asJson ? JSON.stringify(st, null, 2) : `Co-worker automations paused${flags.revoke ? " & access revoked" : ""}.`);
+      return;
+    }
+    if (sub === "resume") {
+      const st = setCoworkerPaused(projectDir, false);
+      console.log(asJson ? JSON.stringify(st, null, 2) : "Co-worker automations resumed.");
+      return;
+    }
+    const st = loadCoworkerState(projectDir);
+    if (asJson) console.log(JSON.stringify(st, null, 2));
+    else console.log(`Co-worker status: ${st.paused ? "PAUSED" : "ACTIVE"} · digests=${st.digests.length} · lastRun=${st.lastRunAt ?? "never"}`);
     return;
   }
 
