@@ -211,6 +211,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Local History Independent of Git (`#128`)**: Content-addressed SHA-256 snapshots stored outside the project (`~/.local/share/aide/history/`), automatic secret exclusion (`.env*`, keys, credentials), restore after file deletion, named checkpoints, and auto-snapshot on Studio save (`aide history list|snapshot|restore`).
 - **Publish Agent as Web App (`#129`)**: Schema-driven interactive form or chat web app (`GET /app` live preview + standalone bundle export) with 👍/👎 feedback routed straight into AIDE's `AnnotationQueue` (`aide publish`).
 - **Delivery Pipeline (`#136`)**: End-to-end `local → test → production` delivery with release-gate enforcement, immutable SHA-256 artifact promotion (never rebuilds between test and production), mandatory named approver, 1-step rollback, GitHub Actions/GitLab CI generation, and `systemd`/`launchd` service generators (`aide deliver status|test|promote|rollback|ci|service`).
+- **Agents Manager (`#126`)**: Run multiple coding agents in parallel inside isolated `git worktree`s with reviewable artifacts (`plan`, `diff`, `testOutput`), automatic cross-task file conflict detection, and safe discard leaving the user's working tree untouched (`aide agents list|conflicts|discard`).
 
 ---
 

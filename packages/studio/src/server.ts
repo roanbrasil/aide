@@ -87,6 +87,9 @@ import {
   promoteTestToProduction,
   rollbackDeliveryEnvironment,
   generateCiPipeline,
+  listManagedAgentTasks,
+  detectTaskFileConflicts,
+  discardManagedAgentTask,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -392,6 +395,19 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/agents-manager/tasks" && req.method === "GET") {
+        return sendJson(res, 200, { tasks: listManagedAgentTasks(projectDir) });
+      }
+
+      if (pathname === "/api/agents-manager/conflicts" && req.method === "GET") {
+        return sendJson(res, 200, { conflicts: detectTaskFileConflicts(projectDir) });
+      }
+
+      const discardMatch = pathname.match(/^\/api\/agents-manager\/([^/]+)\/discard$/);
+      if (discardMatch && req.method === "POST") {
+        return sendJson(res, 200, discardManagedAgentTask(projectDir, decodeURIComponent(discardMatch[1])));
       }
 
       if (pathname === "/api/delivery/status" && req.method === "GET") {
