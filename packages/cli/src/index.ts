@@ -105,6 +105,10 @@ import {
   summarizeGatewayUsage,
   clearGatewayCache,
   getGatewayCacheStats,
+  listCompliancePacks,
+  evaluateCompliancePack,
+  exportComplianceEvidencePackage,
+  type RiskTier,
   type GatewaySensitivity,
   type ProjectModeId,
   type ImportFormat,
@@ -1469,6 +1473,53 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide gateway <config|init|route|usage|cache>");
+  }
+
+  if (cmd === "compliance") {
+    const sub = positionals[1] ?? "list";
+    const project = loadAideProject(projectDir);
+    if (sub === "list") {
+      const packs = listCompliancePacks(project.rootDir);
+      if (asJson) console.log(JSON.stringify(packs, null, 2));
+      else {
+        console.log(`Compliance Framework Packs (${packs.length}):`);
+        for (const p of packs) {
+          console.log(`  - ${p.id} (v${p.version}, ${p.requirements.length} reqs, ${p.jurisdiction})${p.custom ? " [custom]" : ""}`);
+        }
+      }
+      return;
+    }
+    if (sub === "check") {
+      const packId = positionals[2] ?? "eu-ai-act";
+      const riskTier = typeof flags.tier === "string" ? (flags.tier as RiskTier) : undefined;
+      const report = evaluateCompliancePack(project, packId, { riskTier });
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`${report.packName} (v${report.packVersion}) — Risk Tier: ${report.riskTier}`);
+        console.log(`Coverage: ${report.summary.coveragePct}% (${report.summary.automated} automated, ${report.summary.attested} attested, ${report.summary.missing} missing, ${report.summary.notApplicable} N/A)`);
+        for (const row of report.matrix) {
+          const extra = row.status === "missing" ? ` -> missing: ${row.missingEvidence.join(", ")}` : "";
+          console.log(`  [${row.status}] ${row.requirementId} (${row.clause}): ${row.title}${extra}`);
+        }
+        console.log(`Note: ${report.disclaimer}`);
+      }
+      return;
+    }
+    if (sub === "export") {
+      const packId = positionals[2] ?? "eu-ai-act";
+      const riskTier = typeof flags.tier === "string" ? (flags.tier as RiskTier) : undefined;
+      const outDir = typeof flags.out === "string" ? flags.out : undefined;
+      const res = exportComplianceEvidencePackage(project, packId, { riskTier, outDir });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(`Exported compliance evidence package for ${res.report.packName}:`);
+        console.log(`  JSON:     ${res.jsonPath}`);
+        console.log(`  Markdown: ${res.markdownPath}`);
+        console.log(`  Coverage: ${res.report.summary.coveragePct}% (${res.report.summary.missing} missing)`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide compliance <list|check|export> [packId] [--tier low|medium|high|critical]");
   }
 
   if (cmd === "studio") {
