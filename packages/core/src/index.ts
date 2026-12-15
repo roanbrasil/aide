@@ -9,6 +9,7 @@ export * from "./policies/engine.js";
 export * from "./flows/engine.js";
 export * from "./hooks/engine.js";
 export * from "./deploy/packager.js";
+export * from "./deploy/pipeline.js";
 export * from "./plugins/registry.js";
 export * from "./plugins/builtins.js";
 export * from "./security/scanner.js";

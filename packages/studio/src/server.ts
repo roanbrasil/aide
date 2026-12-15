@@ -82,6 +82,11 @@ import {
   generatePublishedAppHtml,
   recordPublishedAppFeedback,
   exportPublishedAppBundle,
+  getDeliveryPipelineStatus,
+  deliverToTest,
+  promoteTestToProduction,
+  rollbackDeliveryEnvironment,
+  generateCiPipeline,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -387,6 +392,37 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/delivery/status" && req.method === "GET") {
+        return sendJson(res, 200, getDeliveryPipelineStatus(projectDir));
+      }
+
+      if (pathname === "/api/delivery/test" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { targetId?: string; actor?: string; skipEvals?: boolean };
+        const result = await deliverToTest(loadAideProject(projectDir), body);
+        return sendJson(res, result.ok ? 200 : 422, result);
+      }
+
+      if (pathname === "/api/delivery/promote" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { approver?: string };
+        const result = promoteTestToProduction(projectDir, body.approver ?? "");
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
+      if (pathname === "/api/delivery/rollback" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { env?: "test" | "production"; actor?: string };
+        if (body.env !== "test" && body.env !== "production") {
+          return sendJson(res, 400, { error: 'env must be "test" or "production"' });
+        }
+        const result = rollbackDeliveryEnvironment(projectDir, body.env, body.actor);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
+      if (pathname === "/api/delivery/ci" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { provider?: "github" | "gitlab"; write?: boolean };
+        const provider = body.provider === "gitlab" ? "gitlab" : "github";
+        return sendJson(res, 200, generateCiPipeline(loadAideProject(projectDir), provider, body.write === true));
       }
 
       if (pathname === "/app" && req.method === "GET") {

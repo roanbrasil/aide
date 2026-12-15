@@ -82,6 +82,12 @@ import {
   listLocalHistory,
   restoreFileSnapshot,
   exportPublishedAppBundle,
+  getDeliveryPipelineStatus,
+  deliverToTest,
+  promoteTestToProduction,
+  rollbackDeliveryEnvironment,
+  generateCiPipeline,
+  generateLocalServiceSpec,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -663,6 +669,60 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "deliver") {
+    if (sub === "status" || !sub) {
+      const st = getDeliveryPipelineStatus(projectDir);
+      if (asJson) console.log(JSON.stringify(st, null, 2));
+      else {
+        for (const env of ["local", "test", "production"] as const) {
+          const e = st.environments[env];
+          console.log(`  [${env.padEnd(10)}] ${e.status}  artifact=${e.current?.artifactId ?? "none"}${e.approver ? ` (approver=${e.approver})` : ""}`);
+        }
+      }
+      return;
+    }
+    if (sub === "test") {
+      const res = await deliverToTest(loadAideProject(projectDir), {
+        targetId: typeof flags.target === "string" ? flags.target : undefined,
+        actor: typeof flags.actor === "string" ? flags.actor : "cli",
+        skipEvals: Boolean(flags["skip-evals"]),
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.ok ? `Delivered ${res.artifact?.artifactId} to test` : `Blocked: ${res.reason}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "promote") {
+      const approver = typeof flags.approver === "string" ? flags.approver : "";
+      const res = promoteTestToProduction(projectDir, approver);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.ok ? `Promoted ${res.artifact?.artifactId} to production (approved by ${approver})` : `Blocked: ${res.reason}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "rollback" && (arg3 === "test" || arg3 === "production")) {
+      const res = rollbackDeliveryEnvironment(projectDir, arg3, typeof flags.actor === "string" ? flags.actor : "cli");
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.ok ? `Rolled back ${arg3} to ${res.restoredArtifact?.artifactId}` : `Failed: ${res.reason}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (sub === "ci" && (arg3 === "github" || arg3 === "gitlab")) {
+      const res = generateCiPipeline(loadAideProject(projectDir), arg3, Boolean(flags.write));
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(flags.write ? `Wrote ${res.path}` : res.content);
+      return;
+    }
+    if (sub === "service") {
+      const platform = flags.platform === "launchd" ? "launchd" : flags.platform === "systemd" ? "systemd" : undefined;
+      const res = generateLocalServiceSpec(loadAideProject(projectDir), { platform });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`# ${res.unitName}\n${res.content}`);
+      return;
+    }
+    throw new Error("Usage: aide deliver status | test | promote --approver <name> | rollback <test|production> | ci <github|gitlab> [--write] | service");
   }
 
   if (cmd === "publish") {
