@@ -96,6 +96,8 @@ import {
   COWORKER_TEMPLATES,
   loadCoworkerState,
   setCoworkerPaused,
+  inspectDevEnvironment,
+  initDevContainer,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -676,6 +678,23 @@ async function main(): Promise<void> {
     const res = await runAgentGraph(loadAideProject(projectDir), arg3, input);
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "devenv") {
+    const project = loadAideProject(projectDir);
+    if (sub === "init") {
+      const res = initDevContainer(project, {
+        registry: typeof flags.registry === "string" ? flags.registry : undefined,
+        write: true,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Generated ${res.path} (image=${res.config.image})`);
+      return;
+    }
+    const info = inspectDevEnvironment(project);
+    if (asJson) console.log(JSON.stringify(info, null, 2));
+    else console.log(`DevEnv: runtime=${info.runtime} · devcontainer=${info.hasDevContainer ? info.configPath : "none"} · airGap=${info.airGapClosed} · lockfiles=${Object.keys(info.lockfileHashes).length}`);
     return;
   }
 
