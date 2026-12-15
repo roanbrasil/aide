@@ -93,6 +93,11 @@ import {
   updateSpecTaskStatus,
   buildTraceabilityReport,
   generateEvalCasesFromSpec,
+  snapshotFile,
+  listLocalHistory,
+  restoreFileSnapshot,
+  createLocalCheckpoint,
+  restoreLocalCheckpoint,
   parseAgentGraphFromSource,
   syncAgentGraphToSource,
   runEvalSuite,
@@ -1925,6 +1930,46 @@ agent.connect("branch_b", "safety_gate")
       assert.ok(driftReport.drift.some((d) => d.kind === "code_newer_than_spec"));
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("maintains content-addressed Local History independent of git, restores deleted files, and never stores secrets (#128)", () => {
+    const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "aide-lh-proj-"));
+    const tmpStore = fs.mkdtempSync(path.join(os.tmpdir(), "aide-lh-store-"));
+    try {
+      const target = path.join(tmpProject, "src", "agent.py");
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, "print('v1')\n", "utf8");
+      fs.writeFileSync(path.join(tmpProject, ".env"), "SECRET=topsecret\n", "utf8");
+
+      // 1. Secrets are NEVER stored
+      const secretSnap = snapshotFile(tmpProject, ".env", "save", { storeRoot: tmpStore });
+      assert.equal(secretSnap.stored, false);
+      assert.equal(secretSnap.reason, "excluded_secret");
+
+      // 2. Snapshot -> delete file -> restore after delete (without git!)
+      const snap1 = snapshotFile(tmpProject, "src/agent.py", "before-edit", { storeRoot: tmpStore });
+      assert.equal(snap1.stored, true);
+      fs.unlinkSync(target);
+      assert.equal(fs.existsSync(target), false);
+
+      const history = listLocalHistory(tmpProject, "src/agent.py", { storeRoot: tmpStore });
+      assert.equal(history.length, 1);
+      restoreFileSnapshot(tmpProject, snap1.entry!.id, { storeRoot: tmpStore });
+      assert.equal(fs.readFileSync(target, "utf8"), "print('v1')\n");
+
+      // 3. Multi-file named checkpoint reverts bad agent edits without git
+      const cp = createLocalCheckpoint(tmpProject, "before-agent", ["src/agent.py", "src/new_file.py"], { storeRoot: tmpStore });
+      fs.writeFileSync(target, "print('broken')\n", "utf8");
+      fs.writeFileSync(path.join(tmpProject, "src", "new_file.py"), "junk\n", "utf8");
+      const reverted = restoreLocalCheckpoint(tmpProject, cp.id, { storeRoot: tmpStore });
+      assert.deepEqual(reverted.restored, ["src/agent.py"]);
+      assert.deepEqual(reverted.deleted, ["src/new_file.py"]);
+      assert.equal(fs.readFileSync(target, "utf8"), "print('v1')\n");
+      assert.equal(fs.existsSync(path.join(tmpProject, "src", "new_file.py")), false);
+    } finally {
+      fs.rmSync(tmpProject, { recursive: true, force: true });
+      fs.rmSync(tmpStore, { recursive: true, force: true });
     }
   });
 });
