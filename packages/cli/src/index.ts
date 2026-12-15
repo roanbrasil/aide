@@ -98,6 +98,14 @@ import {
   setCoworkerPaused,
   inspectDevEnvironment,
   initDevContainer,
+  loadGatewayConfig,
+  saveGatewayConfig,
+  createDefaultGatewayConfig,
+  resolveGatewayRoute,
+  summarizeGatewayUsage,
+  clearGatewayCache,
+  getGatewayCacheStats,
+  type GatewaySensitivity,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -1391,6 +1399,76 @@ async function main(): Promise<void> {
       console.log(res.answer || `(stopped: ${res.stoppedBy})`);
     }
     return;
+  }
+
+  if (cmd === "gateway") {
+    const sub = positionals[1] ?? "config";
+    const project = loadAideProject(projectDir);
+    if (sub === "init") {
+      const cfg = createDefaultGatewayConfig(project);
+      const savedPath = saveGatewayConfig(project.rootDir, cfg);
+      if (asJson) console.log(JSON.stringify({ savedPath, config: cfg }, null, 2));
+      else console.log(`Initialized gateway config at ${savedPath} (${cfg.routes.length} routes).`);
+      return;
+    }
+    if (sub === "config") {
+      const cfg = loadGatewayConfig(project);
+      if (asJson) console.log(JSON.stringify(cfg, null, 2));
+      else {
+        console.log(`Gateway routes (${cfg.routes.length}):`);
+        for (const r of cfg.routes) {
+          console.log(
+            `  - ${r.id} (task=${r.taskType ?? "*"}, sensitivity=${r.sensitivity ?? "any"}): ${r.primary} -> [${(r.fallbacks ?? []).join(", ")}]`
+          );
+        }
+        if (cfg.budgets) {
+          console.log(
+            `Budgets: run=$${cfg.budgets.perRunUsd ?? "-"} day=$${cfg.budgets.perDayUsd ?? "-"} project=$${cfg.budgets.perProjectUsd ?? "-"}`
+          );
+        }
+      }
+      return;
+    }
+    if (sub === "route") {
+      const cfg = loadGatewayConfig(project);
+      const taskType = typeof flags.task === "string" ? flags.task : "chat";
+      const sensitivity = (typeof flags.sensitivity === "string" ? flags.sensitivity : "internal") as GatewaySensitivity;
+      const inputChars = typeof flags.chars === "string" ? Number(flags.chars) : 0;
+      const resolved = resolveGatewayRoute(project, cfg, { taskType, sensitivity, inputChars });
+      if (asJson) console.log(JSON.stringify(resolved, null, 2));
+      else {
+        console.log(`Matched route: ${resolved.rule.id}`);
+        console.log(`Candidates: ${resolved.candidates.map((m) => `${m.id} (${m.provider})`).join(" -> ") || "(none)"}`);
+      }
+      return;
+    }
+    if (sub === "usage") {
+      const days = typeof flags.days === "string" ? Number(flags.days) : undefined;
+      const summary = summarizeGatewayUsage(project.rootDir, days);
+      if (asJson) console.log(JSON.stringify(summary, null, 2));
+      else {
+        console.log(
+          `Gateway Usage: ${summary.totalCalls} calls | $${summary.totalCostUsd.toFixed(4)} | cacheHits=${summary.cacheHits} | fallbacks=${summary.fallbackCalls}`
+        );
+        for (const [modelId, m] of Object.entries(summary.byModel)) {
+          console.log(`  model ${modelId}: ${m.calls} calls, $${m.costUsd.toFixed(4)} (${m.promptTokens}in/${m.completionTokens}out)`);
+        }
+      }
+      return;
+    }
+    if (sub === "cache") {
+      if (flags.clear) {
+        const removed = clearGatewayCache(project.rootDir);
+        if (asJson) console.log(JSON.stringify({ cleared: removed }, null, 2));
+        else console.log(`Cleared ${removed} gateway cache entries.`);
+      } else {
+        const stats = getGatewayCacheStats(project.rootDir);
+        if (asJson) console.log(JSON.stringify(stats, null, 2));
+        else console.log(`Gateway cache: ${stats.entries} entries (${stats.bytes} bytes).`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide gateway <config|init|route|usage|cache>");
   }
 
   if (cmd === "studio") {

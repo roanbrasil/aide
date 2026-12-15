@@ -98,6 +98,14 @@ import {
   runCoworkerDigest,
   inspectDevEnvironment,
   initDevContainer,
+  loadGatewayConfig,
+  saveGatewayConfig,
+  resolveGatewayRoute,
+  summarizeGatewayUsage,
+  clearGatewayCache,
+  getGatewayCacheStats,
+  type GatewayConfig,
+  type GatewaySensitivity,
   type CoworkerMessage,
   type CoworkerActionLevel,
   type CoworkerTemplateId,
@@ -1164,6 +1172,42 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           force: body.force,
         });
         return sendJson(res, 200, result);
+      }
+
+      // --- Model Gateway (#106) ---
+      if (pathname === "/api/gateway/config" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, loadGatewayConfig(project));
+      }
+
+      if (pathname === "/api/gateway/config" && req.method === "PUT") {
+        const body = JSON.parse((await readBody(req)) || "{}") as GatewayConfig;
+        const savedPath = saveGatewayConfig(projectDir, body);
+        return sendJson(res, 200, { ok: true, savedPath, config: body });
+      }
+
+      if (pathname === "/api/gateway/usage" && req.method === "GET") {
+        const daysParam = urlObj.searchParams.get("days");
+        const days = daysParam ? Number(daysParam) : undefined;
+        return sendJson(res, 200, {
+          usage: summarizeGatewayUsage(projectDir, days),
+          cache: getGatewayCacheStats(projectDir),
+        });
+      }
+
+      if (pathname === "/api/gateway/cache/clear" && req.method === "POST") {
+        return sendJson(res, 200, { cleared: clearGatewayCache(projectDir) });
+      }
+
+      if (pathname === "/api/gateway/resolve" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          taskType?: string;
+          sensitivity?: GatewaySensitivity;
+          inputChars?: number;
+        };
+        const project = loadAideProject(projectDir);
+        const cfg = loadGatewayConfig(project);
+        return sendJson(res, 200, resolveGatewayRoute(project, cfg, body));
       }
 
       // --- Static UI Assets ---
