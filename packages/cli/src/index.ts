@@ -78,6 +78,9 @@ import {
   listFeatureSpecs,
   buildTraceabilityReport,
   generateEvalCasesFromSpec,
+  snapshotFile,
+  listLocalHistory,
+  restoreFileSnapshot,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -659,6 +662,29 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(res, null, 2));
     if (res.status !== "completed") process.exitCode = 1;
     return;
+  }
+
+  if (cmd === "history") {
+    if (sub === "list" || !sub) {
+      const entries = listLocalHistory(projectDir, arg3);
+      if (asJson) console.log(JSON.stringify({ entries }, null, 2));
+      else if (entries.length === 0) console.log("No local history snapshots recorded.");
+      else for (const e of entries.slice(0, 40)) console.log(`  ${e.id}  ${e.ts}  ${e.relPath}  (${e.reason}, ${e.bytes}B)`);
+      return;
+    }
+    if (sub === "snapshot" && arg3) {
+      const res = snapshotFile(projectDir, arg3, typeof flags.reason === "string" ? flags.reason : "manual");
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(res.stored ? `Snapshotted ${arg3} -> ${res.entry?.id}` : `Skipped (${res.reason})`);
+      return;
+    }
+    if (sub === "restore" && arg3) {
+      const res = restoreFileSnapshot(projectDir, arg3);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Restored ${res.restoredPath} from ${res.snapshotId} (${res.bytes}B)`);
+      return;
+    }
+    throw new Error("Usage: aide history list [file] | snapshot <file> [--reason <text>] | restore <snapshotId>");
   }
 
   if (cmd === "spec") {

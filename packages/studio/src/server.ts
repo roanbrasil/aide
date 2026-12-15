@@ -76,6 +76,9 @@ import {
   initFeatureSpec,
   listFeatureSpecs,
   buildTraceabilityReport,
+  snapshotFile,
+  listLocalHistory,
+  restoreFileSnapshot,
   type ProjectModeId,
   type ImportFormat,
   type BoardColumn,
@@ -314,6 +317,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/file" && req.method === "PUT") {
         const payload = JSON.parse(await readBody(req)) as { path: string; content: string };
         const abs = resolveInProject(projectDir, payload.path);
+        if (fs.existsSync(abs)) snapshotFile(projectDir, payload.path, "before-save");
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, payload.content, "utf8");
         return sendJson(res, 200, { ok: true });
@@ -380,6 +384,17 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/connections" && req.method === "POST") {
         return sendJson(res, 200, { results: await checkConnections(loadAideProject(projectDir)) });
+      }
+
+      if (pathname === "/api/history" && req.method === "GET") {
+        const rel = urlObj.searchParams.get("path") ?? undefined;
+        return sendJson(res, 200, { entries: listLocalHistory(projectDir, rel) });
+      }
+
+      if (pathname === "/api/history/restore" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { snapshotId?: string };
+        if (!body.snapshotId) return sendJson(res, 400, { error: "snapshotId is required" });
+        return sendJson(res, 200, restoreFileSnapshot(projectDir, body.snapshotId));
       }
 
       if (pathname === "/api/specs" && req.method === "GET") {
