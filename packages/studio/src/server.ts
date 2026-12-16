@@ -107,6 +107,13 @@ import {
   listCompliancePacks,
   evaluateCompliancePack,
   exportComplianceEvidencePackage,
+  proposeInlineEdit,
+  applyInlineEditChangeSet,
+  undoInlineEditChangeSet,
+  listInlineEditChangeSets,
+  generateCanvasBlockSnippet,
+  type InlineEditAction,
+  type InlineEditApplyDecision,
   type RiskTier,
   type GatewayConfig,
   type GatewaySensitivity,
@@ -1237,6 +1244,65 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           200,
           exportComplianceEvidencePackage(project, body.packId ?? "eu-ai-act", { riskTier: body.riskTier })
         );
+      }
+
+      // --- Inline AI Editing (#107) ---
+      if (pathname === "/api/inline-edit/list" && req.method === "GET") {
+        return sendJson(res, 200, { changeSets: listInlineEditChangeSets(projectDir) });
+      }
+
+      if (pathname === "/api/inline-edit/propose" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          action?: InlineEditAction;
+          instruction: string;
+          filePath?: string;
+          startLine?: number;
+          endLine?: number;
+          additionalFiles?: string[];
+          modelId?: string;
+        };
+        const project = loadAideProject(projectDir);
+        const cs = await proposeInlineEdit(project, {
+          action: body.action ?? "edit",
+          instruction: body.instruction,
+          selection: body.filePath
+            ? { filePath: body.filePath, startLine: body.startLine, endLine: body.endLine }
+            : undefined,
+          additionalFiles: body.additionalFiles,
+          modelId: body.modelId,
+        });
+        return sendJson(res, 200, cs);
+      }
+
+      if (pathname === "/api/inline-edit/apply" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          changeSetId: string;
+          decisions: InlineEditApplyDecision[];
+        };
+        return sendJson(res, 200, applyInlineEditChangeSet(projectDir, body.changeSetId, body.decisions));
+      }
+
+      if (pathname === "/api/inline-edit/undo" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { changeSetId: string };
+        return sendJson(res, 200, undoInlineEditChangeSet(projectDir, body.changeSetId));
+      }
+
+      if (pathname === "/api/inline-edit/generate-block" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          language?: "python" | "typescript";
+          id: string;
+          kind?: string;
+          description: string;
+          nextNode?: string;
+        };
+        return sendJson(res, 200, {
+          snippet: generateCanvasBlockSnippet(body.language ?? "python", {
+            id: body.id,
+            kind: body.kind,
+            description: body.description,
+            nextNode: body.nextNode,
+          }),
+        });
       }
 
       // --- Static UI Assets ---

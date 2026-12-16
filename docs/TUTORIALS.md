@@ -159,4 +159,8 @@ aide gateway cache --project examples/insurance-claims-agent
 aide compliance list --project examples/insurance-claims-agent
 aide compliance check eu-ai-act --tier high --project examples/insurance-claims-agent
 aide compliance export nist-ai-rmf --project examples/insurance-claims-agent
+
+# Inline AI Editing (reviewable diffs, 1-step multi-file undo, canvas block generator)
+aide edit block fraud_check --kind guardrail --desc "Check claim threshold"
+aide edit list --project examples/insurance-claims-agent
 ```
