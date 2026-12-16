@@ -189,6 +189,19 @@ import {
   removeSchedule,
   getNextCronRun,
   runScheduleNow,
+  SUPPORTED_VECTOR_STORES,
+  listVectorCollections,
+  ingestRagDocuments,
+  queryRagCollection,
+  startAgentDebugSession,
+  listDebugSessions,
+  listRegisteredModels,
+  registerModelVersion,
+  promoteModelVersion,
+  compareModelVersions,
+  generateServingManifest,
+  type ModelRegistryStage,
+  type RegisteredModelVersion,
   type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
@@ -1778,6 +1791,98 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname.startsWith("/api/schedules/") && req.method === "DELETE") {
         const id = decodeURIComponent(pathname.slice("/api/schedules/".length));
         return sendJson(res, 200, { removed: removeSchedule(projectDir, id) });
+      }
+
+      // --- RAG & Vector Stores (#92, #93), Agent Debugger (#104) & Model Registry (#99) ---
+      if (pathname === "/api/rag/providers" && req.method === "GET") {
+        return sendJson(res, 200, { providers: SUPPORTED_VECTOR_STORES });
+      }
+      if (pathname === "/api/rag/collections" && req.method === "GET") {
+        return sendJson(res, 200, { collections: listVectorCollections(projectDir) });
+      }
+      if (pathname === "/api/rag/ingest" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          await ingestRagDocuments(projectDir, String(body.collection ?? "default"), String(body.sourcePath ?? "."), {
+            embeddingModel: typeof body.embeddingModel === "string" ? body.embeddingModel : "bge-m3",
+            chunkSize: typeof body.chunkSize === "number" ? body.chunkSize : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/rag/query" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          {
+            hits: await queryRagCollection(projectDir, String(body.collection ?? "default"), String(body.query ?? ""), {
+              topK: typeof body.topK === "number" ? body.topK : 5,
+            }),
+          }
+        );
+      }
+      if (pathname === "/api/debug/sessions" && req.method === "GET") {
+        return sendJson(res, 200, { sessions: listDebugSessions(projectDir) });
+      }
+      if (pathname === "/api/debug/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        return sendJson(
+          res,
+          200,
+          await startAgentDebugSession(project, {
+            agentId: typeof body.agentId === "string" ? body.agentId : undefined,
+            input: (body.input as Record<string, unknown>) ?? {},
+            breakpoints: Array.isArray(body.breakpoints) ? (body.breakpoints as Array<{ nodeId: string; condition?: string; enabled: boolean }>) : [],
+          })
+        );
+      }
+      if (pathname === "/api/registry/models" && req.method === "GET") {
+        return sendJson(res, 200, { models: listRegisteredModels(projectDir) });
+      }
+      if (pathname === "/api/registry/register" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          registerModelVersion(projectDir, {
+            name: String(body.name ?? ""),
+            version: String(body.version ?? "1.0.0"),
+            framework: (body.framework as RegisteredModelVersion["framework"]) ?? "ollama",
+            artifactPath: typeof body.artifactPath === "string" ? body.artifactPath : undefined,
+            metrics: (body.metrics as Record<string, number>) ?? {},
+          })
+        );
+      }
+      if (pathname === "/api/registry/promote" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          promoteModelVersion(
+            projectDir,
+            String(body.name ?? ""),
+            String(body.version ?? ""),
+            (body.stage as ModelRegistryStage) ?? "staging",
+            String(body.approver ?? "")
+          )
+        );
+      }
+      if (pathname === "/api/registry/compare" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          compareModelVersions(projectDir, String(body.name ?? ""), String(body.baselineVersion ?? ""), String(body.candidateVersion ?? ""))
+        );
+      }
+      if (pathname === "/api/registry/serve-config" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const found = listRegisteredModels(projectDir).find((m) => m.name === body.name && m.version === body.version);
+        if (!found) return sendJson(res, 404, { error: "Model version not found" });
+        return sendJson(res, 200, generateServingManifest(found));
       }
 
       // --- Static UI Assets ---

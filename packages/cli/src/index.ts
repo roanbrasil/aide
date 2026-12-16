@@ -196,6 +196,19 @@ import {
   removeSchedule,
   getNextCronRun,
   runScheduleNow,
+  SUPPORTED_VECTOR_STORES,
+  listVectorCollections,
+  ingestRagDocuments,
+  queryRagCollection,
+  startAgentDebugSession,
+  listDebugSessions,
+  listRegisteredModels,
+  registerModelVersion,
+  promoteModelVersion,
+  compareModelVersions,
+  generateServingManifest,
+  type ModelRegistryStage,
+  type RegisteredModelVersion,
   type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
@@ -2546,6 +2559,141 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide schedule <list|add|remove|run-now>");
+  }
+
+  if (cmd === "rag") {
+    const sub = positionals[1] ?? "collections";
+    if (sub === "providers") {
+      if (asJson) console.log(JSON.stringify(SUPPORTED_VECTOR_STORES, null, 2));
+      else {
+        console.log(`Supported Vector Stores (${SUPPORTED_VECTOR_STORES.length}):`);
+        for (const p of SUPPORTED_VECTOR_STORES) console.log(`  - ${p.id}: ${p.name} — ${p.description}`);
+      }
+      return;
+    }
+    if (sub === "collections") {
+      const cols = listVectorCollections(projectDir);
+      if (asJson) console.log(JSON.stringify(cols, null, 2));
+      else {
+        console.log(`Vector Collections (${cols.length}):`);
+        for (const c of cols) console.log(`  - ${c.collection}: ${c.chunks} chunks (${c.embeddingBackend}:${c.embeddingModel}, ${c.dimensions}d)`);
+      }
+      return;
+    }
+    if (sub === "ingest") {
+      const collection = positionals[2];
+      const sourcePath = positionals[3];
+      if (!collection || !sourcePath) throw new Error("Usage: aide rag ingest <collection> <fileOrDir> [--model bge-m3]");
+      const res = await ingestRagDocuments(projectDir, collection, sourcePath, {
+        embeddingModel: typeof flags.model === "string" ? flags.model : "bge-m3",
+        chunkSize: typeof flags["chunk-size"] === "string" ? Number(flags["chunk-size"]) : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Ingested ${res.filesProcessed} files (${res.chunksIndexed} chunks, ${res.embeddingBackend}:${res.embeddingModel} ${res.dimensions}d) -> ${res.indexPath}`);
+      return;
+    }
+    if (sub === "query") {
+      const collection = positionals[2];
+      const q = positionals.slice(3).join(" ");
+      if (!collection || !q) throw new Error('Usage: aide rag query <collection> "your search query" [--top-k 5]');
+      const hits = await queryRagCollection(projectDir, collection, q, {
+        topK: typeof flags["top-k"] === "string" ? Number(flags["top-k"]) : 5,
+      });
+      if (asJson) console.log(JSON.stringify(hits, null, 2));
+      else {
+        console.log(`Top ${hits.length} RAG hits in "${collection}":`);
+        for (const h of hits) console.log(`  [${h.score.toFixed(3)}] ${h.sourcePath}#${h.chunkIndex}: ${h.text.slice(0, 120).replace(/\n/g, " ")}...`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide rag <providers|collections|ingest|query>");
+  }
+
+  if (cmd === "debug") {
+    const sub = positionals[1] ?? "run";
+    if (sub === "list") {
+      const sessions = listDebugSessions(projectDir);
+      if (asJson) console.log(JSON.stringify(sessions, null, 2));
+      else {
+        console.log(`Debug Sessions (${sessions.length}):`);
+        for (const s of sessions) console.log(`  - ${s.sessionId} [${s.status}] agent=${s.agentId} frames=${s.frames.length} hits=${s.hitBreakpoints.length}`);
+      }
+      return;
+    }
+    if (sub === "run") {
+      const project = loadAideProject(projectDir);
+      const bpNodes = typeof flags.break === "string" ? flags.break.split(",").map((s) => s.trim()).filter(Boolean) : [];
+      const trace = await startAgentDebugSession(project, {
+        agentId: typeof flags.agent === "string" ? flags.agent : undefined,
+        input: typeof flags.input === "string" ? JSON.parse(flags.input) : {},
+        breakpoints: bpNodes.map((nodeId) => ({ nodeId, enabled: true })),
+      });
+      if (asJson) console.log(JSON.stringify(trace, null, 2));
+      else {
+        console.log(`Debug Session ${trace.sessionId} (${trace.agentId}): ${trace.status} (${trace.frames.length} frames, ${trace.hitBreakpoints.length} breakpoint hits)`);
+        for (const f of trace.frames) {
+          console.log(`  #${f.stepIndex} ${f.nodeId} [${f.status}] ${f.durationMs}ms${f.hitBreakpoint ? " <BREAKPOINT HIT>" : ""} changed=[${f.changedKeys.join(",")}]`);
+        }
+      }
+      return;
+    }
+    throw new Error("Usage: aide debug <run|list> [--agent <id>] [--break node1,node2]");
+  }
+
+  if (cmd === "registry") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const items = listRegisteredModels(projectDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Registered Models (${items.length}):`);
+        for (const m of items) console.log(`  - ${m.name}@${m.version} [${m.stage}] (${m.framework})${m.sha256 ? ` sha256=${m.sha256.slice(0, 12)}` : ""}`);
+      }
+      return;
+    }
+    if (sub === "register") {
+      const name = positionals[2];
+      const version = positionals[3];
+      const framework = (typeof flags.framework === "string" ? flags.framework : "ollama") as RegisteredModelVersion["framework"];
+      if (!name || !version) throw new Error("Usage: aide registry register <name> <version> [--framework ollama|onnx|pytorch|sklearn|vllm|gguf] [--artifact <path>]");
+      const entry = registerModelVersion(projectDir, {
+        name,
+        version,
+        framework,
+        artifactPath: typeof flags.artifact === "string" ? flags.artifact : undefined,
+      });
+      console.log(asJson ? JSON.stringify(entry, null, 2) : `Registered ${entry.name}@${entry.version} [${entry.stage}]`);
+      return;
+    }
+    if (sub === "promote") {
+      const name = positionals[2];
+      const version = positionals[3];
+      const stage = (typeof flags.stage === "string" ? flags.stage : "staging") as ModelRegistryStage;
+      const approver = typeof flags.approver === "string" ? flags.approver : "cli-user";
+      if (!name || !version) throw new Error("Usage: aide registry promote <name> <version> --stage staging|production --approver <name>");
+      const updated = promoteModelVersion(projectDir, name, version, stage, approver);
+      console.log(asJson ? JSON.stringify(updated, null, 2) : `Promoted ${updated.name}@${updated.version} -> ${updated.stage} (by ${updated.promotedBy})`);
+      return;
+    }
+    if (sub === "compare") {
+      const name = positionals[2];
+      const base = positionals[3];
+      const cand = positionals[4];
+      if (!name || !base || !cand) throw new Error("Usage: aide registry compare <name> <baseVersion> <candVersion>");
+      const cmp = compareModelVersions(projectDir, name, base, cand);
+      console.log(JSON.stringify(cmp, null, 2));
+      return;
+    }
+    if (sub === "serve-config") {
+      const name = positionals[2];
+      const version = positionals[3];
+      const found = listRegisteredModels(projectDir).find((m) => m.name === name && m.version === version);
+      if (!found) throw new Error(`Model "${name}@${version}" not found.`);
+      const cfg = generateServingManifest(found);
+      console.log(asJson ? JSON.stringify(cfg, null, 2) : cfg.content);
+      return;
+    }
+    throw new Error("Usage: aide registry <list|register|promote|compare|serve-config>");
   }
 
   if (cmd === "studio") {
