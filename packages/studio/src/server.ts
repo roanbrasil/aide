@@ -257,6 +257,12 @@ import {
   computeGitHotspots,
   computeContributorStats,
   lintConventionalCommit,
+  getStudioOpsSnapshot,
+  generateEnvExample,
+  analyzeProjectTree,
+  convertStructuredConfig,
+  searchBm25,
+  listActiveWaivers,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -2249,6 +2255,33 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/git/commit-lint" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, lintConventionalCommit(String(body.message ?? "")));
+      }
+
+      // --- Features 81–100: Operations Snapshot, Tree Stats, Env Example, Waivers, BM25 ---
+      if (pathname === "/api/ops/snapshot" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await getStudioOpsSnapshot(project));
+      }
+      if (pathname === "/api/project/tree-stats" && req.method === "GET") {
+        return sendJson(res, 200, analyzeProjectTree(projectDir));
+      }
+      if (pathname === "/api/project/env-example" && req.method === "GET") {
+        return sendJson(res, 200, generateEnvExample(projectDir));
+      }
+      if (pathname === "/api/config/convert" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, { output: convertStructuredConfig(String(body.raw ?? ""), body.to === "yaml" ? "yaml" : "json") });
+      }
+      if (pathname === "/api/rag/bm25" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          { hits: searchBm25(Array.isArray(body.docs) ? (body.docs as Array<{ id: string; text: string }>) : [], String(body.query ?? "")) }
+        );
+      }
+      if (pathname === "/api/governance/waivers" && req.method === "GET") {
+        return sendJson(res, 200, { waivers: listActiveWaivers(projectDir) });
       }
 
       // --- Static UI Assets ---

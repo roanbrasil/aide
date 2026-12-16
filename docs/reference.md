@@ -66,3 +66,5 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide audit diff\|sql\|requirements\|dockerfile\|headers` | `/api/audit/diff`, `/api/audit/dockerfile` | Diff secret scan, SQL injection patterns, dependency pinning, Dockerfile lint & live HTTP header audit |
 | `aide csv-profile` | `/api/data/csv-profile`, `/api/ml/classification-report` | RFC 4180 CSV parsing, column profiling, stratified split, confusion matrix & row contracts |
 | `aide git-insights` / `aide commit-lint` / `aide semver-suggest` | `/api/git/insights`, `/api/git/commit-lint` | Churn hotspots, contributors, stale branches, Conventional Commits & advisory semver bumps |
+| `aide ops-snapshot` / `aide tree-stats` / `aide env-example` | `/api/ops/snapshot`, `/api/project/tree-stats`, `/api/project/env-example` | Live Studio Operations dashboard, codebase line stats & `.env.example` generator |
+| `aide convert` / `aide price` / `aide waiver` | `/api/config/convert`, `/api/rag/bm25`, `/api/governance/waivers` | JSON↔YAML converter, BM25 search, model cost estimator & expiring policy waivers |
