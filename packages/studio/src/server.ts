@@ -245,6 +245,18 @@ import {
   checkNumericConsistency,
   analyzeTextReadability,
   validateJsonlDataset,
+  compactConversation,
+  classifyIntent,
+  extractEntities,
+  lintPromptTemplate,
+  scanDiffForSecrets,
+  lintDockerfile,
+  parseCsvRecords,
+  profileColumns,
+  buildClassificationReport,
+  computeGitHotspots,
+  computeContributorStats,
+  lintConventionalCommit,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -2173,6 +2185,70 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           200,
           validateJsonlDataset(String(body.raw ?? ""), Array.isArray(body.requiredKeys) ? body.requiredKeys.map(String) : [])
         );
+      }
+
+      // --- Features 61–80: Conversation, Code Audit, Tabular, Git Insights ---
+      if (pathname === "/api/chat/compact" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          compactConversation(Array.isArray(body.messages) ? (body.messages as Array<{ role: "system" | "user" | "assistant" | "tool"; content: string }>) : [], {
+            keepLast: typeof body.keepLast === "number" ? body.keepLast : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/nlp/analyze" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const text = String(body.text ?? "");
+        return sendJson(res, 200, {
+          entities: extractEntities(text),
+          intent: Array.isArray(body.intents) ? classifyIntent(text, body.intents as Array<{ id: string; keywords: string[] }>) : undefined,
+        });
+      }
+      if (pathname === "/api/prompts/lint" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          lintPromptTemplate(String(body.template ?? ""), {
+            providedVariables: Array.isArray(body.variables) ? body.variables.map(String) : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/audit/diff" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, { findings: scanDiffForSecrets(String(body.diff ?? "")) });
+      }
+      if (pathname === "/api/audit/dockerfile" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, lintDockerfile(String(body.dockerfile ?? "")));
+      }
+      if (pathname === "/api/data/csv-profile" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const rows = parseCsvRecords(String(body.csv ?? ""));
+        return sendJson(res, 200, { rows: rows.length, columns: profileColumns(rows) });
+      }
+      if (pathname === "/api/ml/classification-report" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          buildClassificationReport(
+            Array.isArray(body.actual) ? body.actual.map(String) : [],
+            Array.isArray(body.predicted) ? body.predicted.map(String) : []
+          )
+        );
+      }
+      if (pathname === "/api/git/insights" && req.method === "GET") {
+        return sendJson(res, 200, {
+          hotspots: computeGitHotspots(projectDir, { top: 10 }),
+          contributors: computeContributorStats(projectDir),
+        });
+      }
+      if (pathname === "/api/git/commit-lint" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, lintConventionalCommit(String(body.message ?? "")));
       }
 
       // --- Static UI Assets ---

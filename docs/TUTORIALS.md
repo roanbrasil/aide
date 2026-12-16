@@ -312,4 +312,18 @@ aide infra ci --regulated --project examples/fastapi-squad
 aide cron-explain "0 9 * * 1-5"
 aide port-find 4310
 aide jsonl-check examples/fastapi-squad/evals/datasets/squad-cases.jsonl --require id,input
+
+# Conversation NLP, Code Audits, CSV Profiling & Git Insights
+aide nlp entities "Email ops@daath.ai about FDE-42 on 2026-12-15, refund \$1,250.50"
+aide nlp language "Você pode verificar isso para mim?"
+aide audit diff                                   # scans staged changes (git diff --cached) for secrets
+aide audit sql examples/fastapi-squad/app/store.py
+aide audit requirements requirements.txt
+aide audit dockerfile Dockerfile
+aide audit headers http://127.0.0.1:8080/health
+aide csv-profile examples/ml-classification/data/all.csv
+aide git-insights hotspots --top 10
+aide git-insights stale-branches --days 30
+aide commit-lint "feat(core): add git insights"
+aide semver-suggest --since v0.8.0                # advisory only
 ```
