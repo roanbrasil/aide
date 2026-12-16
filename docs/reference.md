@@ -55,3 +55,6 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide cost summary\|record\|export-csv` | `GET /api/costs/summary` | Token & cost ledger with CSV export |
 | `aide preflight` / `aide support bundle` | `/api/support/*` | Environment preflight doctor & sanitized diagnostics bundles |
 | `aide diagram` / `aide changelog` / `aide backup` | `/api/design/diagram`, `/api/git/changelog`, `/api/backup/create` | Mermaid architecture diagrams, Git changelogs & SHA-256 backups |
+| `aide sandbox check\|run` / `aide licenses` / `aide secret-audit` | `/api/sandbox/check`, `/api/security/licenses`, `/api/secrets/audit` | Command sandbox policy, dependency/license scanner & secret rotation auditor |
+| `aide health` / `aide eval-diff` / `aide env` | `/api/project/health`, `/api/evals/diff`, `/api/env` | Graph health score (0–100), eval regression diff & `dev/staging/prod` profiles |
+| `aide webhook-sign` / `aide openapi-tools` | `/api/webhooks/sign`, `/api/protocols/openapi-tools`, `/api/chat/export`, `/api/models/structured-validate` | HMAC-SHA256 signing, OpenAPI → Python tool stubs, chat SFT/HTML export & JSON schema repair |

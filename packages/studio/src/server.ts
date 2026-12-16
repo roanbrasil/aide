@@ -221,6 +221,16 @@ import {
   runEnvironmentPreflight,
   generateProjectArchitectureDiagram,
   createWorkspaceBackup,
+  evaluateSandboxCommand,
+  diffEvalRuns,
+  validateStructuredOutput,
+  auditSecretRotations,
+  scanProjectDependencies,
+  exportConversationTranscript,
+  listEnvironmentProfiles,
+  createSignedWebhookPayload,
+  analyzeProjectHealth,
+  generateToolsFromOpenApiSpec,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -2016,6 +2026,54 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/backup/create" && req.method === "POST") {
         const resBackup = createWorkspaceBackup(projectDir);
         return sendJson(res, 200, { backupPath: resBackup.backupPath, fileCount: resBackup.snapshot.fileCount, manifestSha256: resBackup.snapshot.manifestSha256 });
+      }
+
+      // --- Second 10-Feature Batch Endpoints ---
+      if (pathname === "/api/sandbox/check" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, evaluateSandboxCommand(Array.isArray(body.argv) ? body.argv.map(String) : [], {
+          allowedBinaries: Array.isArray(body.allowedBinaries) ? body.allowedBinaries.map(String) : ["python3", "node"],
+        }));
+      }
+      if (pathname === "/api/evals/diff" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, diffEvalRuns((body.baseline ?? {}) as Record<string, unknown>, (body.candidate ?? {}) as Record<string, unknown>));
+      }
+      if (pathname === "/api/models/structured-validate" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, validateStructuredOutput(String(body.rawText ?? ""), (body.schema ?? {}) as Record<string, unknown>));
+      }
+      if (pathname === "/api/secrets/audit" && req.method === "GET") {
+        return sendJson(res, 200, auditSecretRotations(projectDir));
+      }
+      if (pathname === "/api/security/licenses" && req.method === "GET") {
+        return sendJson(res, 200, scanProjectDependencies(projectDir));
+      }
+      if (pathname === "/api/chat/export" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          exportConversationTranscript(
+            Array.isArray(body.messages) ? (body.messages as Array<{ role: "user" | "assistant" | "system" | "tool"; content: string }>) : [],
+            (body.format as "markdown" | "html" | "sft-jsonl") ?? "markdown"
+          )
+        );
+      }
+      if (pathname === "/api/env" && req.method === "GET") {
+        return sendJson(res, 200, { environments: listEnvironmentProfiles(projectDir) });
+      }
+      if (pathname === "/api/webhooks/sign" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, createSignedWebhookPayload(String(body.payload ?? "{}"), String(body.secret ?? "")));
+      }
+      if (pathname === "/api/project/health" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, analyzeProjectHealth(project));
+      }
+      if (pathname === "/api/protocols/openapi-tools" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, generateToolsFromOpenApiSpec(String(body.spec ?? "{}")));
       }
 
       // --- Static UI Assets ---

@@ -264,6 +264,16 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Environment Preflight Doctor**: Probes Node, Python, Git, Rust, Docker, Ollama, RAM, and GPU VRAM with a readiness score (`aide preflight`).
 - **AI Architecture Diagram Generator (`#101`)**: Emits live Mermaid diagrams (`docs/architecture-generated.mmd`) from `aide.yaml`, agent graphs, connectors, cloud tunnels, and vector stores (`aide diagram`).
 - **Workspace Backup & Portable Snapshot**: Creates secret-free (`.env`/key-excluding) SHA-256-verified JSON project snapshots under `.aide/backups/` (`aide backup create|verify`).
+- **Tool Sandbox & Command Policy Enforcer**: Allowlist/denylist binary checks with shell metacharacter blocking and `shell: false` execution (`aide sandbox check|run`).
+- **Eval Diff & Regression Gate**: Case-by-case comparison of `.aide/runs/eval_*.json` traces flagging `pass → fail` regressions in CI (`aide eval-diff`).
+- **Structured Output Schema Validator & Repair**: Extracts fenced JSON, repairs trailing commas, validates via Ajv JSON Schema, and generates targeted repair prompts (`/api/models/structured-validate`).
+- **Secret Rotation & Expiry Auditor**: Tracks credential rotation age in `.aide/secret-audit.yaml` (never values) and flags expired keys (`aide secret-audit`).
+- **Dependency & License Scanner**: Scans `package.json`, `requirements.txt`, and `Cargo.toml` for direct dependencies and denied copyleft licenses (`aide licenses`).
+- **Conversation Exporter (Markdown / HTML / SFT JSONL)**: Exports chat transcripts with automatic PII/secret redaction and XSS escaping into Markdown, HTML, or fine-tuning JSONL (`/api/chat/export`).
+- **Multi-Environment Profile Manager**: Manages `dev`/`staging`/`prod` profiles in `.aide/environments.yaml`, blocking plaintext secrets (`aide env list|set|resolve`).
+- **Webhook HMAC-SHA256 Signer & Verifier**: Signs and verifies `X-AIDE-Signature-256` payloads for local testing and replay (`aide webhook-sign`).
+- **Project & Agent Graph Health Metrics**: Computes 0–100 structural health scores, orphan node detection, LOC per agent, and eval/policy coverage (`aide health`).
+- **OpenAPI Client & Tool Stub Generator**: Parses OpenAPI 3.x specs (JSON/YAML) into `aide.yaml` tool blocks and typed Python `requests` stubs (`aide openapi-tools`).
 
 ---
 
