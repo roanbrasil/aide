@@ -201,7 +201,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 
 ---
 
-## Event-Driven Agents, Visual Blocks, Importers & Delivery (`v0.3`–`v0.6`)
+## Event-Driven Agents, Visual Blocks, Importers & Delivery (`v0.3`–`v0.7`)
 
 - **Event-Driven Architecture (`#162`, `#163`, `#164`)**: Pluggable `EventBusProvider` in `PluginRegistry` (air-gap durable JSONL logs in `.aide/runs/events/<topic>.jsonl` with automatic PII redaction), typed `contracts/*.yaml` validation + `event_topic` triggers in `flows/*.yaml`, and time-travel stream replay evals (`aide events topics|publish|tail|dispatch|replay`).
 - **18 Agent Graph Blocks (`#154`)**: Lossless Python/TS/Rust canvas ↔ code sync across **Control** (`router`, `condition`, `loop` with `max_iterations`, `parallel` concurrent fan-out & join), **Agents** (`model`, `tool`, `subagent`, `harness`, `planner`, `supervisor`), **Data** (`memory`, `retriever`, `schema`, `transform`), and **Safety** (`guardrail`, `judge`, `pii_redact`, `human_in_loop`).
@@ -221,6 +221,11 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Load & Latency Testing (`#111`)**: Concurrent load profiles with ramp, latency percentiles (`p50`/`p90`/`p95`/`p99`), throughput (RPS), error rate, token/cost tracking, per-block & per-model breakdowns, remote endpoint safety caps, and CI regression gates that fail on p95 regressions (`aide perf list|run|compare`).
 - **AutoML & Hyperparameter Search (`#132`)**: Deterministic, seed-reproducible classical ML search (logistic/ridge regression, decision stumps, k-NN) with time/trial budgets, ranked leaderboard (metrics, training time, model size), global feature importance & per-row attributions, demographic-parity & equal-opportunity fairness metrics, and readable Python/TypeScript pipeline export (`aide automl run`).
 - **Agent Interoperability Protocols — A2A, AG-UI & OpenAPI (`#110`)**: Serve any AIDE agent as a loopback-bound HTTP API with OpenAPI 3.1 (`/openapi.json`), A2A Agent Card (`/.well-known/agent.json`), A2A JSON-RPC 2.0 (`tasks/send`, `tasks/get`), AG-UI SSE event streams (`/v1/ag-ui/stream`), Bearer auth, rate limiting, embeddable chat widget, and generated contract tests (`aide expose card|openapi|widget|serve`).
+- **Database & API Explorer (`#108`)**: Postman/DataGrip-style REST & GraphQL request collections stored in Git (`.aide/requests/*.yaml`), variable interpolation, network policy enforcement, one-click Python/TypeScript agent tool generation, and SQL DDL schema inspection (`aide explorer list|run|tool|sql`).
+- **Connected Accounts Hub (`#138`)**: Unified connector hub for 14 enterprise platforms (GitHub, GitLab, Jira, Linear, ServiceNow, Slack, Teams, Google Workspace, Microsoft 365, Notion, Salesforce, PostgreSQL, Snowflake, Kafka) with credentials stored exclusively in the encrypted `SecretStore` outside Git, health checks, and 1-click revoke (`aide accounts providers|list|revoke|health`).
+- **Enterprise SSO & RBAC (`#137`)**: OIDC/SAML configuration in `.aide/auth.yaml`, 5 granular RBAC roles (`viewer`, `developer`, `reviewer`, `release_manager`, `admin`), permission checks for high-risk actions like production promotion, and immutable JSONL audit logging (`aide auth config|check|audit`).
+- **AI Media Studio (`#123`)**: Declarative multimodal pipelines (`media/*.yaml`) for image, TTS/STT audio, video, and vision supporting local backends (ComfyUI, Whisper, Piper, Ollama Vision) with SHA-256 asset cataloging and C2PA-style provenance watermarking (`aide media list|run`).
+- **AIDE Hub & Marketplace (`#114`)**: Offline-first searchable gallery of agent squads, MCP connectors, guardrail recipes, and media templates with SHA-256 integrity verification and non-destructive 1-command installation (`aide hub search|install`).
 
 ---
 

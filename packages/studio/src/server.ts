@@ -123,6 +123,22 @@ import {
   generateA2aAgentCard,
   generateAgentOpenApiSpec,
   generateEmbeddableChatWidget,
+  listSavedHttpRequests,
+  saveHttpRequest,
+  executeHttpRequest,
+  inspectSqlDdlSchemas,
+  SUPPORTED_ACCOUNT_PROVIDERS,
+  listConnectedAccounts,
+  connectAccount,
+  revokeConnectedAccount,
+  loadAuthConfig,
+  readAuthAuditLog,
+  listMediaPipelines,
+  runMediaPipeline,
+  searchHubCatalog,
+  installHubItem,
+  type SavedHttpRequest,
+  type HubItemCategory,
   type AutoMlRequest,
   type PerfLoadProfile,
   type PerfRegressionThresholds,
@@ -1377,6 +1393,72 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const agentId = urlObj.searchParams.get("agent") ?? project.manifest.agents[0]?.id ?? "default";
         return sendJson(res, 200, { html: generateEmbeddableChatWidget(`http://127.0.0.1:${port}`, agentId) });
+      }
+
+      // --- Database & API Explorer (#108) ---
+      if (pathname === "/api/explorer/requests" && req.method === "GET") {
+        return sendJson(res, 200, { requests: listSavedHttpRequests(projectDir) });
+      }
+      if (pathname === "/api/explorer/requests" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as SavedHttpRequest;
+        return sendJson(res, 200, { ok: true, savedPath: saveHttpRequest(projectDir, body) });
+      }
+      if (pathname === "/api/explorer/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { request: SavedHttpRequest; variables?: Record<string, string> };
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await executeHttpRequest(project, body.request, body.variables));
+      }
+      if (pathname === "/api/explorer/sql" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { sql: string };
+        return sendJson(res, 200, { schemas: inspectSqlDdlSchemas(body.sql ?? "") });
+      }
+
+      // --- Connected Accounts Hub (#138) ---
+      if (pathname === "/api/accounts/providers" && req.method === "GET") {
+        return sendJson(res, 200, { providers: SUPPORTED_ACCOUNT_PROVIDERS });
+      }
+      if (pathname === "/api/accounts" && req.method === "GET") {
+        return sendJson(res, 200, { accounts: listConnectedAccounts(projectDir) });
+      }
+      if (pathname === "/api/accounts/connect" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          id: string; provider: string; label: string; accountIdentifier: string; scopes?: string[]; token: string;
+        };
+        return sendJson(res, 200, connectAccount(projectDir, body));
+      }
+      if (pathname === "/api/accounts/revoke" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { accountId: string };
+        return sendJson(res, 200, revokeConnectedAccount(projectDir, body.accountId));
+      }
+
+      // --- Enterprise SSO & RBAC Auth (#137) ---
+      if (pathname === "/api/auth/config" && req.method === "GET") {
+        return sendJson(res, 200, loadAuthConfig(projectDir));
+      }
+      if (pathname === "/api/auth/audit" && req.method === "GET") {
+        return sendJson(res, 200, { entries: readAuthAuditLog(projectDir) });
+      }
+
+      // --- AI Media Studio (#123) ---
+      if (pathname === "/api/media/pipelines" && req.method === "GET") {
+        return sendJson(res, 200, { pipelines: listMediaPipelines(projectDir) });
+      }
+      if (pathname === "/api/media/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { pipelineId: string; input?: Record<string, unknown> };
+        const spec = listMediaPipelines(projectDir).find((p) => p.id === body.pipelineId);
+        if (!spec) return sendJson(res, 404, { error: `Media pipeline "${body.pipelineId}" not found` });
+        return sendJson(res, 200, runMediaPipeline(projectDir, spec, body.input ?? {}));
+      }
+
+      // --- AIDE Hub & Marketplace (#114) ---
+      if (pathname === "/api/hub/search" && req.method === "GET") {
+        const query = urlObj.searchParams.get("q") ?? "";
+        const category = (urlObj.searchParams.get("category") ?? undefined) as HubItemCategory | undefined;
+        return sendJson(res, 200, { items: searchHubCatalog({ query, category }) });
+      }
+      if (pathname === "/api/hub/install" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { itemId: string; overwrite?: boolean };
+        return sendJson(res, 200, installHubItem(projectDir, body.itemId, { overwrite: body.overwrite }));
       }
 
       // --- Static UI Assets ---
