@@ -1,5 +1,5 @@
 import { $, h, icon, tool, button, api, toast, jsonTree, dialog, ask, confirmDialog, dismissOverlay, KINDS, kindChip } from "./ui.js";
-import { homePage, evalsPage, guardPage, shipPage, boardPage } from "./pages.js";
+import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage } from "./pages.js";
 import { renderNotebook } from "./notebook.js";
 import { renderCanvas } from "./canvas.js";
 
@@ -210,7 +210,7 @@ async function renderPage() {
       forcePack: guard(async () => (await confirmDialog("Force pack", "Package even if quality gates fail?", "Force pack")) && commands.deploy(true)),
     },
   };
-  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage }[workspace];
+  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage }[workspace];
   if (!page) return;
   const content = await page(ctx);
   if (seq !== pageSeq || workspace !== state.workspace) return;
@@ -1635,7 +1635,7 @@ function renderToolbar() {
   );
 }
 
-const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], board: ["flow", "Board"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
+const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
 
 function renderRail() {
   $("rail").replaceChildren(

@@ -148,6 +148,12 @@ import {
   serializeA2uiJsonl,
   configureBoardSource,
   syncBoardFromExternal,
+  listStoryboards,
+  createStoryboard,
+  addSceneToStoryboard,
+  probeMediaToolchain,
+  installMediaToolPlugin,
+  exportStoryboardRenderPlan,
   type BoardExternalSource,
   type RbacRole,
   type RbacPermission,
@@ -1981,6 +1987,80 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide a2ui <catalog|validate|preview>");
+  }
+
+  if (cmd === "storyboard") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const boards = listStoryboards(projectDir);
+      if (asJson) console.log(JSON.stringify(boards, null, 2));
+      else {
+        console.log(`AI Studio Storyboards (${boards.length}):`);
+        for (const b of boards) {
+          const dur = b.scenes.reduce((a, s) => a + s.durationSec, 0);
+          console.log(`  - ${b.id}: "${b.title}" (${b.scenes.length} scenes, ${dur}s, video=${b.models.videoModel}, audio=${b.models.audioModel})`);
+        }
+      }
+      return;
+    }
+    if (sub === "create") {
+      const id = positionals[2] ?? `sb-${Date.now()}`;
+      const title = typeof flags.title === "string" ? flags.title : id;
+      const sb = createStoryboard(projectDir, {
+        id,
+        title,
+        logline: typeof flags.logline === "string" ? flags.logline : undefined,
+        videoModel: typeof flags.video === "string" ? flags.video : "wan-2.2",
+        imageModel: typeof flags.image === "string" ? flags.image : "flux-local",
+        audioModel: typeof flags.audio === "string" ? flags.audio : "voxcpm2",
+      });
+      if (asJson) console.log(JSON.stringify(sb, null, 2));
+      else console.log(`Created storyboard "${sb.title}" (${sb.id}) with ${sb.scenes.length} scene(s).`);
+      return;
+    }
+    if (sub === "add-scene") {
+      const sbId = positionals[2];
+      const title = typeof flags.title === "string" ? flags.title : "New Scene";
+      const visualPrompt = typeof flags.prompt === "string" ? flags.prompt : "";
+      if (!sbId || !visualPrompt) throw new Error('Usage: aide storyboard add-scene <id> --title "..." --prompt "..."');
+      const updated = addSceneToStoryboard(projectDir, sbId, {
+        title,
+        visualPrompt,
+        narrationText: typeof flags.narration === "string" ? flags.narration : "",
+        durationSec: typeof flags.duration === "string" ? Number(flags.duration) : 5,
+      });
+      console.log(asJson ? JSON.stringify(updated, null, 2) : `Added scene "${title}" to ${sbId} (${updated.scenes.length} scenes total).`);
+      return;
+    }
+    if (sub === "export") {
+      const sbId = positionals[2];
+      if (!sbId) throw new Error("Usage: aide storyboard export <storyboardId>");
+      const plan = exportStoryboardRenderPlan(projectDir, sbId);
+      console.log(asJson ? JSON.stringify(plan, null, 2) : `Exported render plan (${plan.totalDurationSec}s):\n  ComfyUI: ${plan.comfyWorkflowPath}\n  FFmpeg:  ${plan.ffmpegScriptPath}\n  Shotlist:${plan.shotlistPath}`);
+      return;
+    }
+    if (sub === "plugins") {
+      const statuses = await probeMediaToolchain(projectDir);
+      if (asJson) console.log(JSON.stringify(statuses, null, 2));
+      else {
+        console.log(`AI Studio Media Plugins (${statuses.length}):`);
+        for (const s of statuses) {
+          const state = s.endpointOnline ? "ONLINE" : s.detectedOnSystem ? "DETECTED" : s.installedInProject ? "INSTALLED" : "available";
+          console.log(`  - ${s.plugin.id} (${s.plugin.name}) [${state}] — ${s.plugin.description}`);
+        }
+      }
+      return;
+    }
+    if (sub === "install-plugin") {
+      const pluginId = positionals[2];
+      if (!pluginId) throw new Error("Usage: aide storyboard install-plugin <comfyui|wan-2.2|voxcpm2|flux-local|ltx-video|whisper-local|ffmpeg>");
+      const res = installMediaToolPlugin(projectDir, pluginId, {
+        endpoint: typeof flags.endpoint === "string" ? flags.endpoint : undefined,
+      });
+      console.log(asJson ? JSON.stringify(res, null, 2) : `Installed plugin ${res.plugin.name}. Setup script: ${res.setupScriptPath}`);
+      return;
+    }
+    throw new Error("Usage: aide storyboard <list|create|add-scene|export|plugins|install-plugin>");
   }
 
   if (cmd === "studio") {

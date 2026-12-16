@@ -61,6 +61,7 @@ export * from "./ml/automl.js";
 export * from "./connectors/accounts.js";
 export * from "./auth/sso-rbac.js";
 export * from "./media/studio.js";
+export * from "./media/storyboard.js";
 export * from "./hub/marketplace.js";
 export * from "./coworker/engine.js";
 export * from "./devenv/container.js";
