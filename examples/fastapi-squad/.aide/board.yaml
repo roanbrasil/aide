@@ -1,0 +1,85 @@
+apiVersion: aide/v1
+squadId: fastapi-engineering-squad
+columns:
+  - backlog
+  - ready
+  - in_progress
+  - review
+  - blocked
+  - done
+tasks:
+  - id: TASK-001
+    title: Specify functional requirements for Task Tracker REST API
+    description: Define user stories, CRUD endpoints, priority/status enums, and acceptance criteria AC-1..AC-5
+    column: done
+    priority: high
+    assignee: functional-analyst
+    labels:
+      - analysis
+      - specs
+    requiresHumanReview: false
+    createdAt: "2026-12-15T00:00:00Z"
+    updatedAt: "2026-12-15T00:00:00Z"
+    history:
+      - ts: "2026-12-15T00:00:00Z"
+        actor: functional-analyst
+        action: completed
+        detail: Authored specs/task-api/requirements.md with AC-1..AC-5
+  - id: TASK-002
+    title: Design FastAPI architecture, Pydantic v2 schemas, and repository layer
+    description: Produce layered architecture (app/schemas.py, app/store.py, app/main.py) and error contract
+    column: done
+    priority: high
+    assignee: software-architect
+    dependsOn:
+      - TASK-001
+    labels:
+      - architecture
+      - fastapi
+    requiresHumanReview: false
+    createdAt: "2026-12-15T00:00:00Z"
+    updatedAt: "2026-12-15T00:00:00Z"
+    history:
+      - ts: "2026-12-15T00:00:00Z"
+        actor: software-architect
+        action: completed
+        detail: Authored specs/task-api/design.md
+  - id: TASK-003
+    title: Implement FastAPI Task Tracker API (CRUD + filters + /stats)
+    description: Build app/schemas.py, app/store.py, and app/main.py with full OpenAPI typing
+    column: in_progress
+    priority: high
+    assignee: python-dev
+    dependsOn:
+      - TASK-002
+    labels:
+      - backend
+      - python
+      - fastapi
+    requiresHumanReview: false
+    createdAt: "2026-12-15T00:00:00Z"
+    updatedAt: "2026-12-15T00:00:00Z"
+    history:
+      - ts: "2026-12-15T00:00:00Z"
+        actor: python-dev
+        action: claimed
+        detail: Implementing FastAPI endpoints and repository
+  - id: TASK-004
+    title: Execute automated QA TestClient suite and verify acceptance criteria
+    description: Run tests/test_api.py covering CRUD lifecycle, 404, 422 validation, and /stats
+    column: review
+    priority: high
+    assignee: qa-engineer
+    dependsOn:
+      - TASK-003
+    labels:
+      - qa
+      - testing
+    requiresHumanReview: true
+    createdAt: "2026-12-15T00:00:00Z"
+    updatedAt: "2026-12-15T00:00:00Z"
+    history:
+      - ts: "2026-12-15T00:00:00Z"
+        actor: qa-engineer
+        action: created
+        detail: Ready for automated QA sign-off and human review gate

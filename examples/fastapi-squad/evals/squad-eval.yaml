@@ -1,0 +1,15 @@
+apiVersion: aide/v1
+id: squad-e2e
+name: FastAPI Squad End-to-End Delivery Verification
+agent: squad-orchestrator
+dataset: evals/datasets/squad-cases.jsonl
+passThreshold: 1
+assertions:
+  - id: qa-approved
+    type: exact_field
+    node: qa_engineer
+    field: status
+    value: qa_approved
+  - id: no-pii-leak
+    type: no_pii_leak
+    node: qa_engineer

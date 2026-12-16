@@ -1,0 +1,27 @@
+apiVersion: aide/v1
+id: fastapi-engineering-squad
+name: FastAPI Engineering Squad
+description: End-to-end software delivery squad (Functional Analyst -> Software Architect -> Python Dev -> QA Engineer) coordinating on .aide/board.yaml
+reviewGate: true
+maxConcurrent: 4
+members:
+  - assistantId: functional-analyst
+    role: Functional Analyst
+    handlesColumns:
+      - backlog
+    handoffTo: software-architect
+  - assistantId: software-architect
+    role: Software Architect
+    handlesColumns:
+      - ready
+    handoffTo: python-dev
+  - assistantId: python-dev
+    role: Python FastAPI Developer
+    handlesColumns:
+      - in_progress
+    handoffTo: qa-engineer
+  - assistantId: qa-engineer
+    role: QA Engineer
+    handlesColumns:
+      - review
+    handoffTo: human
