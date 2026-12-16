@@ -152,6 +152,15 @@ import {
   probeMediaToolchain,
   installMediaToolPlugin,
   exportStoryboardRenderPlan,
+  scaffoldPlugin,
+  discoverPlugins,
+  loadWebhooksConfig,
+  registerOutboundWebhook,
+  registerInboundWebhook,
+  dispatchOutboundWebhooks,
+  handleInboundWebhook,
+  listWebhookDeliveries,
+  type PluginTemplateKind,
   type StoryboardProject,
   type BoardExternalSource,
   type A2uiMessage,
@@ -1548,6 +1557,57 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/storyboard/plugins/install" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as { pluginId: string; endpoint?: string };
         return sendJson(res, 200, installMediaToolPlugin(projectDir, body.pluginId, { endpoint: body.endpoint }));
+      }
+
+      // --- Plugin SDK & Extension Loader ---
+      if (pathname === "/api/plugins" && req.method === "GET") {
+        return sendJson(res, 200, { plugins: discoverPlugins(projectDir) });
+      }
+      if (pathname === "/api/plugins/init" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          id: string; name?: string; description?: string; template?: PluginTemplateKind;
+        };
+        if (!body.id) return sendJson(res, 400, { error: "id is required" });
+        return sendJson(res, 201, scaffoldPlugin(projectDir, body));
+      }
+
+      // --- Webhooks Engine (Inbound + Outbound HMAC-SHA256) ---
+      if (pathname === "/api/webhooks" && req.method === "GET") {
+        return sendJson(res, 200, {
+          config: loadWebhooksConfig(projectDir),
+          deliveries: listWebhookDeliveries(projectDir),
+        });
+      }
+      if (pathname === "/api/webhooks/outbound" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          id: string; url: string; events?: string[]; secret?: string;
+        };
+        if (!body.id || !body.url) return sendJson(res, 400, { error: "id and url are required" });
+        return sendJson(
+          res,
+          201,
+          registerOutboundWebhook(projectDir, { id: body.id, url: body.url, events: body.events ?? ["*"] }, body.secret)
+        );
+      }
+      if (pathname === "/api/webhooks/inbound" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          id: string; targetFlowId?: string; secret?: string;
+        };
+        if (!body.id) return sendJson(res, 400, { error: "id is required" });
+        return sendJson(res, 201, registerInboundWebhook(projectDir, { id: body.id, targetFlowId: body.targetFlowId }, body.secret));
+      }
+      if (pathname === "/api/webhooks/trigger" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { event: string; payload?: Record<string, unknown> };
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, { deliveries: await dispatchOutboundWebhooks(project, body.event ?? "custom", body.payload ?? {}) });
+      }
+      if (pathname.startsWith("/api/webhooks/in/") && req.method === "POST") {
+        const hookId = decodeURIComponent(pathname.slice("/api/webhooks/in/".length));
+        const rawBody = await readBody(req);
+        const sig = typeof req.headers["x-aide-signature-256"] === "string" ? req.headers["x-aide-signature-256"] : undefined;
+        const project = loadAideProject(projectDir);
+        const result = handleInboundWebhook(project, hookId, rawBody, sig);
+        return sendJson(res, result.status, result);
       }
 
       // --- Static UI Assets ---
