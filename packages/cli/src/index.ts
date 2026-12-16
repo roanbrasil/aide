@@ -233,6 +233,20 @@ import {
   generateProjectArchitectureDiagram,
   createWorkspaceBackup,
   verifyWorkspaceBackup,
+  evaluateSandboxCommand,
+  runSandboxedCommand,
+  diffEvalTraceFiles,
+  validateStructuredOutput,
+  recordSecretRotation,
+  auditSecretRotations,
+  scanProjectDependencies,
+  exportConversationTranscript,
+  listEnvironmentProfiles,
+  saveEnvironmentProfile,
+  resolveEnvironmentProfile,
+  createSignedWebhookPayload,
+  analyzeProjectHealth,
+  generateToolsFromOpenApiFile,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -2964,6 +2978,114 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide backup <create|verify <backup.json>>");
+  }
+
+  if (cmd === "sandbox") {
+    const sub = positionals[1] ?? "check";
+    const allowed = typeof flags.allow === "string" ? flags.allow.split(",").map((s) => s.trim()) : ["python3", "node", "git"];
+    const argv = positionals.slice(2);
+    if (sub === "check") {
+      const res = evaluateSandboxCommand(argv, { allowedBinaries: allowed });
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.allowed) process.exitCode = 1;
+      return;
+    }
+    if (sub === "run") {
+      const res = runSandboxedCommand(projectDir, argv, { allowedBinaries: allowed });
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.allowed || res.exitCode !== 0) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide sandbox <check|run> <bin> [args...] [--allow python3,node]");
+  }
+
+  if (cmd === "eval-diff") {
+    const [base, cand] = [positionals[1], positionals[2]];
+    if (!base || !cand) throw new Error("Usage: aide eval-diff <baselineTrace.json> <candidateTrace.json>");
+    const diff = diffEvalTraceFiles(base, cand);
+    console.log(JSON.stringify(diff, null, 2));
+    if (!diff.passedGate) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "licenses") {
+    const report = scanProjectDependencies(projectDir);
+    if (asJson) console.log(JSON.stringify(report, null, 2));
+    else {
+      console.log(`Dependencies scanned: ${report.totalDependencies} (denied: ${report.deniedCount})`);
+      for (const d of report.dependencies.slice(0, 20)) console.log(`  - [${d.ecosystem}] ${d.name}@${d.spec}${d.license ? ` (${d.license})` : ""}`);
+    }
+    if (report.deniedCount > 0) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "secret-audit") {
+    const sub = positionals[1] ?? "check";
+    if (sub === "record") {
+      const key = positionals[2];
+      const owner = typeof flags.owner === "string" ? flags.owner : "fde-team";
+      if (!key) throw new Error("Usage: aide secret-audit record <secretKey> [--owner name] [--max-age 90]");
+      const rec = recordSecretRotation(projectDir, { key, owner, maxAgeDays: flags["max-age"] ? Number(flags["max-age"]) : 90 });
+      console.log(JSON.stringify(rec, null, 2));
+      return;
+    }
+    const rep = auditSecretRotations(projectDir);
+    console.log(JSON.stringify(rep, null, 2));
+    if (rep.expiredCount > 0) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "env") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(listEnvironmentProfiles(projectDir), null, 2));
+      return;
+    }
+    if (sub === "resolve") {
+      const name = positionals[2] ?? "dev";
+      console.log(JSON.stringify(resolveEnvironmentProfile(projectDir, name), null, 2));
+      return;
+    }
+    if (sub === "set") {
+      const name = positionals[2];
+      if (!name) throw new Error("Usage: aide env set <dev|staging|prod> [--network closed]");
+      const saved = saveEnvironmentProfile(projectDir, {
+        name,
+        networkMode: (typeof flags.network === "string" ? flags.network : "closed") as "airgap" | "closed" | "allowlist" | "open",
+        defaultModel: typeof flags.model === "string" ? flags.model : undefined,
+        variables: {},
+      });
+      console.log(JSON.stringify(saved, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide env <list|set|resolve>");
+  }
+
+  if (cmd === "webhook-sign") {
+    const payload = positionals[1] ?? "{}";
+    const secret = typeof flags.secret === "string" ? flags.secret : "dev-secret";
+    console.log(JSON.stringify(createSignedWebhookPayload(payload, secret), null, 2));
+    return;
+  }
+
+  if (cmd === "health") {
+    const project = loadAideProject(projectDir);
+    const metrics = analyzeProjectHealth(project);
+    if (asJson) console.log(JSON.stringify(metrics, null, 2));
+    else {
+      console.log(`Project Health (${metrics.projectName}): ${metrics.healthScore}/100`);
+      console.log(`  Agents: ${metrics.agentCount} | Nodes: ${metrics.totalNodes} | Edges: ${metrics.totalEdges} | Evals: ${metrics.evalSuiteCount} | Policies: ${metrics.policyCount}`);
+      for (const f of metrics.findings) console.log(`  - Finding: ${f}`);
+    }
+    return;
+  }
+
+  if (cmd === "openapi-tools") {
+    const specFile = positionals[1];
+    if (!specFile) throw new Error("Usage: aide openapi-tools <openapi.json|yaml>");
+    const bundle = generateToolsFromOpenApiFile(specFile);
+    console.log(asJson ? JSON.stringify(bundle, null, 2) : bundle.aideYamlToolsSnippet);
+    return;
   }
 
   if (cmd === "studio") {
