@@ -286,6 +286,10 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Code & Config Audit (`security/code-audit.ts`)**: Staged-Diff Secret Scanner (added lines only), Python/TS SQL Injection Pattern Detector, `requirements.txt` Pin Checker, Dockerfile Linter (`:latest`, `ADD <url>`, `curl | sh`, ENV secrets, root user, missing `HEALTHCHECK`), and Live HTTP Security Header Auditor (`aide audit diff|sql|requirements|dockerfile|headers`).
 - **Tabular Data & ML Evaluation (`data/tabular.ts`)**: RFC 4180 CSV Parser, Column Statistics Profiler (`aide csv-profile`), Seeded Stratified Train/Test Splitter, Confusion Matrix & Classification Report (per-class P/R/F1, macro-F1), and Row Data Contract Validator.
 - **Git Repository Insights (`git/insights.ts`)**: File Churn Hotspots, Contributor Stats, Stale Branch Detector (`aide git-insights hotspots|contributors|stale-branches`), Conventional Commit Linter (`aide commit-lint`), and an advisory Semver Bump Recommender (`aide semver-suggest`) that never edits versions on its own.
+- **Workflow State Machines & Reliability (`flows/state-machine.ts`)**: Guarded FSM Runner with Mermaid export, persistent Dead-Letter Queue (`dlq.jsonl`) with replay, Event Deduplication Window, Compensating Saga Runner, and Webhook Fan-Out Batcher.
+- **Knowledge Graph & BM25 RAG (`rag/graph-rag.ts`)**: Triple Knowledge Graph Builder, Okapi BM25 Lexical Search (`/api/rag/bm25`), Markdown Heading-Breadcrumb Splitter, Query Synonym Expander, and Retrieval Precision@K / Recall@K / MRR Evaluator.
+- **FinOps & Multi-Tenant Governance (`governance/finops.ts`)**: Multi-Tenant Quota Enforcer, Model Pricing Estimator (`aide price`), SLA Error Budget Exhaustion Forecaster, Expiring Policy Waiver Manager (`aide waiver`), and SHA-256 Control Attestations.
+- **Workspace DevEx & Live Studio Operations (`devex/workspace-tools.ts`)**: `.env.example` Scanner (`aide env-example`), Prompt Monthly Cost Diff Preview, Project Tree Stats (`aide tree-stats`), JSON↔YAML Converter (`aide convert`), and Live **Operations & Intelligence** panel in AIDE Studio Home (`aide ops-snapshot`, `/api/ops/snapshot`).
 
 ---
 

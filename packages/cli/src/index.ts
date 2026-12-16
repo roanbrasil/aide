@@ -272,6 +272,13 @@ import {
   listStaleBranches,
   lintConventionalCommit,
   recommendSemverFromGit,
+  generateEnvExample,
+  analyzeProjectTree,
+  convertStructuredConfig,
+  getStudioOpsSnapshot,
+  estimateModelCost,
+  registerPolicyWaiver,
+  listActiveWaivers,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -3307,6 +3314,57 @@ async function main(): Promise<void> {
       : fs.existsSync(pkgPath) ? String(JSON.parse(fs.readFileSync(pkgPath, "utf8")).version ?? "0.0.0") : "0.0.0";
     const rec = recommendSemverFromGit(projectDir, current, typeof flags.since === "string" ? flags.since : undefined);
     console.log(JSON.stringify({ ...rec, note: "Advisory only — AIDE never edits package.json versions automatically." }, null, 2));
+    return;
+  }
+
+  if (cmd === "env-example") {
+    const res = generateEnvExample(projectDir);
+    console.log(asJson ? JSON.stringify(res, null, 2) : res.content);
+    return;
+  }
+
+  if (cmd === "tree-stats") {
+    console.log(JSON.stringify(analyzeProjectTree(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "convert") {
+    const file = positionals[1];
+    const to = (typeof flags.to === "string" ? flags.to : "json") as "json" | "yaml";
+    if (!file) throw new Error("Usage: aide convert <file.yaml|json> --to json|yaml");
+    console.log(convertStructuredConfig(fs.readFileSync(file, "utf8"), to));
+    return;
+  }
+
+  if (cmd === "ops-snapshot") {
+    const project = loadAideProject(projectDir);
+    console.log(JSON.stringify(await getStudioOpsSnapshot(project), null, 2));
+    return;
+  }
+
+  if (cmd === "price") {
+    const model = positionals[1] ?? "gpt-4o-mini";
+    const inTok = Number(flags.in ?? 10000);
+    const outTok = Number(flags.out ?? 2000);
+    console.log(JSON.stringify(estimateModelCost(model, inTok, outTok), null, 2));
+    return;
+  }
+
+  if (cmd === "waiver") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "add") {
+      const id = positionals[2];
+      const ruleId = typeof flags.rule === "string" ? flags.rule : "";
+      const approver = typeof flags.approver === "string" ? flags.approver : "";
+      const reason = typeof flags.reason === "string" ? flags.reason : "";
+      const expiresAt = typeof flags.expires === "string" ? flags.expires : new Date(Date.now() + 7 * 86_400_000).toISOString();
+      if (!id || !ruleId || !approver || !reason) {
+        throw new Error('Usage: aide waiver add <id> --rule <ruleId> --approver <name> --reason "..." [--expires ISO]');
+      }
+      console.log(JSON.stringify(registerPolicyWaiver(projectDir, { id, ruleId, approver, reason, expiresAt }), null, 2));
+      return;
+    }
+    console.log(JSON.stringify(listActiveWaivers(projectDir), null, 2));
     return;
   }
 

@@ -326,4 +326,12 @@ aide git-insights hotspots --top 10
 aide git-insights stale-branches --days 30
 aide commit-lint "feat(core): add git insights"
 aide semver-suggest --since v0.8.0                # advisory only
+
+# FinOps, Waivers, Workspace Tools & Live Ops Snapshot
+aide ops-snapshot --project examples/fastapi-squad
+aide tree-stats --project examples/fastapi-squad
+aide env-example --project examples/fastapi-squad
+aide price gpt-4o-mini --in 100000 --out 20000
+aide convert examples/fastapi-squad/aide.yaml --to json
+aide waiver list --project examples/fastapi-squad
 ```

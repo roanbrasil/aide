@@ -50,6 +50,7 @@ export async function homePage(ctx) {
   const { project, actions } = ctx;
   const { templates } = await api("/api/templates");
   const readme = await api("/api/file?path=README.md").catch(() => null);
+  const ops = await api("/api/ops/snapshot").catch(() => null);
   const useTemplate = (t) => {
     if (window.aideDesktop) return window.aideDesktop.newProject(t.id);
     const command = `aide init ./my-project --template ${t.id}`;
@@ -62,6 +63,20 @@ export async function homePage(ctx) {
       "div",
       { class: "page-body" },
       h("div", { class: "tiles" }, tile("Agents", project.manifest.agents.length), tile("Eval suites", project.evals.length), tile("Flows", project.flows.length), tile("Models", project.manifest.models?.length ?? 0), tile("Guardrails", ctx.policy.passed ? "OK" : `${ctx.policy.errors} errors`, ctx.policy.passed ? "ok" : "err")),
+      ops ? h("h3", {}, "Operations & Intelligence (Live)") : null,
+      ops
+        ? h(
+            "div",
+            { class: "tiles" },
+            tile("Release Readiness", `${ops.readiness.verdict} (${ops.readiness.overallScore}/100)`, ops.readiness.verdict === "GO" ? "ok" : "err"),
+            tile("Project Health", `${ops.health.healthScore}/100`, ops.health.healthScore >= 80 ? "ok" : "warn"),
+            tile("OWASP Red-Team", `${ops.redteam.blockedCount}/${ops.redteam.totalProbes} (${ops.redteam.resilienceScorePct}%)`, ops.redteam.passed ? "ok" : "err"),
+            tile("Env Preflight", `${ops.preflight.readyScorePct}%`, ops.preflight.readyScorePct >= 80 ? "ok" : "warn"),
+            tile("RAG Collections", ops.ragCollections.length),
+            tile("Cron Schedules", ops.schedules.length),
+            tile("Cost Ledger", `$${ops.costs.totalCostUsd}`)
+          )
+        : null,
       h("h3", {}, "New project from a template"),
       h("div", { class: "tiles" }, templates.map((t) => h("button", { class: "tile pick", onclick: () => useTemplate(t) }, h("b", {}, t.name), h("span", { class: "dim small" }, t.description)))),
       readme ? h("h3", {}, "Project guide (README.md)") : null,
