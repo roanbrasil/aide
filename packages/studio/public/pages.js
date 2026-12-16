@@ -645,16 +645,63 @@ export async function aiStudioPage(ctx) {
 
 export async function pluginsPage(ctx) {
   const { actions } = ctx;
-  const [pluginsRes, hubRes, whRes] = await Promise.all([
+  const [pluginsRes, hubRes, whRes, tunnelsRes, cloudToolsRes] = await Promise.all([
     api("/api/plugins").catch(() => ({ plugins: [] })),
     api("/api/hub/search").catch(() => ({ items: [] })),
     api("/api/webhooks").catch(() => ({ config: { outbound: [], inbound: [] }, deliveries: [] })),
+    api("/api/tunnels").catch(() => ({ tunnels: [] })),
+    api("/api/tunnels/tools").catch(() => ({ tools: [] })),
   ]);
 
   const installed = pluginsRes.plugins ?? [];
   const hubItems = hubRes.items ?? [];
   const outbound = whRes.config?.outbound ?? [];
   const inbound = whRes.config?.inbound ?? [];
+  const tunnels = tunnelsRes.tunnels ?? [];
+  const cloudTools = cloudToolsRes.tools ?? [];
+
+  async function onAddTunnel() {
+    const id = await ask("Add Cloud Database Tunnel", "Tunnel ID (e.g. prod-rds-postgres)");
+    if (!id || !id.trim()) return;
+    const tunnelType = (await ask("Tunnel Type", "ssh | aws_ssm | gcp_iap | kubectl | cloudflared", "aws_ssm")) || "ssh";
+    const cloud = (await ask("Cloud Provider", "aws | gcp | azure | kubernetes | cloudflare | private-vpc", "aws")) || "aws";
+    const databaseType = (await ask("Database Type", "postgres | mysql | mongodb | redis | clickhouse | http", "postgres")) || "postgres";
+    const remoteHost = await ask("Remote Host / Service", "e.g. mydb.abc.us-east-1.rds.amazonaws.com");
+    if (!remoteHost || !remoteHost.trim()) return;
+    const remotePort = Number((await ask("Remote Port", "5432, 3306, 27017, 6379...", "5432")) || 5432);
+    const localPort = Number((await ask("Local Port (127.0.0.1)", "e.g. 15432", "15432")) || 15432);
+    const bastionHost = tunnelType === "ssh" ? (await ask("SSH Bastion Host", "bastion.company.com")) || undefined : undefined;
+    const targetInstance =
+      tunnelType === "aws_ssm" || tunnelType === "gcp_iap"
+        ? (await ask("Target Bastion Instance ID", "e.g. i-0123456789abcdef0 or gce-bastion-1")) || undefined
+        : undefined;
+    await api("/api/tunnels/add", {
+      id: id.trim(),
+      name: id.trim(),
+      cloud: cloud.trim(),
+      tunnelType: tunnelType.trim(),
+      databaseType: databaseType.trim(),
+      remoteHost: remoteHost.trim(),
+      remotePort,
+      localPort,
+      bastionHost,
+      targetInstance,
+    });
+    toast(`Saved cloud tunnel "${id.trim()}" in .aide/tunnels.yaml`);
+    actions.redraw();
+  }
+
+  async function onStartTunnel(id) {
+    const res = await api("/api/tunnels/start", { tunnelId: id });
+    toast(`Started tunnel "${id}" (PID ${res.pid})`);
+    actions.redraw();
+  }
+
+  async function onStopTunnel(id) {
+    await api("/api/tunnels/stop", { tunnelId: id });
+    toast(`Stopped tunnel "${id}"`);
+    actions.redraw();
+  }
 
   async function onCreatePlugin() {
     const id = await ask("Create New AIDE Plugin", "Plugin ID (e.g. my-company-connector)");
@@ -779,6 +826,45 @@ export async function pluginsPage(ctx) {
             h("div", { class: "row", style: "margin-top:8px;" }, button("Install to Project", () => onInstallHub(item), "primary"))
           )
         )
+      ),
+
+      h(
+        "div",
+        { class: "row", style: "justify-content:space-between;align-items:center;margin:18px 0 8px 0;" },
+        h("h3", { style: "margin:0;" }, `Clouds & Database Tunnels (${tunnels.length})`),
+        h("div", { class: "row", style: "gap:6px;" }, button("+ Add Cloud DB Tunnel", onAddTunnel, "primary"))
+      ),
+      h(
+        "div",
+        { class: "dim small", style: "margin-bottom:8px;" },
+        `Detected local CLIs: ${cloudTools.filter((t) => t.installed).map((t) => t.binary).join(", ") || "none"} · Supported: SSH Bastion, AWS SSM, GCP IAP, Kubernetes port-forward, Cloudflare Zero Trust`
+      ),
+      h(
+        "div",
+        { class: "tiles", style: "margin-bottom:20px;" },
+        tunnels.length === 0
+          ? h("div", { class: "tile dim small" }, 'No cloud database tunnels configured yet. Click "+ Add Cloud DB Tunnel" to connect RDS, Cloud SQL, Kubernetes, or private VPC databases safely via localhost.')
+          : tunnels.map((t) =>
+              h(
+                "div",
+                { class: "tile" },
+                h(
+                  "div",
+                  { class: "row", style: "justify-content:space-between;align-items:center;" },
+                  h("b", {}, `${t.spec.name} (${t.spec.cloud}/${t.spec.tunnelType})`),
+                  h("span", { class: "dim small" }, t.localPortOpen ? "OPEN" : t.running ? "STARTING" : "stopped")
+                ),
+                h("div", { class: "small", style: "margin:4px 0;" }, `Local URI: ${t.connectionUri}`),
+                h("div", { class: "dim small" }, `Target: ${t.spec.remoteHost}:${t.spec.remotePort} → 127.0.0.1:${t.spec.localPort}`),
+                h(
+                  "div",
+                  { class: "row", style: "margin-top:8px;gap:6px;" },
+                  t.running
+                    ? button("Stop Tunnel", () => onStopTunnel(t.spec.id))
+                    : button("Start Tunnel", () => onStartTunnel(t.spec.id), "primary")
+                )
+              )
+            )
       ),
 
       h(

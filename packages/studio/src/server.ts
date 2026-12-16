@@ -162,6 +162,13 @@ import {
   dispatchOutboundWebhooks,
   handleInboundWebhook,
   listWebhookDeliveries,
+  probeCloudTools,
+  saveCloudTunnel,
+  removeCloudTunnel,
+  startTunnelProcess,
+  stopTunnelProcess,
+  listTunnelStatuses,
+  type CloudTunnelSpec,
   type PluginTemplateKind,
   type StoryboardProject,
   type BoardExternalSource,
@@ -1620,6 +1627,30 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const project = loadAideProject(projectDir);
         const result = handleInboundWebhook(project, hookId, rawBody, sig);
         return sendJson(res, result.status, result);
+      }
+
+      // --- Cloud & Database Tunnels (SSH, AWS SSM, GCP IAP, K8s, Cloudflare) ---
+      if (pathname === "/api/tunnels/tools" && req.method === "GET") {
+        return sendJson(res, 200, { tools: probeCloudTools() });
+      }
+      if (pathname === "/api/tunnels" && req.method === "GET") {
+        return sendJson(res, 200, { tunnels: await listTunnelStatuses(projectDir) });
+      }
+      if (pathname === "/api/tunnels/add" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as CloudTunnelSpec;
+        return sendJson(res, 201, { tunnels: saveCloudTunnel(projectDir, body) });
+      }
+      if (pathname === "/api/tunnels/start" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { tunnelId: string };
+        return sendJson(res, 200, startTunnelProcess(projectDir, body.tunnelId));
+      }
+      if (pathname === "/api/tunnels/stop" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { tunnelId: string };
+        return sendJson(res, 200, { stopped: stopTunnelProcess(body.tunnelId) });
+      }
+      if (pathname === "/api/tunnels/remove" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { tunnelId: string };
+        return sendJson(res, 200, { removed: removeCloudTunnel(projectDir, body.tunnelId) });
       }
 
       // --- Static UI Assets ---

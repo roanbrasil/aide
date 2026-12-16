@@ -61,6 +61,7 @@ export * from "./data/lineage.js";
 export * from "./data/explorer.js";
 export * from "./ml/automl.js";
 export * from "./connectors/accounts.js";
+export * from "./cloud/tunnels.js";
 export * from "./auth/sso-rbac.js";
 export * from "./media/studio.js";
 export * from "./media/storyboard.js";
