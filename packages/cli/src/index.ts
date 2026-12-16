@@ -117,6 +117,11 @@ import {
   listPerfReports,
   loadPerfReport,
   comparePerfRuns,
+  parseAutoMlCsv,
+  runAutoMlSearch,
+  exportWinningPipelineCode,
+  saveAutoMlRun,
+  type AutoMlTask,
   type InlineEditAction,
   type RiskTier,
   type GatewaySensitivity,
@@ -1659,6 +1664,51 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide perf <list|run|compare>");
+  }
+
+  if (cmd === "automl") {
+    const sub = positionals[1] ?? "run";
+    if (sub === "run") {
+      const csvFile = positionals[2];
+      const targetColumn = typeof flags.target === "string" ? flags.target : "";
+      if (!csvFile || !targetColumn) {
+        throw new Error("Usage: aide automl run <dataset.csv> --target <col> [--task classification|regression] [--group <col>] [--seed 42] [--export out.py]");
+      }
+      const absCsv = path.resolve(csvFile);
+      const rows = parseAutoMlCsv(fs.readFileSync(absCsv, "utf8"));
+      const task = (flags.task === "regression" ? "regression" : "classification") as AutoMlTask;
+      const seed = typeof flags.seed === "string" ? Number(flags.seed) : 42;
+      const timeBudgetMs = typeof flags.budget === "string" ? Number(flags.budget) : 5000;
+      const groupColumn = typeof flags.group === "string" ? flags.group : undefined;
+      const result = runAutoMlSearch({ rows, targetColumn, task, seed, timeBudgetMs, groupColumn });
+
+      let exportedPath: string | undefined;
+      if (typeof flags.export === "string") {
+        const lang = flags.export.endsWith(".ts") ? "typescript" : "python";
+        const code = exportWinningPipelineCode(result, lang);
+        exportedPath = path.resolve(flags.export);
+        fs.mkdirSync(path.dirname(exportedPath), { recursive: true });
+        fs.writeFileSync(exportedPath, code, "utf8");
+      }
+      try {
+        saveAutoMlRun(projectDir, result);
+      } catch {
+        // Optional when invoked outside an AIDE project
+      }
+
+      if (asJson) console.log(JSON.stringify({ result, exportedPath }, null, 2));
+      else {
+        console.log(`AutoML ${result.runId} (${result.task}, seed=${result.seed}, ${result.rowCount} rows):`);
+        console.log(`  Winner: ${result.winner.algorithm} (score=${result.winner.primaryScore}, ${result.winner.trainingTimeMs}ms, ${result.winner.modelSizeBytes}B)`);
+        console.log(`  Top features: ${result.featureImportance.slice(0, 3).map((f) => `${f.feature}=${(f.importance * 100).toFixed(1)}%`).join(", ")}`);
+        if (result.fairness) {
+          console.log(`  Fairness (${result.fairness.groupColumn}): DP gap=${result.fairness.demographicParityGap}, EO gap=${result.fairness.equalOpportunityGap}`);
+        }
+        if (exportedPath) console.log(`  Exported pipeline: ${exportedPath}`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide automl run <dataset.csv> --target <col>");
   }
 
   if (cmd === "studio") {

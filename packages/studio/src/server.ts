@@ -116,6 +116,11 @@ import {
   listPerfReports,
   loadPerfReport,
   comparePerfRuns,
+  runAutoMlSearch,
+  explainAutoMlRow,
+  exportWinningPipelineCode,
+  saveAutoMlRun,
+  type AutoMlRequest,
   type PerfLoadProfile,
   type PerfRegressionThresholds,
   type InlineEditAction,
@@ -1335,6 +1340,21 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           body.thresholds
         );
         return sendJson(res, 200, cmp);
+      }
+
+      // --- AutoML & Hyperparameter Search (#132) ---
+      if (pathname === "/api/automl/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as AutoMlRequest & {
+          exportLanguage?: "python" | "typescript";
+          explainRow?: Record<string, number | string>;
+        };
+        const result = runAutoMlSearch(body);
+        saveAutoMlRun(projectDir, result);
+        return sendJson(res, 200, {
+          result,
+          code: exportWinningPipelineCode(result, body.exportLanguage ?? "python"),
+          explanation: body.explainRow ? explainAutoMlRow(result, body.explainRow) : undefined,
+        });
       }
 
       // --- Static UI Assets ---
