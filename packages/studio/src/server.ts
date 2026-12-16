@@ -263,6 +263,7 @@ import {
   convertStructuredConfig,
   searchBm25,
   listActiveWaivers,
+  CollabWorkspaceSession,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -399,6 +400,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
     value.length === token.length &&
     crypto.timingSafeEqual(Buffer.from(value), Buffer.from(token));
   const kernels = new Map<string, NotebookKernel>();
+  const collab = new CollabWorkspaceSession(projectDir);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -409,7 +411,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 403, { error: "Forbidden origin" });
       }
 
-      if (pathname.startsWith("/api/") && !authorized(req.headers["x-aide-token"])) {
+      const providedToken =
+        req.headers["x-aide-token"] ??
+        (pathname === "/api/collab/stream" ? urlObj.searchParams.get("token") : undefined);
+      if (pathname.startsWith("/api/") && !authorized(providedToken)) {
         return sendJson(res, 401, { error: "Missing or wrong session token. Open the URL printed by “aide studio”." });
       }
 
@@ -2282,6 +2287,74 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/governance/waivers" && req.method === "GET") {
         return sendJson(res, 200, { waivers: listActiveWaivers(projectDir) });
+      }
+
+      // --- Real-Time Collaborative Editing (Google Docs-style over SSE) ---
+      if (pathname === "/api/collab/stream" && req.method === "GET") {
+        const peerId = urlObj.searchParams.get("peerId") ?? undefined;
+        const name = urlObj.searchParams.get("name") ?? undefined;
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+        const peer = collab.joinPeer({ peerId, name });
+        res.write(`data: ${JSON.stringify({ type: "presence.snapshot", peer, peers: collab.listPeers() })}\n\n`);
+        const unsub = collab.subscribe((ev) => {
+          try {
+            res.write(`data: ${JSON.stringify(ev)}\n\n`);
+          } catch {
+            // client closed
+          }
+        });
+        const hb = setInterval(() => {
+          try {
+            res.write(": ping\n\n");
+          } catch {
+            clearInterval(hb);
+          }
+        }, 20_000);
+        req.on("close", () => {
+          clearInterval(hb);
+          unsub();
+          collab.leavePeer(peer.peerId);
+        });
+        return;
+      }
+      if (pathname === "/api/collab/peers" && req.method === "GET") {
+        return sendJson(res, 200, { peers: collab.listPeers() });
+      }
+      if (pathname === "/api/collab/join" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const peer = collab.joinPeer({
+          peerId: typeof body.peerId === "string" ? body.peerId : undefined,
+          name: typeof body.name === "string" ? body.name : undefined,
+        });
+        return sendJson(res, 200, { peer, peers: collab.listPeers() });
+      }
+      if (pathname === "/api/collab/cursor" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const peer = collab.updateCursor(String(body.peerId ?? ""), {
+          activeFile: typeof body.activeFile === "string" ? body.activeFile : undefined,
+          cursorLine: typeof body.cursorLine === "number" ? body.cursorLine : undefined,
+          cursorCol: typeof body.cursorCol === "number" ? body.cursorCol : undefined,
+        });
+        return sendJson(res, 200, { peer, peers: collab.listPeers() });
+      }
+      if (pathname === "/api/collab/edit" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const result = collab.applyEdit({
+          relPath: String(body.relPath ?? ""),
+          content: String(body.content ?? ""),
+          baseRevision: typeof body.baseRevision === "number" ? body.baseRevision : undefined,
+          peerId: String(body.peerId ?? "anonymous"),
+          peerName: typeof body.peerName === "string" ? body.peerName : undefined,
+        });
+        return sendJson(res, 200, result);
+      }
+      if (pathname === "/api/collab/leave" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, { left: collab.leavePeer(String(body.peerId ?? "")) });
       }
 
       // --- Static UI Assets ---

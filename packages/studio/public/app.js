@@ -2,6 +2,7 @@ import { $, h, icon, tool, button, api, toast, jsonTree, dialog, ask, confirmDia
 import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, pluginsPage } from "./pages.js";
 import { renderNotebook } from "./notebook.js";
 import { renderCanvas } from "./canvas.js";
+import { initRealtimeCollab } from "./collab.js";
 
 const INITIAL_WORKSPACE = new URLSearchParams(location.search).get("workspace");
 const GRAPH = "view:graph";
@@ -1821,6 +1822,23 @@ async function init() {
   applyTheme(localStorage.getItem("aide.theme") ?? "dark");
   editor = monaco.editor.create($("monaco"), { automaticLayout: true, fontSize: 13, minimap: { enabled: false }, scrollBeyondLastLine: false, inlineSuggest: { enabled: true }, theme: document.documentElement.dataset.theme === "dark" ? "aide-dark" : "vs" });
   editor.onDidChangeCursorPosition(() => renderStatus());
+  // Real-time Google Docs-style collaborative editing over SSE
+  const collabClient = initRealtimeCollab({
+    getEditor: () => editor,
+    getActivePath: () => state.active,
+    getOpenFile: (p) => state.files.get(p),
+    onRemoteFileUpdate: (relPath, content) => {
+      const f = state.files.get(relPath);
+      if (f?.model && f.model.getValue() !== content) {
+        const pos = state.active === relPath ? editor.getPosition() : null;
+        f.model.setValue(content);
+        f.saved = content;
+        f.dirty = false;
+        if (pos) editor.setPosition(pos);
+      }
+    },
+  });
+  collabClient.attachEditor(editor);
   // F8: Local-first cancellable FIM Tab inline completion (<300ms budget)
   let inlineAbort = null;
   if (monaco.languages?.registerInlineCompletionsProvider) {
