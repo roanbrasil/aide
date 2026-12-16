@@ -113,6 +113,10 @@ import {
   undoInlineEditChangeSet,
   listInlineEditChangeSets,
   generateCanvasBlockSnippet,
+  runPerfLoadTest,
+  listPerfReports,
+  loadPerfReport,
+  comparePerfRuns,
   type InlineEditAction,
   type RiskTier,
   type GatewaySensitivity,
@@ -1596,6 +1600,65 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide edit <list|propose|apply|undo|block>");
+  }
+
+  if (cmd === "perf") {
+    const sub = positionals[1] ?? "list";
+    const project = loadAideProject(projectDir);
+    if (sub === "list") {
+      const runs = listPerfReports(project.rootDir);
+      if (asJson) console.log(JSON.stringify(runs, null, 2));
+      else {
+        console.log(`Performance load test runs (${runs.length}):`);
+        for (const r of runs) {
+          console.log(
+            `  - ${r.runId} (${r.profile.target}): p50=${r.latency.p50Ms}ms p95=${r.latency.p95Ms}ms rps=${r.totals.throughputRps} err=${(r.totals.errorRate * 100).toFixed(1)}%`
+          );
+        }
+      }
+      return;
+    }
+    if (sub === "run") {
+      const concurrency = typeof flags.concurrency === "string" ? Number(flags.concurrency) : 2;
+      const totalRequests = typeof flags.requests === "string" ? Number(flags.requests) : 6;
+      const rampMs = typeof flags.ramp === "string" ? Number(flags.ramp) : 0;
+      const report = await runPerfLoadTest(project, {
+        concurrency,
+        totalRequests,
+        rampMs,
+        agentId: typeof flags.agent === "string" ? flags.agent : undefined,
+        targetUrl: typeof flags.url === "string" ? flags.url : undefined,
+        allowHighRemoteLoad: Boolean(flags["allow-high-remote"]),
+      });
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`Perf Run ${report.runId} (${report.profile.target}):`);
+        console.log(
+          `  Requests: ${report.totals.succeeded}/${report.totals.requests} ok | RPS: ${report.totals.throughputRps} | Error rate: ${(report.totals.errorRate * 100).toFixed(1)}%`
+        );
+        console.log(
+          `  Latency:  min=${report.latency.minMs}ms p50=${report.latency.p50Ms}ms p95=${report.latency.p95Ms}ms p99=${report.latency.p99Ms}ms max=${report.latency.maxMs}ms`
+        );
+      }
+      return;
+    }
+    if (sub === "compare") {
+      const baseId = positionals[2];
+      const candId = positionals[3];
+      if (!baseId || !candId) throw new Error("Usage: aide perf compare <baselineRunId> <candidateRunId>");
+      const maxP95RegressionPct = typeof flags["max-p95-pct"] === "string" ? Number(flags["max-p95-pct"]) : 20;
+      const cmp = comparePerfRuns(loadPerfReport(project.rootDir, baseId), loadPerfReport(project.rootDir, candId), {
+        maxP95RegressionPct,
+      });
+      if (asJson) console.log(JSON.stringify(cmp, null, 2));
+      else {
+        console.log(`Perf Gate: ${cmp.passed ? "PASSED" : "FAILED"} (p95 delta: ${cmp.p95DeltaMs >= 0 ? "+" : ""}${cmp.p95DeltaMs}ms / ${cmp.p95DeltaPct}%)`);
+        for (const reason of cmp.reasons) console.log(`  - ${reason}`);
+      }
+      if (!cmp.passed) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide perf <list|run|compare>");
   }
 
   if (cmd === "studio") {

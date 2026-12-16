@@ -5,6 +5,7 @@ export * from "./project/modes.js";
 export * from "./graph/sync.js";
 export * from "./graph/blocks.js";
 export * from "./evals/runner.js";
+export * from "./perf/load-test.js";
 export * from "./policies/engine.js";
 export * from "./flows/engine.js";
 export * from "./hooks/engine.js";
