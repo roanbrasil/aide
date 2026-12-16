@@ -121,6 +121,10 @@ import {
   runAutoMlSearch,
   exportWinningPipelineCode,
   saveAutoMlRun,
+  generateA2aAgentCard,
+  generateAgentOpenApiSpec,
+  generateEmbeddableChatWidget,
+  startAgentProtocolServer,
   type AutoMlTask,
   type InlineEditAction,
   type RiskTier,
@@ -1709,6 +1713,42 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide automl run <dataset.csv> --target <col>");
+  }
+
+  if (cmd === "expose") {
+    const sub = positionals[1] ?? "card";
+    const project = loadAideProject(projectDir);
+    const agentId = typeof flags.agent === "string" ? flags.agent : project.manifest.agents[0]?.id ?? "default";
+    const baseUrl = typeof flags.url === "string" ? flags.url : "http://127.0.0.1:4320";
+    if (sub === "card") {
+      console.log(JSON.stringify(generateA2aAgentCard(project, baseUrl, agentId), null, 2));
+      return;
+    }
+    if (sub === "openapi") {
+      console.log(JSON.stringify(generateAgentOpenApiSpec(project, baseUrl, agentId), null, 2));
+      return;
+    }
+    if (sub === "widget") {
+      console.log(generateEmbeddableChatWidget(baseUrl, agentId));
+      return;
+    }
+    if (sub === "serve") {
+      const port = typeof flags.port === "string" ? Number(flags.port) : 4320;
+      const srv = await startAgentProtocolServer(project, {
+        agentId,
+        port,
+        apiKey: typeof flags["api-key"] === "string" ? flags["api-key"] : undefined,
+        rateLimitPerMinute: typeof flags["rate-limit"] === "string" ? Number(flags["rate-limit"]) : 120,
+      });
+      console.log(`AIDE Agent Protocol Server (${srv.agentId}) running at ${srv.url}`);
+      console.log(`  A2A Agent Card: ${srv.cardUrl}`);
+      console.log(`  OpenAPI 3.1:    ${srv.openApiUrl}`);
+      console.log(`  REST Invoke:    ${srv.url}/v1/invoke`);
+      console.log(`  AG-UI Stream:   ${srv.url}/v1/ag-ui/stream`);
+      console.log(`  A2A JSON-RPC:   ${srv.url}/a2a`);
+      return;
+    }
+    throw new Error("Usage: aide expose <card|openapi|widget|serve> [--agent <id>] [--port 4320]");
   }
 
   if (cmd === "studio") {

@@ -120,6 +120,9 @@ import {
   explainAutoMlRow,
   exportWinningPipelineCode,
   saveAutoMlRun,
+  generateA2aAgentCard,
+  generateAgentOpenApiSpec,
+  generateEmbeddableChatWidget,
   type AutoMlRequest,
   type PerfLoadProfile,
   type PerfRegressionThresholds,
@@ -1355,6 +1358,25 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           code: exportWinningPipelineCode(result, body.exportLanguage ?? "python"),
           explanation: body.explainRow ? explainAutoMlRow(result, body.explainRow) : undefined,
         });
+      }
+
+      // --- Agent Interoperability Protocols (A2A, AG-UI, OpenAPI) (#110) ---
+      if (pathname === "/api/protocols/card" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const agentId = urlObj.searchParams.get("agent") ?? undefined;
+        return sendJson(res, 200, generateA2aAgentCard(project, `http://127.0.0.1:${port}`, agentId));
+      }
+
+      if (pathname === "/api/protocols/openapi" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const agentId = urlObj.searchParams.get("agent") ?? undefined;
+        return sendJson(res, 200, generateAgentOpenApiSpec(project, `http://127.0.0.1:${port}`, agentId));
+      }
+
+      if (pathname === "/api/protocols/widget" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const agentId = urlObj.searchParams.get("agent") ?? project.manifest.agents[0]?.id ?? "default";
+        return sendJson(res, 200, { html: generateEmbeddableChatWidget(`http://127.0.0.1:${port}`, agentId) });
       }
 
       // --- Static UI Assets ---
