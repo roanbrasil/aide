@@ -215,6 +215,24 @@ import {
   BUILTIN_FDE_PLAYBOOKS,
   listPlaybookProgress,
   markPlaybookStepComplete,
+  savePromptVersion,
+  listPromptVersions,
+  renderPromptTemplate,
+  diffPromptVersions,
+  synthesizeEvalDataset,
+  listAgentMemories,
+  rememberAgentFact,
+  recallAgentMemories,
+  clearAgentMemories,
+  recordCostEntry,
+  summarizeCostLedger,
+  exportCostLedgerCsv,
+  profileAgentExecution,
+  generateGitReleaseNotes,
+  runEnvironmentPreflight,
+  generateProjectArchitectureDiagram,
+  createWorkspaceBackup,
+  verifyWorkspaceBackup,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -2796,6 +2814,156 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide learn <list|complete <playbookId> <stepId>>");
+  }
+
+  if (cmd === "prompts") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const items = listPromptVersions(projectDir);
+      console.log(asJson ? JSON.stringify(items, null, 2) : items.map((p) => `  - ${p.id}@${p.version} vars=[${p.variables.join(",")}]`).join("\n") || "No prompts registered.");
+      return;
+    }
+    if (sub === "save") {
+      const id = positionals[2];
+      const version = positionals[3];
+      const template = typeof flags.template === "string" ? flags.template : "";
+      if (!id || !version || !template) throw new Error('Usage: aide prompts save <id> <version> --template "..."');
+      const saved = savePromptVersion(projectDir, { id, version, template });
+      console.log(asJson ? JSON.stringify(saved, null, 2) : `Saved prompt ${saved.id}@${saved.version} (${saved.sha256.slice(0, 12)})`);
+      return;
+    }
+    if (sub === "diff") {
+      const [id, v1, v2] = [positionals[2], positionals[3], positionals[4]];
+      if (!id || !v1 || !v2) throw new Error("Usage: aide prompts diff <id> <fromVersion> <toVersion>");
+      console.log(JSON.stringify(diffPromptVersions(projectDir, id, v1, v2), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide prompts <list|save|diff>");
+  }
+
+  if (cmd === "dataset") {
+    const sub = positionals[1] ?? "synthesize";
+    if (sub === "synthesize") {
+      const res = synthesizeEvalDataset(projectDir, {
+        outRelPath: typeof flags.out === "string" ? flags.out : undefined,
+        specsPath: typeof flags.specs === "string" ? flags.specs : undefined,
+      });
+      console.log(asJson ? JSON.stringify(res, null, 2) : `Synthesized ${res.totalCases} eval cases -> ${res.outPath}`);
+      return;
+    }
+    throw new Error("Usage: aide dataset synthesize [--specs <requirements.md>] [--out <path>]");
+  }
+
+  if (cmd === "memory") {
+    const sub = positionals[1] ?? "list";
+    const agentId = typeof flags.agent === "string" ? flags.agent : "default";
+    if (sub === "list") {
+      const items = listAgentMemories(projectDir, agentId);
+      console.log(asJson ? JSON.stringify(items, null, 2) : `Memories for ${agentId} (${items.length}):\n` + items.map((m) => `  - [${m.kind}] ${m.content}`).join("\n"));
+      return;
+    }
+    if (sub === "remember") {
+      const content = positionals.slice(2).join(" ");
+      if (!content) throw new Error('Usage: aide memory remember "fact" [--agent <id>]');
+      const entry = rememberAgentFact(projectDir, agentId, { content });
+      console.log(asJson ? JSON.stringify(entry, null, 2) : `Remembered ${entry.id}`);
+      return;
+    }
+    if (sub === "recall") {
+      const q = positionals.slice(2).join(" ");
+      const hits = recallAgentMemories(projectDir, agentId, q);
+      console.log(asJson ? JSON.stringify(hits, null, 2) : hits.map((h) => `  [${h.score}] ${h.content}`).join("\n"));
+      return;
+    }
+    if (sub === "clear") {
+      const cleared = clearAgentMemories(projectDir, agentId);
+      console.log(asJson ? JSON.stringify({ cleared }) : cleared ? `Cleared memories for ${agentId}` : "No memories found");
+      return;
+    }
+    throw new Error("Usage: aide memory <list|remember|recall|clear> [--agent <id>]");
+  }
+
+  if (cmd === "cost") {
+    const sub = positionals[1] ?? "summary";
+    if (sub === "summary") {
+      const sum = summarizeCostLedger(projectDir);
+      console.log(asJson ? JSON.stringify(sum, null, 2) : `Cost Ledger: ${sum.totalCalls} calls, ${sum.totalInputTokens + sum.totalOutputTokens} tokens, $${sum.totalCostUsd}`);
+      return;
+    }
+    if (sub === "record") {
+      const entry = recordCostEntry(projectDir, {
+        agentId: typeof flags.agent === "string" ? flags.agent : "default",
+        model: typeof flags.model === "string" ? flags.model : "local",
+        inputTokens: Number(flags.in ?? 0),
+        outputTokens: Number(flags.out ?? 0),
+        costUsd: Number(flags.usd ?? 0),
+      });
+      console.log(JSON.stringify(entry, null, 2));
+      return;
+    }
+    if (sub === "export-csv") {
+      console.log(exportCostLedgerCsv(projectDir));
+      return;
+    }
+    throw new Error("Usage: aide cost <summary|record|export-csv>");
+  }
+
+  if (cmd === "profile") {
+    const project = loadAideProject(projectDir);
+    const report = await profileAgentExecution(project, {
+      agentId: typeof flags.agent === "string" ? flags.agent : undefined,
+      input: typeof flags.input === "string" ? JSON.parse(flags.input) : {},
+    });
+    if (asJson) console.log(JSON.stringify(report, null, 2));
+    else {
+      console.log(`Agent Profile (${report.agentId}): total=${report.totalDurationMs}ms bottleneck=${report.bottleneckNodeId ?? "none"}`);
+      for (const n of report.nodes) console.log(`  - ${n.nodeId}: ${n.durationMs}ms (${n.sharePct}%)`);
+    }
+    return;
+  }
+
+  if (cmd === "changelog") {
+    const res = generateGitReleaseNotes(projectDir, {
+      since: typeof flags.since === "string" ? flags.since : undefined,
+      maxCount: typeof flags.max === "string" ? Number(flags.max) : 30,
+    });
+    console.log(asJson ? JSON.stringify(res, null, 2) : res.markdown);
+    return;
+  }
+
+  if (cmd === "preflight") {
+    const report = await runEnvironmentPreflight();
+    if (asJson) console.log(JSON.stringify(report, null, 2));
+    else {
+      console.log(`Environment Preflight Score: ${report.readyScorePct}%`);
+      for (const c of report.checks) console.log(`  [${c.ok ? "OK" : "MISSING"}] ${c.label}: ${c.detail}`);
+    }
+    return;
+  }
+
+  if (cmd === "diagram") {
+    const project = loadAideProject(projectDir);
+    const res = generateProjectArchitectureDiagram(project, typeof flags.out === "string" ? flags.out : undefined);
+    console.log(asJson ? JSON.stringify(res, null, 2) : `Generated Mermaid architecture diagram (${res.nodeCount} nodes) -> ${res.outPath}`);
+    return;
+  }
+
+  if (cmd === "backup") {
+    const sub = positionals[1] ?? "create";
+    if (sub === "create") {
+      const res = createWorkspaceBackup(projectDir);
+      console.log(asJson ? JSON.stringify({ backupPath: res.backupPath, fileCount: res.snapshot.fileCount, sha256: res.snapshot.manifestSha256 }, null, 2) : `Backup created (${res.snapshot.fileCount} files, SHA-256 ${res.snapshot.manifestSha256.slice(0, 12)}) -> ${res.backupPath}`);
+      return;
+    }
+    if (sub === "verify") {
+      const file = positionals[2];
+      if (!file) throw new Error("Usage: aide backup verify <backup.json>");
+      const v = verifyWorkspaceBackup(file);
+      console.log(JSON.stringify(v, null, 2));
+      if (!v.valid) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide backup <create|verify <backup.json>>");
   }
 
   if (cmd === "studio") {

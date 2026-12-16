@@ -271,3 +271,23 @@ aide board list --project examples/fastapi-squad
 # Run the real FastAPI API (Swagger UI at http://127.0.0.1:8080/docs)
 cd examples/fastapi-squad && uvicorn app.main:app --reload --port 8080
 ```
+
+---
+
+## 10. Prompts, Memory, Cost Ledger, Profiler, Preflight, Diagrams & Backups
+
+```bash
+# Prompt Registry, Dataset Synthesizer & Agent Memory
+aide prompts save triage 1.0.0 --template "Classify {{claim}} for {{customer}}" --project examples/fastapi-squad
+aide dataset synthesize --project examples/fastapi-squad
+aide memory remember "Use Pydantic v2 strict models" --agent python-dev --project examples/fastapi-squad
+aide memory recall "Pydantic" --agent python-dev --project examples/fastapi-squad
+
+# Cost Ledger, Performance Profiler, Changelog, Preflight, Mermaid Diagram & Backup
+aide cost summary --project examples/fastapi-squad
+aide profile --project examples/fastapi-squad
+aide changelog --max 15
+aide preflight
+aide diagram --project examples/fastapi-squad
+aide backup create --project examples/fastapi-squad
+```

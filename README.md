@@ -253,6 +253,16 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Fine-Tuning & LoRA/QLoRA Pipeline (`#100`)**: Audit SFT JSONL datasets (duplicates, empty rows, PII detection), estimate VRAM against local GPU hardware, and scaffold reproducible `train_lora.py` (PEFT/TRL), `axolotl.yaml`, and Ollama `Modelfile` workspaces under `finetune/` (`aide finetune scaffold`).
 - **Local Knowledge Base (`#81`)**: Git-versioned Markdown articles with YAML frontmatter under `knowledge/*.md`, full-text & tag search, and 1-command indexing into AIDE's local RAG vector store (`aide kb list|add|search|sync-rag`).
 - **Interactive Learn & FDE Playbooks (`#113`)**: Built-in hands-on FDE playbooks (Quickstart, Air-Gap Local RAG, Production Delivery) with live auto-verification against project files and persisted progress in `.aide/learn-progress.json` (`aide learn list|complete`).
+- **Prompt Registry & A/B Diff (`prompts/*.yaml`)**: Semantic-versioned prompt templates with `{{var}}` extraction, SHA-256 digests, strict variable rendering, and cross-version diffs (`aide prompts list|save|diff`).
+- **Dataset Synthesizer**: Automatically generates golden JSONL evaluation cases from `specs/*/requirements.md` acceptance criteria (`AC-*`) plus deterministic edge & security probes (`aide dataset synthesize`).
+- **Agent Memory Store**: Persistent local episodic/semantic memory per agent (`.aide/memory/<agentId>.jsonl`) with TTL, relevance + recency recall, and clearing (`aide memory list|remember|recall|clear`).
+- **Live Cost & Token Ledger**: Durable JSONL token & cost accounting per model and agent under `.aide/runs/costs.jsonl` with summary aggregations and CSV export (`aide cost summary|record|export-csv`).
+- **Project File Watcher (`#84`)**: Debounced `fs.watch` workspace monitor ignoring `.git`/`node_modules`/`.aide/runs` for live lint and reload pipelines.
+- **Agent Performance Profiler**: Profiles real agent graph runs with per-node latency share (`%`), bottleneck detection, and optimization recommendations (`aide profile`).
+- **Git Release Notes Generator**: Builds structured Markdown changelogs directly from real `git log` conventional commits (`aide changelog [--since <ref>]`).
+- **Environment Preflight Doctor**: Probes Node, Python, Git, Rust, Docker, Ollama, RAM, and GPU VRAM with a readiness score (`aide preflight`).
+- **AI Architecture Diagram Generator (`#101`)**: Emits live Mermaid diagrams (`docs/architecture-generated.mmd`) from `aide.yaml`, agent graphs, connectors, cloud tunnels, and vector stores (`aide diagram`).
+- **Workspace Backup & Portable Snapshot**: Creates secret-free (`.env`/key-excluding) SHA-256-verified JSON project snapshots under `.aide/backups/` (`aide backup create|verify`).
 
 ---
 

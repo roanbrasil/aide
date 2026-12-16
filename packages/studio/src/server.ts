@@ -208,6 +208,19 @@ import {
   BUILTIN_FDE_PLAYBOOKS,
   listPlaybookProgress,
   markPlaybookStepComplete,
+  listPromptVersions,
+  savePromptVersion,
+  diffPromptVersions,
+  synthesizeEvalDataset,
+  listAgentMemories,
+  rememberAgentFact,
+  recallAgentMemories,
+  summarizeCostLedger,
+  profileAgentExecution,
+  generateGitReleaseNotes,
+  runEnvironmentPreflight,
+  generateProjectArchitectureDiagram,
+  createWorkspaceBackup,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -1948,6 +1961,61 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/learn/complete" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, markPlaybookStepComplete(projectDir, String(body.playbookId ?? ""), String(body.stepId ?? "")));
+      }
+
+      // --- 10-Feature Batch Endpoints (Prompts, Synthesizer, Memory, Costs, Profile, Changelog, Preflight, Diagram, Backup) ---
+      if (pathname === "/api/prompts" && req.method === "GET") {
+        return sendJson(res, 200, { prompts: listPromptVersions(projectDir) });
+      }
+      if (pathname === "/api/prompts" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, savePromptVersion(projectDir, {
+          id: String(body.id ?? "prompt"),
+          version: String(body.version ?? "1.0.0"),
+          template: String(body.template ?? ""),
+        }));
+      }
+      if (pathname === "/api/prompts/diff" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, diffPromptVersions(projectDir, String(body.id ?? ""), String(body.fromVersion ?? ""), String(body.toVersion ?? "")));
+      }
+      if (pathname === "/api/datasets/synthesize" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, synthesizeEvalDataset(projectDir, { outRelPath: typeof body.outRelPath === "string" ? body.outRelPath : undefined }));
+      }
+      if (pathname === "/api/memory" && req.method === "GET") {
+        const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+        const agentId = parsedUrl.searchParams.get("agent") ?? "default";
+        const q = parsedUrl.searchParams.get("q");
+        return sendJson(res, 200, {
+          memories: q ? recallAgentMemories(projectDir, agentId, q) : listAgentMemories(projectDir, agentId),
+        });
+      }
+      if (pathname === "/api/memory" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, rememberAgentFact(projectDir, String(body.agentId ?? "default"), { content: String(body.content ?? "") }));
+      }
+      if (pathname === "/api/costs/summary" && req.method === "GET") {
+        return sendJson(res, 200, summarizeCostLedger(projectDir));
+      }
+      if (pathname === "/api/profile/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await profileAgentExecution(project, { agentId: typeof body.agentId === "string" ? body.agentId : undefined }));
+      }
+      if (pathname === "/api/git/changelog" && req.method === "GET") {
+        return sendJson(res, 200, generateGitReleaseNotes(projectDir));
+      }
+      if (pathname === "/api/support/preflight" && req.method === "GET") {
+        return sendJson(res, 200, await runEnvironmentPreflight());
+      }
+      if (pathname === "/api/design/diagram" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, generateProjectArchitectureDiagram(project));
+      }
+      if (pathname === "/api/backup/create" && req.method === "POST") {
+        const resBackup = createWorkspaceBackup(projectDir);
+        return sendJson(res, 200, { backupPath: resBackup.backupPath, fileCount: resBackup.snapshot.fileCount, manifestSha256: resBackup.snapshot.manifestSha256 });
       }
 
       // --- Static UI Assets ---
