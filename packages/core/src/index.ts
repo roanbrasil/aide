@@ -53,6 +53,7 @@ export * from "./specs/engine.js";
 export * from "./history/store.js";
 export * from "./publish/app.js";
 export * from "./protocols/interop.js";
+export * from "./protocols/a2ui.js";
 export * from "./data/lineage.js";
 export * from "./data/explorer.js";
 export * from "./ml/automl.js";

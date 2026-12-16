@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { LoadedAideProject } from "../types.js";
 import { runAgentGraph } from "../harness/run-graph.js";
 import { assertEndpointAllowed } from "../models/network.js";
+import { buildAgentResultA2uiStream, serializeA2uiJsonl } from "./a2ui.js";
 
 export interface A2aAgentCard {
   protocolVersion: "0.2";
@@ -183,6 +184,13 @@ export function generateAgentOpenApiSpec(
           summary: "Stream AG-UI protocol events (SSE)",
           security: [{ bearerAuth: [] }],
           responses: { "200": { description: "text/event-stream of AG-UI events" } },
+        },
+      },
+      "/v1/a2ui/stream": {
+        post: {
+          summary: "Stream A2UI v1.0 declarative UI JSONL messages",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "application/x-ndjson A2UI v1.0 stream" } },
         },
       },
       "/a2a": {
@@ -381,6 +389,18 @@ export async function startAgentProtocolServer(
           data: { status: result.status, error: result.error },
         });
         res.end();
+        return;
+      }
+
+      if (pathname === "/v1/a2ui/stream" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          input?: Record<string, unknown>;
+          surfaceId?: string;
+        };
+        const result = await runAgentGraph(project, agentId, body.input ?? {});
+        const messages = buildAgentResultA2uiStream(result, body.surfaceId);
+        res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
+        res.end(serializeA2uiJsonl(messages));
         return;
       }
 
