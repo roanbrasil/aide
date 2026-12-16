@@ -1,0 +1,20 @@
+apiVersion: aide/v1
+id: squad-guardrails
+name: FastAPI Engineering Squad Safety Policies
+description: Enforces zero hardcoded PII/secrets, approved tools only, and eval coverage
+rules:
+  - id: no-hardcoded-pii
+    type: pii_guard
+    severity: error
+    description: Block SSNs, CPFs, or API keys in agent and API source code
+  - id: approved-squad-tools
+    type: tool_allowlist
+    severity: error
+    allowedTools:
+      - spec_writer
+      - fastapi_codegen
+      - qa_test_runner
+  - id: require-eval-coverage
+    type: eval_coverage
+    severity: warning
+    minCoverage: 1

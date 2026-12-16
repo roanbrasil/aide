@@ -1,0 +1,58 @@
+apiVersion: aide/v1
+name: fastapi-squad
+version: 0.1.0
+description: Multi-agent software engineering squad (Functional Analyst, Architect, Python Dev, QA) that designs, builds, and tests a real FastAPI Task Tracker API
+mode:
+  - agent
+  - code
+network:
+  mode: allowlist
+  allowedEndpoints:
+    - http://127.0.0.1:11434/v1
+models:
+  - id: local-coder
+    provider: local
+    model: qwen2.5-coder:7b
+    endpoint: http://127.0.0.1:11434/v1
+    temperature: 0.1
+    role: default
+    capabilities:
+      - chat
+      - completion
+      - tools
+  - id: local-analyst
+    provider: local
+    model: llama3.1:8b-instruct-q4_K_M
+    endpoint: http://127.0.0.1:11434/v1
+    temperature: 0.2
+    role: chat
+    capabilities:
+      - chat
+      - tools
+agents:
+  - id: squad-orchestrator
+    name: FastAPI Engineering Squad Orchestrator
+    entry: agents/squad_orchestrator.py
+    runtime: python
+    model: local-coder
+    description: Coordinates Functional Analyst -> Software Architect -> Python FastAPI Dev -> QA Engineer to build and verify a real FastAPI REST API
+tools:
+  - id: spec_writer
+    type: python
+    description: Writes functional requirements and architecture design documents under specs/
+    requiresApproval: false
+  - id: fastapi_codegen
+    type: python
+    description: Generates and updates the FastAPI REST API modules under app/
+    requiresApproval: false
+  - id: qa_test_runner
+    type: python
+    description: Runs real FastAPI TestClient verification against app/main.py
+    requiresApproval: false
+plugins:
+  - "@aide-ide/plugin-discover"
+  - "@aide-ide/plugin-build"
+  - "@aide-ide/plugin-evaluate"
+  - "@aide-ide/plugin-harden"
+  - "@aide-ide/plugin-deploy"
+  - "@aide-ide/plugin-operate"

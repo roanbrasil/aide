@@ -267,6 +267,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 | [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, native AI Chat panel, Tab FIM `InlineCompletionItemProvider`, and embedded AIDE Studio webview |
 | [`crates/`](crates) | Rust parity engine (`aide-core`, `aide-cli`) validating schemas, graphs, and guardrails in lockstep via `scripts/parity.mjs` |
 | [`examples/insurance-claims-agent`](examples/insurance-claims-agent) | Complete FDE reference project with 12 discovered client systems, 50-case eval dataset, PII guardrails, Jira/Slack hooks, MCP config, Custom Assistants, Agent Squad, Kanban Board, Feature Spec, and VPC deploy target |
+| [`examples/fastapi-squad`](examples/fastapi-squad) | Multi-agent software engineering squad (**Functional Analyst**, **Software Architect**, **Python FastAPI Dev**, **QA Engineer**) with Kanban Board, 4-node Agent Graph, real **FastAPI** Task Tracker REST API (`app/`), and live `TestClient` QA suite (`tests/test_api.py`) |
 
 ---
 
