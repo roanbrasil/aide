@@ -184,6 +184,18 @@ import {
   generateDiagnosticsBundle,
   startHeadlessServer,
   listHeadlessJobs,
+  inspectLocalHardware,
+  probeLocalRuntimes,
+  listOllamaModels,
+  recommendLocalModels,
+  benchmarkOllamaModel,
+  listMultiTurnSuites,
+  runMultiTurnEval,
+  listSchedules,
+  saveSchedule,
+  removeSchedule,
+  getNextCronRun,
+  runScheduleNow,
   type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
@@ -2417,6 +2429,123 @@ async function main(): Promise<void> {
     console.log(`  Metrics: ${srv.url}/metrics (Prometheus)`);
     console.log(`  Jobs:    POST ${srv.url}/v1/jobs | GET ${srv.url}/v1/jobs`);
     return;
+  }
+
+  if (cmd === "local-models") {
+    const sub = positionals[1] ?? "status";
+    const baseUrl = typeof flags.endpoint === "string" ? flags.endpoint : "http://127.0.0.1:11434";
+    if (sub === "status") {
+      const hw = inspectLocalHardware();
+      const runtimes = await probeLocalRuntimes(baseUrl);
+      let models: Awaited<ReturnType<typeof listOllamaModels>> = [];
+      if (runtimes.find((r) => r.id === "ollama")?.running) {
+        models = await listOllamaModels(baseUrl);
+      }
+      if (asJson) console.log(JSON.stringify({ hardware: hw, runtimes, models }, null, 2));
+      else {
+        console.log(`Hardware: ${hw.cpus} CPUs, ${hw.totalRamGb}GB RAM (${hw.freeRamGb}GB free)${hw.gpu ? `, GPU: ${hw.gpu.name} (${hw.gpu.vramMb}MB)` : ""}`);
+        for (const r of runtimes) console.log(`  Runtime ${r.name}: installed=${r.installed} running=${r.running}`);
+        console.log(`Installed Ollama models (${models.length}):`);
+        for (const m of models) console.log(`  - ${m.name} (${m.sizeGb}GB${m.quantization ? ` · ${m.quantization}` : ""})`);
+      }
+      return;
+    }
+    if (sub === "recommend") {
+      const recs = recommendLocalModels();
+      if (asJson) console.log(JSON.stringify(recs, null, 2));
+      else {
+        for (const r of recs) console.log(`  [${r.fitsHardware ? "FITS" : "TIGHT"}] ${r.id} (${r.role}, >=${r.minRamGb}GB): ${r.pullCommand}`);
+      }
+      return;
+    }
+    if (sub === "benchmark") {
+      const model = positionals[2];
+      if (!model) throw new Error("Usage: aide local-models benchmark <modelName>");
+      const res = await benchmarkOllamaModel(model, baseUrl);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Benchmark ${res.model}: ok=${res.ok} latency=${res.latencyMs}ms speed=${res.tokensPerSec} tok/s (${res.evalTokens} tokens)${res.error ? ` err=${res.error}` : ""}`);
+      return;
+    }
+    throw new Error("Usage: aide local-models <status|recommend|benchmark <model>>");
+  }
+
+  if (cmd === "multiturn") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const suites = listMultiTurnSuites(projectDir);
+      if (asJson) console.log(JSON.stringify(suites, null, 2));
+      else {
+        console.log(`Multi-turn Conversational Eval Suites (${suites.length}):`);
+        for (const s of suites) console.log(`  - ${s.id} (agent=${s.agent}, ${s.turns.length} turns): ${s.title}`);
+      }
+      return;
+    }
+    if (sub === "run") {
+      const suiteId = positionals[2];
+      const project = loadAideProject(projectDir);
+      const suites = listMultiTurnSuites(projectDir);
+      const target = suiteId ? suites.find((s) => s.id === suiteId) : suites[0];
+      if (!target) throw new Error(`No multi-turn eval suite found${suiteId ? ` matching "${suiteId}"` : ""}.`);
+      const report = await runMultiTurnEval(project, target);
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`Multi-turn Eval ${report.suiteId}: ${report.conversationPassed ? "PASSED" : "FAILED"} (${report.passedTurns}/${report.totalTurns} turns)`);
+        for (const t of report.turnResults) console.log(`  Turn ${t.turnIndex}: ${t.passed ? "PASS" : "FAIL"} (${t.latencyMs}ms)`);
+      }
+      if (!report.conversationPassed) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide multiturn <list|run [suiteId]>");
+  }
+
+  if (cmd === "schedule") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const items = listSchedules(projectDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Scheduled Runs (${items.length}):`);
+        for (const s of items) {
+          const next = getNextCronRun(s.cron).toISOString();
+          console.log(`  - ${s.id} [${s.enabled ? "ON" : "OFF"}] "${s.cron}" -> ${s.kind}:${s.targetId} (next UTC: ${next})`);
+        }
+      }
+      return;
+    }
+    if (sub === "add") {
+      const id = positionals[2];
+      const cron = typeof flags.cron === "string" ? flags.cron : "";
+      const targetId = typeof flags.target === "string" ? flags.target : "";
+      const kind = flags.kind === "flow" ? "flow" : "agent";
+      if (!id || !cron || !targetId) throw new Error('Usage: aide schedule add <id> --cron "0 9 * * *" --target <agentOrFlowId> [--kind agent|flow]');
+      const saved = saveSchedule(projectDir, {
+        id,
+        name: typeof flags.name === "string" ? flags.name : id,
+        cron,
+        kind,
+        targetId,
+        enabled: true,
+      });
+      console.log(asJson ? JSON.stringify(saved, null, 2) : `Saved schedule "${saved.id}" (next UTC: ${getNextCronRun(saved.cron).toISOString()})`);
+      return;
+    }
+    if (sub === "remove") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide schedule remove <id>");
+      const ok = removeSchedule(projectDir, id);
+      console.log(asJson ? JSON.stringify({ removed: ok }) : ok ? `Removed schedule "${id}"` : `Schedule "${id}" not found`);
+      return;
+    }
+    if (sub === "run-now") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide schedule run-now <id>");
+      const project = loadAideProject(projectDir);
+      const rec = await runScheduleNow(project, id);
+      console.log(asJson ? JSON.stringify(rec, null, 2) : `Schedule "${id}" run ${rec.runId}: ok=${rec.ok}${rec.error ? ` err=${rec.error}` : ""}`);
+      if (!rec.ok) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide schedule <list|add|remove|run-now>");
   }
 
   if (cmd === "studio") {

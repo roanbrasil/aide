@@ -227,4 +227,13 @@ aide edge pack jetson-orin --model qwen3:4b --project examples/insurance-claims-
 aide support bundle --desc "Investigating eval latency" --project examples/insurance-claims-agent
 aide serve --port 4330 --api-key my-prod-key --project examples/insurance-claims-agent
 aide serve jobs --project examples/insurance-claims-agent
+
+# Local Model Manager, Multi-turn Conversational Evals & Cron Schedules
+aide local-models status
+aide local-models recommend
+aide local-models benchmark llama3.1:8b-instruct-q4_K_M
+aide multiturn list --project examples/insurance-claims-agent
+aide schedule add daily-digest --cron "0 9 * * 1-5" --target claims-agent --project examples/insurance-claims-agent
+aide schedule list --project examples/insurance-claims-agent
+aide schedule run-now daily-digest --project examples/insurance-claims-agent
 ```
