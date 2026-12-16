@@ -241,6 +241,9 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **OpenTelemetry GenAI Observability (OTLP)**: Export agent graph runs and model calls as **OpenTelemetry GenAI Semantic Conventions (`gen_ai.*`)** OTLP/JSON traces saved under `.aide/runs/traces/` and pushed to Grafana Tempo, Datadog, Honeycomb, Langfuse, or Arize Phoenix (`aide traces list|capture`).
 - **`AGENTS.md` & `SKILL.md` Interoperability**: Automatically discover `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `*/SKILL.md` in any Git repository, and export AIDE rules & verification commands to a standard `AGENTS.md` (`aide agents-md inspect|export`).
 - **Automated OWASP LLM Top 10 Red-Teaming**: Built-in adversarial probe suite testing prompt injection, role-play jailbreaks, PII/secret exfiltration, tool shell/path-traversal injection, and XSS output sanitization with CI pass/fail gates (`aide redteam probes|run`).
+- **Edge & Embedded Deployment Targets (`#116`)**: Package quantized air-gap bundles for **NVIDIA Jetson Orin**, **Raspberry Pi 5**, **On-Premises ARM64/x64**, **WebGPU WASM**, and **Mobile ONNX** with automatic model RAM budget checks, `Dockerfile.edge`, and SHA-256 `edge-manifest.json` (`aide edge presets|pack`).
+- **Sanitized Diagnostics & Support Bundles (`#117`)**: Generate shareable support bundles and ready-to-file Markdown issue reports under `.aide/runs/support/` with automatic redaction of `<HOME>` paths, `SecretStore` values, API keys, emails, and SSNs (`aide support bundle`).
+- **Production Headless Server (`#115`)**: Run any AIDE project as a headless production HTTP service with Kubernetes `/healthz` & `/readyz` probes, Prometheus `/metrics`, optional Bearer API key auth, and a persistent async `/v1/jobs` queue for agents and flows (`aide serve`, `aide serve jobs`).
 
 ---
 
