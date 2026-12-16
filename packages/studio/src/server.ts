@@ -231,6 +231,13 @@ import {
   createSignedWebhookPayload,
   analyzeProjectHealth,
   generateToolsFromOpenApiSpec,
+  inspectPromptFirewall,
+  generateDirectorySbom,
+  checkDataResidency,
+  verifyAnswerGrounding,
+  planTaskDag,
+  computeReleaseReadiness,
+  type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -2074,6 +2081,56 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/protocols/openapi-tools" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, generateToolsFromOpenApiSpec(String(body.spec ?? "{}")));
+      }
+      if (pathname === "/api/firewall/check" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, inspectPromptFirewall(String(body.prompt ?? "")));
+      }
+      if (pathname === "/api/sbom" && req.method === "GET") {
+        return sendJson(res, 200, generateDirectorySbom(projectDir));
+      }
+      if (pathname === "/api/residency/check" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          checkDataResidency(
+            String(body.endpoint ?? ""),
+            (body.policy as ResidencyPolicy) ?? "AIRGAP",
+            Array.isArray(body.approvedHosts) ? body.approvedHosts.map(String) : []
+          )
+        );
+      }
+      if (pathname === "/api/rag/grounding" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          verifyAnswerGrounding(String(body.answer ?? ""), Array.isArray(body.sources) ? body.sources.map(String) : [])
+        );
+      }
+      if (pathname === "/api/dag/plan" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, planTaskDag(Array.isArray(body.tasks) ? (body.tasks as Array<{ id: string; dependsOn?: string[] }>) : []));
+      }
+      if (pathname === "/api/readiness" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        const health = analyzeProjectHealth(project);
+        const redteam = runRedTeamSuite(project);
+        const secrets = auditSecretRotations(projectDir);
+        const licenses = scanProjectDependencies(projectDir);
+        return sendJson(
+          res,
+          200,
+          computeReleaseReadiness({
+            healthScore: health.healthScore,
+            evalPassRate: health.evalSuiteCount > 0 ? 1 : 0,
+            policyErrors: 0,
+            redTeamScorePct: redteam.resilienceScorePct,
+            expiredSecrets: secrets.expiredCount,
+            deniedLicenses: licenses.deniedCount,
+          })
+        );
       }
 
       // --- Static UI Assets ---

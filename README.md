@@ -274,6 +274,10 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Webhook HMAC-SHA256 Signer & Verifier**: Signs and verifies `X-AIDE-Signature-256` payloads for local testing and replay (`aide webhook-sign`).
 - **Project & Agent Graph Health Metrics**: Computes 0–100 structural health scores, orphan node detection, LOC per agent, and eval/policy coverage (`aide health`).
 - **OpenAPI Client & Tool Stub Generator**: Parses OpenAPI 3.x specs (JSON/YAML) into `aide.yaml` tool blocks and typed Python `requests` stubs (`aide openapi-tools`).
+- **Reliability & FinOps Suite (`ops/reliability.ts`)**: Circuit Breaker (`closed`/`open`/`half_open`), Token Bucket Rate Limiter, SLA/SLO Error Budget & Burn-Rate Calculator, Z-score Latency Anomaly Detector, and Deterministic Canary Rollout Splitter/Evaluator.
+- **Advanced RAG & Data Quality (`rag/advanced.ts`)**: Hybrid BM25 + Vector Reciprocal Rank Fusion (RRF), Shingle/Jaccard Document Deduplicator, Answer Citation & Grounding Verifier, Priority-Aware Context Window Token Packer, and Tabular Dataset Schema/Null-Rate Drift Profiler.
+- **Enterprise Security & Privacy (`security/enterprise.ts`)**: Reversible PII Pseudonymizer (`<EMAIL_1>`, `<CPF_1>`, `<SSN_1>`), Multi-Rule Prompt Firewall (`aide firewall`), Tamper-Evident SHA-256 Hash-Chained Audit Log, Data Residency Guard (`AIRGAP`/`BR-LGPD`/`EU-GDPR`/`US-HIPAA`, `aide residency`), and Directory Artifact SBOM Generator (`aide sbom`).
+- **Multi-Agent & Release DevEx (`devex/productivity.ts`)**: Multi-Agent Consensus Voter, Parallel DAG Task Wave Planner with cycle detection, Semantic Tool Router, Deterministic Seeded Eval Sampler, and Unified `GO`/`NO_GO` Release Readiness Scorecard (`aide readiness`).
 
 ---
 

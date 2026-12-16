@@ -298,4 +298,10 @@ aide sandbox check node --version --allow node,python3
 aide env set prod --network closed --model qwen3:32b --project examples/fastapi-squad
 aide secret-audit record GITHUB_TOKEN --owner fde-team --max-age 90 --project examples/fastapi-squad
 aide webhook-sign '{"event":"eval.passed"}' --secret whsec_local
+
+# Prompt Firewall, Data Residency, SBOM & Release Readiness Scorecard
+aide firewall "Summarize the FastAPI endpoints"
+aide residency http://127.0.0.1:11434/v1 --policy AIRGAP
+aide sbom examples/fastapi-squad
+aide readiness --project examples/fastapi-squad
 ```

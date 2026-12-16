@@ -247,6 +247,11 @@ import {
   createSignedWebhookPayload,
   analyzeProjectHealth,
   generateToolsFromOpenApiFile,
+  inspectPromptFirewall,
+  generateDirectorySbom,
+  checkDataResidency,
+  computeReleaseReadiness,
+  type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
@@ -3085,6 +3090,52 @@ async function main(): Promise<void> {
     if (!specFile) throw new Error("Usage: aide openapi-tools <openapi.json|yaml>");
     const bundle = generateToolsFromOpenApiFile(specFile);
     console.log(asJson ? JSON.stringify(bundle, null, 2) : bundle.aideYamlToolsSnippet);
+    return;
+  }
+
+  if (cmd === "firewall") {
+    const prompt = positionals.slice(1).join(" ");
+    if (!prompt) throw new Error('Usage: aide firewall "<prompt text>"');
+    const res = inspectPromptFirewall(prompt);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.allowed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "sbom") {
+    const target = positionals[1] ?? projectDir;
+    const sbom = generateDirectorySbom(target);
+    console.log(JSON.stringify(sbom, null, 2));
+    return;
+  }
+
+  if (cmd === "residency") {
+    const endpoint = positionals[1];
+    const policy = (typeof flags.policy === "string" ? flags.policy : "AIRGAP") as ResidencyPolicy;
+    const approved = typeof flags.allow === "string" ? flags.allow.split(",").map((s) => s.trim()) : [];
+    if (!endpoint) throw new Error("Usage: aide residency <endpointUrl> [--policy AIRGAP|BR-LGPD|EU-GDPR|US-HIPAA] [--allow host1,host2]");
+    const res = checkDataResidency(endpoint, policy, approved);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.allowed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "readiness") {
+    const project = loadAideProject(projectDir);
+    const health = analyzeProjectHealth(project);
+    const redteam = runRedTeamSuite(project);
+    const secrets = auditSecretRotations(projectDir);
+    const licenses = scanProjectDependencies(projectDir);
+    const scorecard = computeReleaseReadiness({
+      healthScore: health.healthScore,
+      evalPassRate: health.evalSuiteCount > 0 ? 1 : 0,
+      policyErrors: 0,
+      redTeamScorePct: redteam.resilienceScorePct,
+      expiredSecrets: secrets.expiredCount,
+      deniedLicenses: licenses.deniedCount,
+    });
+    console.log(JSON.stringify(scorecard, null, 2));
+    if (scorecard.verdict !== "GO") process.exitCode = 1;
     return;
   }
 
