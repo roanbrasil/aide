@@ -125,6 +125,25 @@ import {
   generateAgentOpenApiSpec,
   generateEmbeddableChatWidget,
   startAgentProtocolServer,
+  listSavedHttpRequests,
+  executeHttpRequest,
+  generateToolFromHttpRequest,
+  inspectSqlDdlSchemas,
+  SUPPORTED_ACCOUNT_PROVIDERS,
+  listConnectedAccounts,
+  connectAccount,
+  revokeConnectedAccount,
+  checkConnectedAccountHealth,
+  loadAuthConfig,
+  authorizeAction,
+  readAuthAuditLog,
+  listMediaPipelines,
+  runMediaPipeline,
+  searchHubCatalog,
+  installHubItem,
+  type RbacRole,
+  type RbacPermission,
+  type HubItemCategory,
   type AutoMlTask,
   type InlineEditAction,
   type RiskTier,
@@ -1749,6 +1768,152 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide expose <card|openapi|widget|serve> [--agent <id>] [--port 4320]");
+  }
+
+  if (cmd === "explorer") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const reqs = listSavedHttpRequests(projectDir);
+      if (asJson) console.log(JSON.stringify(reqs, null, 2));
+      else {
+        console.log(`Saved API Explorer requests (${reqs.length}):`);
+        for (const r of reqs) console.log(`  - ${r.id}: ${r.method} ${r.url}`);
+      }
+      return;
+    }
+    if (sub === "run") {
+      const id = positionals[2];
+      const project = loadAideProject(projectDir);
+      const req = listSavedHttpRequests(project.rootDir).find((r) => r.id === id);
+      if (!req) throw new Error(`Saved request "${id}" not found in .aide/requests/`);
+      const res = await executeHttpRequest(project, req);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`${res.method} ${res.url} -> HTTP ${res.status} (${res.latencyMs}ms)`);
+      return;
+    }
+    if (sub === "tool") {
+      const id = positionals[2];
+      const req = listSavedHttpRequests(projectDir).find((r) => r.id === id);
+      if (!req) throw new Error(`Saved request "${id}" not found in .aide/requests/`);
+      const lang = flags.lang === "typescript" ? "typescript" : "python";
+      console.log(generateToolFromHttpRequest(req, lang));
+      return;
+    }
+    if (sub === "sql") {
+      const sqlFile = positionals[2];
+      if (!sqlFile) throw new Error("Usage: aide explorer sql <schema.sql>");
+      const schemas = inspectSqlDdlSchemas(fs.readFileSync(path.resolve(sqlFile), "utf8"));
+      console.log(JSON.stringify(schemas, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide explorer <list|run|tool|sql>");
+  }
+
+  if (cmd === "accounts") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "providers") {
+      if (asJson) console.log(JSON.stringify(SUPPORTED_ACCOUNT_PROVIDERS, null, 2));
+      else {
+        console.log(`Supported Connected Account Providers (${SUPPORTED_ACCOUNT_PROVIDERS.length}):`);
+        for (const p of SUPPORTED_ACCOUNT_PROVIDERS) {
+          console.log(`  - ${p.id} (${p.name}) [${p.category}, ${p.authType}]`);
+        }
+      }
+      return;
+    }
+    if (sub === "list") {
+      const items = listConnectedAccounts(projectDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Connected accounts (${items.length}):`);
+        for (const a of items) console.log(`  - ${a.id} (${a.provider}, ${a.accountIdentifier}) [${a.status}]`);
+      }
+      return;
+    }
+    if (sub === "revoke") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide accounts revoke <accountId>");
+      const updated = revokeConnectedAccount(projectDir, id);
+      if (asJson) console.log(JSON.stringify(updated, null, 2));
+      else console.log(`Revoked account ${updated.id} (${updated.provider}).`);
+      return;
+    }
+    if (sub === "health") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide accounts health <accountId>");
+      const res = checkConnectedAccountHealth(projectDir, id);
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide accounts <providers|list|revoke|health>");
+  }
+
+  if (cmd === "auth") {
+    const sub = positionals[1] ?? "config";
+    if (sub === "config") {
+      console.log(JSON.stringify(loadAuthConfig(projectDir), null, 2));
+      return;
+    }
+    if (sub === "check") {
+      const role = (typeof flags.role === "string" ? flags.role : "developer") as RbacRole;
+      const perm = (positionals[2] ?? "read_project") as RbacPermission;
+      const email = typeof flags.email === "string" ? flags.email : "user@local";
+      const decision = authorizeAction(projectDir, { subject: email, email, role }, perm);
+      console.log(JSON.stringify(decision, null, 2));
+      if (!decision.allowed) process.exitCode = 1;
+      return;
+    }
+    if (sub === "audit") {
+      console.log(JSON.stringify(readAuthAuditLog(projectDir), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide auth <config|check|audit>");
+  }
+
+  if (cmd === "media") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const pipes = listMediaPipelines(projectDir);
+      if (asJson) console.log(JSON.stringify(pipes, null, 2));
+      else {
+        console.log(`AI Media Studio pipelines (${pipes.length}):`);
+        for (const p of pipes) console.log(`  - ${p.id}: ${p.name} (${p.nodes.length} nodes)`);
+      }
+      return;
+    }
+    if (sub === "run") {
+      const id = positionals[2];
+      const spec = listMediaPipelines(projectDir).find((p) => p.id === id);
+      if (!spec) throw new Error(`Media pipeline "${id}" not found in media/`);
+      const res = runMediaPipeline(projectDir, spec, { prompt: typeof flags.prompt === "string" ? flags.prompt : "" });
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide media <list|run>");
+  }
+
+  if (cmd === "hub") {
+    const sub = positionals[1] ?? "search";
+    if (sub === "search") {
+      const query = positionals[2] ?? "";
+      const category = typeof flags.category === "string" ? (flags.category as HubItemCategory) : undefined;
+      const items = searchHubCatalog({ query, category });
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`AIDE Hub catalog (${items.length} matches):`);
+        for (const i of items) console.log(`  - ${i.id} [${i.category}] v${i.version}: ${i.name}`);
+      }
+      return;
+    }
+    if (sub === "install") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide hub install <itemId>");
+      const res = installHubItem(projectDir, id, { overwrite: Boolean(flags.overwrite) });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Installed ${res.item.id}: written=[${res.writtenFiles.join(", ")}] skipped=[${res.skippedFiles.join(", ")}]`);
+      return;
+    }
+    throw new Error("Usage: aide hub <search|install>");
   }
 
   if (cmd === "studio") {

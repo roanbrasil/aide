@@ -170,4 +170,12 @@ aide perf list --project examples/insurance-claims-agent
 
 # AutoML & Hyperparameter Search (deterministic seed, fairness, readable code export)
 aide automl run ./data/train.csv --target approved --group region --seed 42 --export ./models/baseline.py
+
+# Agent Protocols (A2A, AG-UI, OpenAPI), API/DB Explorer, Connected Accounts, SSO/RBAC, Media Studio & Hub (v0.7)
+aide expose card --project examples/insurance-claims-agent
+aide explorer list --project examples/insurance-claims-agent
+aide accounts providers
+aide auth check promote_production --role release_manager --project examples/insurance-claims-agent
+aide media list --project examples/insurance-claims-agent
+aide hub search fde
 ```
