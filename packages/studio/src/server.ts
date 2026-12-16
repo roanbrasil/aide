@@ -144,6 +144,15 @@ import {
   renderA2uiSurfaceHtml,
   configureBoardSource,
   syncBoardFromExternal,
+  listStoryboards,
+  loadStoryboard,
+  saveStoryboard,
+  createStoryboard,
+  addSceneToStoryboard,
+  probeMediaToolchain,
+  installMediaToolPlugin,
+  exportStoryboardRenderPlan,
+  type StoryboardProject,
   type BoardExternalSource,
   type A2uiMessage,
   type SavedHttpRequest,
@@ -1501,6 +1510,44 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           messages,
           html: first ? renderA2uiSurfaceHtml(first) : "",
         });
+      }
+
+      // --- AI Storyboard & Video Studio (#AI-Studio) ---
+      if (pathname === "/api/storyboard/list" && req.method === "GET") {
+        return sendJson(res, 200, { storyboards: listStoryboards(projectDir) });
+      }
+      if (pathname === "/api/storyboard/create" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Parameters<typeof createStoryboard>[1];
+        if (!body.id || !body.title) return sendJson(res, 400, { error: "id and title are required" });
+        return sendJson(res, 201, createStoryboard(projectDir, body));
+      }
+      if (pathname === "/api/storyboard/save" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as StoryboardProject;
+        const savedPath = saveStoryboard(projectDir, body);
+        return sendJson(res, 200, { ok: true, savedPath, storyboard: loadStoryboard(projectDir, body.id) });
+      }
+      if (pathname === "/api/storyboard/scene" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          storyboardId: string;
+          title: string;
+          visualPrompt: string;
+          narrationText?: string;
+          durationSec?: number;
+          cameraMotion?: StoryboardProject["scenes"][number]["cameraMotion"];
+          shotType?: StoryboardProject["scenes"][number]["shotType"];
+        };
+        return sendJson(res, 200, addSceneToStoryboard(projectDir, body.storyboardId, body));
+      }
+      if (pathname === "/api/storyboard/export" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { storyboardId: string };
+        return sendJson(res, 200, exportStoryboardRenderPlan(projectDir, body.storyboardId));
+      }
+      if (pathname === "/api/storyboard/plugins" && req.method === "GET") {
+        return sendJson(res, 200, { plugins: await probeMediaToolchain(projectDir) });
+      }
+      if (pathname === "/api/storyboard/plugins/install" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { pluginId: string; endpoint?: string };
+        return sendJson(res, 200, installMediaToolPlugin(projectDir, body.pluginId, { endpoint: body.endpoint }));
       }
 
       // --- Static UI Assets ---

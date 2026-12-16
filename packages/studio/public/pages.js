@@ -453,3 +453,192 @@ export async function boardPage(ctx) {
     ),
   ];
 }
+
+export async function aiStudioPage(ctx) {
+  const { actions } = ctx;
+  const [sbRes, pluginsRes, modelsRes] = await Promise.all([
+    api("/api/storyboard/list").catch(() => ({ storyboards: [] })),
+    api("/api/storyboard/plugins").catch(() => ({ plugins: [] })),
+    api("/api/models").catch(() => ({ models: [] })),
+  ]);
+
+  const storyboards = sbRes.storyboards ?? [];
+  const plugins = pluginsRes.plugins ?? [];
+  const models = modelsRes.models ?? [];
+
+  async function onNewStoryboard() {
+    const title = await ask("New Video Storyboard", "Storyboard title (e.g. Product Launch Trailer)");
+    if (!title || !title.trim()) return;
+    const id = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `sb-${Date.now()}`;
+    const logline = (await ask("Logline / Script Concept", "Short concept or hook for this video")) || "";
+    await api("/api/storyboard/create", {
+      id,
+      title: title.trim(),
+      logline,
+      videoModel: "wan-2.2",
+      imageModel: "flux-local",
+      audioModel: "voxcpm2",
+    });
+    toast(`Storyboard "${title.trim()}" created in media/storyboards/${id}.yaml`);
+    actions.redraw();
+  }
+
+  async function onAddScene(sb) {
+    const title = await ask(`Add Scene to ${sb.title}`, "Scene title (e.g. Hero Reveal)");
+    if (!title || !title.trim()) return;
+    const visualPrompt = await ask("Visual Prompt (Wan 2.2 / Flux)", "Describe camera, lighting, subject, and motion");
+    if (!visualPrompt || !visualPrompt.trim()) return;
+    const narrationText = (await ask("Narration Script (VoxCPM2)", "Spoken narration for this scene (optional)")) || "";
+    await api("/api/storyboard/scene", {
+      storyboardId: sb.id,
+      title: title.trim(),
+      visualPrompt: visualPrompt.trim(),
+      narrationText: narrationText.trim(),
+      durationSec: 5,
+    });
+    toast(`Scene "${title.trim()}" added to ${sb.id}`);
+    actions.redraw();
+  }
+
+  async function onExportPlan(sb) {
+    const plan = await api("/api/storyboard/export", { storyboardId: sb.id });
+    toast(`Exported ComfyUI + FFmpeg render plan (${plan.totalDurationSec}s) to media/renders/${sb.id}/`);
+    actions.redraw();
+  }
+
+  async function onInstallPlugin(entry) {
+    const endpoint =
+      entry.plugin.defaultEndpoint
+        ? (await ask(`Configure ${entry.plugin.name}`, `Local or remote endpoint URL`, entry.configuredEndpoint || entry.plugin.defaultEndpoint)) ||
+          entry.plugin.defaultEndpoint
+        : undefined;
+    const res = await api("/api/storyboard/plugins/install", { pluginId: entry.plugin.id, endpoint });
+    toast(`Installed ${res.plugin.name} — setup script ready at ${res.setupScriptPath}`);
+    actions.redraw();
+  }
+
+  return [
+    h(
+      "section",
+      { class: "page-section" },
+      h(
+        "div",
+        { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:12px;" },
+        h(
+          "div",
+          {},
+          h("h2", { style: "margin:0;" }, "AI Studio — Video Storyboard & Media Production"),
+          h("div", { class: "dim small" }, "Build AI video storyboards, connect local models (Ollama, Wan 2.2, Flux, VoxCPM2), and install ComfyUI/FFmpeg plugins — Git-first.")
+        ),
+        h(
+          "div",
+          { class: "row", style: "gap:8px;" },
+          button("+ New Storyboard", onNewStoryboard, "primary"),
+          button("Refresh Status", () => actions.redraw())
+        )
+      ),
+
+      h("h3", {}, `Connected Project Models (${models.length})`),
+      h(
+        "div",
+        { class: "tiles", style: "margin-bottom:18px;" },
+        models.length
+          ? models.map((m) =>
+              h(
+                "div",
+                { class: "tile" },
+                h("b", {}, `${m.id} (${m.provider})`),
+                h("div", { class: "small" }, m.model),
+                h("div", { class: "dim small" }, m.endpoint || "default")
+              )
+            )
+          : h("div", { class: "dim small" }, "No models in aide.yaml yet — open the Models panel on the right to connect Ollama or remote endpoints.")
+      ),
+
+      h("h3", {}, `Storyboards & Timelines (${storyboards.length})`),
+      storyboards.length === 0
+        ? h("div", { class: "tile dim small", style: "margin-bottom:18px;" }, 'No storyboards yet. Click "+ New Storyboard" to start producing an AI video.')
+        : h(
+            "div",
+            { style: "display:flex;flex-direction:column;gap:14px;margin-bottom:20px;" },
+            storyboards.map((sb) => {
+              const totalSec = (sb.scenes ?? []).reduce((a, s) => a + (s.durationSec || 0), 0);
+              return h(
+                "div",
+                { class: "tile", style: "padding:14px;" },
+                h(
+                  "div",
+                  { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:8px;" },
+                  h(
+                    "div",
+                    {},
+                    h("b", { style: "font-size:15px;" }, `${sb.title} (${sb.id})`),
+                    h(
+                      "div",
+                      { class: "dim small" },
+                      `${sb.aspectRatio} · ${sb.resolution} @ ${sb.fps}fps · ${sb.scenes.length} scene(s) · ${totalSec}s · Video: ${sb.models?.videoModel} · Audio: ${sb.models?.audioModel}`
+                    )
+                  ),
+                  h(
+                    "div",
+                    { class: "row", style: "gap:6px;" },
+                    button("+ Add Scene", () => onAddScene(sb)),
+                    button("Export ComfyUI + FFmpeg", () => onExportPlan(sb), "primary")
+                  )
+                ),
+                h(
+                  "div",
+                  { class: "tiles" },
+                  (sb.scenes ?? []).map((sc) =>
+                    h(
+                      "div",
+                      { class: "tile", style: "background:var(--bg-2,rgba(255,255,255,0.03));" },
+                      h("b", {}, `#${sc.order} ${sc.title} (${sc.durationSec}s)`),
+                      h("div", { class: "dim small" }, `${sc.shotType} · ${sc.cameraMotion} · ${sc.videoModel || sb.models?.videoModel} · ${sc.audioModel || sb.models?.audioModel}`),
+                      h("div", { class: "small", style: "margin-top:6px;" }, `Visual: ${sc.visualPrompt}`),
+                      sc.narrationText ? h("div", { class: "dim small", style: "margin-top:4px;" }, `Narration: "${sc.narrationText}"`) : null
+                    )
+                  )
+                )
+              );
+            })
+          ),
+
+      h("h3", {}, "Video & Audio Production Plugins (ComfyUI, Wan 2.2, VoxCPM2, FLUX.1, FFmpeg)"),
+      h(
+        "div",
+        { class: "tiles" },
+        plugins.map((entry) => {
+          const badge = entry.endpointOnline
+            ? "ONLINE"
+            : entry.detectedOnSystem
+            ? "DETECTED"
+            : entry.installedInProject
+            ? "INSTALLED"
+            : "Available";
+          return h(
+            "div",
+            { class: "tile" },
+            h(
+              "div",
+              { class: "row", style: "justify-content:space-between;align-items:center;" },
+              h("b", {}, entry.plugin.name),
+              h("span", { class: "small dim" }, badge)
+            ),
+            h("div", { class: "small dim", style: "margin:4px 0;" }, entry.plugin.description),
+            h(
+              "div",
+              { class: "small dim" },
+              `License: ${entry.plugin.license}${entry.plugin.recommendedVramGb ? ` · VRAM ~${entry.plugin.recommendedVramGb}GB` : ""}${entry.configuredEndpoint ? ` · ${entry.configuredEndpoint}` : ""}`
+            ),
+            h(
+              "div",
+              { class: "row", style: "margin-top:8px;gap:6px;" },
+              button(entry.installedInProject ? "Reconfigure Plugin" : "Install Plugin", () => onInstallPlugin(entry))
+            )
+          );
+        })
+      )
+    ),
+  ];
+}

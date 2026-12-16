@@ -37,6 +37,7 @@ const ICONS = {
   rename: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   plus: "M12 5v14M5 12h14",
+  film: "M3 6h18v12H3zM7 6v12M17 6v12M3 10h4M3 14h4M17 10h4M17 14h4",
   minus: "M5 12h14",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   close: "M6 6l12 12M18 6L6 18",
