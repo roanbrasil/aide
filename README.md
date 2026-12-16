@@ -282,4 +282,4 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 
 <br clear="left" />
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/TUTORIALS.md](docs/TUTORIALS.md), [docs/PLUGINS.md](docs/PLUGINS.md), and our open [GitHub Issues](https://github.com/roanbrasil/aide/issues) to get started.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/TUTORIALS.md](docs/TUTORIALS.md), [docs/FASTAPI-SQUAD-GUIDE.md](docs/FASTAPI-SQUAD-GUIDE.md), [docs/PLUGINS.md](docs/PLUGINS.md), and our open [GitHub Issues](https://github.com/roanbrasil/aide/issues) to get started.

@@ -251,3 +251,23 @@ aide kb add vpc-runbook --title "VPC Runbook" --tags airgap,deploy --body "Run a
 aide kb sync-rag --model bge-m3
 aide learn list --project examples/insurance-claims-agent
 ```
+
+---
+
+## 9. Multi-Agent Engineering Squad Sample (`examples/fastapi-squad`)
+
+For a full step-by-step walkthrough of a 4-agent software engineering squad (**Functional Analyst**, **Software Architect**, **Python FastAPI Dev**, and **QA Engineer**) building and testing a real FastAPI REST API, see **[docs/FASTAPI-SQUAD-GUIDE.md](FASTAPI-SQUAD-GUIDE.md)**.
+
+```bash
+# Validate specs, guardrails, and run the real QA-backed squad eval
+aide validate --project examples/fastapi-squad
+aide policy check --project examples/fastapi-squad
+aide eval run --project examples/fastapi-squad
+
+# Inspect the 4-agent squad and Kanban board
+aide squad list --project examples/fastapi-squad
+aide board list --project examples/fastapi-squad
+
+# Run the real FastAPI API (Swagger UI at http://127.0.0.1:8080/docs)
+cd examples/fastapi-squad && uvicorn app.main:app --reload --port 8080
+```
