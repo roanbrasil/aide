@@ -173,9 +173,37 @@ aide automl run ./data/train.csv --target approved --group region --seed 42 --ex
 
 # Agent Protocols (A2A, AG-UI, OpenAPI), API/DB Explorer, Connected Accounts, SSO/RBAC, Media Studio & Hub (v0.7)
 aide expose card --project examples/insurance-claims-agent
+aide expose serve --port 4320 --project examples/insurance-claims-agent
+aide a2ui catalog
+aide a2ui preview --project examples/insurance-claims-agent
 aide explorer list --project examples/insurance-claims-agent
 aide accounts providers
 aide auth check promote_production --role release_manager --project examples/insurance-claims-agent
 aide media list --project examples/insurance-claims-agent
 aide hub search fde
+```
+
+### Board Sync (GitHub/GitLab/Jira), AI Storyboard Studio, Plugins & Webhooks
+
+```bash
+# Sync Kanban Board with GitHub Issues, GitLab Issues, or Jira
+aide board connect github --target owner/repo --account gh-work --project ./my-project
+aide board sync --project ./my-project
+
+# AI Studio: Video Storyboards & Media Tool Plugins (ComfyUI, Wan 2.2, VoxCPM2, FFmpeg)
+aide storyboard plugins
+aide storyboard create product-trailer --title "Product Launch Trailer" --video wan-2.2 --audio voxcpm2
+aide storyboard add-scene product-trailer --title "Hero Shot" --prompt "Cinematic wide shot" --narration "Welcome"
+aide storyboard install-plugin comfyui
+aide storyboard export product-trailer
+
+# VS Code / IntelliJ-style Plugin SDK & HMAC-SHA256 Webhooks
+aide plugin init my-custom-plugin --template tool
+aide plugin list
+aide plugin load
+aide plugin install ./plugins/sample-tool-plugin
+
+aide webhook add ci-alerts --url https://hooks.internal/aide --events eval.failed,deploy.promoted --secret whsec_123
+aide webhook add-inbound github-push --flow escalate-high-value --secret whsec_456
+aide webhook deliveries
 ```

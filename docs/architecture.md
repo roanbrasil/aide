@@ -27,24 +27,26 @@ flowchart LR
 ```
 
 1. **Headless CLI (`@aide-ide/cli`)**: validation, eval runs, policy checks, security scan, `aide verify`, automation flows, hooks and release packaging, for CI and air-gapped environments.
-2. **Studio (`@aide-ide/studio`)**: local HTTP server (127.0.0.1, per-session token) plus the browser UI: Home, Build (Agent Graph, flows, code, notebooks), Evals, Guard (policies, security, Validate) and Ship.
+2. **Studio (`@aide-ide/studio`)**: local HTTP server (`127.0.0.1`, per-session token) plus the browser UI with 8 sidebar workspaces: **Home**, **Build** (Agent Graph, flows, code, notebooks, streaming AI Assistant, Tab FIM completion), **Board** (Kanban synced with GitHub/GitLab/Jira, Agent Squads, Autopilot), **AI Studio** (Video Storyboards, ComfyUI/Wan 2.2/VoxCPM2/FFmpeg plugins), **Plugins** (Plugin SDK, Git/Folder installer, AIDE Hub Marketplace, Webhooks), **Evals**, **Guard** (policies, security, compliance packs, Validate), and **Ship** (Delivery Pipeline & Published App `/app`).
 3. **Desktop (`@aide-ide/desktop`)**: Electron shell. With no project open it shows a welcome window (new project from a template, open project, open sample, recent projects). Each project opens in its own window with its own Studio server on a free local port, like a traditional IDE: opening another project opens another window, and opening a project that is already open focuses its window. `scripts/desktop-smoke.mjs` drives the real app in CI.
-4. **IDE extension (`@aide-ide/vscode`)**: JSON Schemas, inline policy diagnostics and the Studio webview inside an existing IDE.
-5. **Rust engine (`crates/`)**: the engine is being moved to Rust for the IDE itself (stage 1: validate, policy check, graph inspect). A parity script runs the same projects through both engines and compares the output in CI.
+4. **IDE extension (`@aide-ide/vscode`)**: JSON Schemas, inline policy diagnostics, native AI Chat panel, Tab FIM `InlineCompletionItemProvider`, and the Studio webview inside an existing IDE.
+5. **Rust engine (`crates/`)**: the engine is being moved to Rust for the IDE itself (stage 1: validate, policy check, graph inspect across all 18 block kinds). A parity script (`scripts/parity.mjs`) runs the same 8 projects through both engines and compares the output in CI.
 
 ## Core modules (`packages/core/src`)
 
 | Module | Job |
 | --- | --- |
-| `project`, `lint` | Load the project, validate every file against its JSON Schema |
-| `graph` | Parse and write the Agent Graph from Python and TypeScript source |
-| `harness`, `models` | Run an agent graph, the assistant harness, local and remote model clients |
-| `evals` | Run each dataset case through the agent and check assertions; `--simulate` is explicit and rejected by deploy gates |
-| `policies`, `security`, `secrets` | Guardrail policies and runtime guard, AI code and config security scanner (SARIF), encrypted local secret store with log redaction |
-| `validate` | Validate hub: one matrix of governance, security, quality and operations checks, with planned checks listed but not counted |
-| `flows`, `hooks`, `connectors` | Automation flows and event to action hooks |
-| `deploy` | Release gates (policies, evals) and bundle packaging |
-| `notebook`, `snippets`, `search`, `templates`, `toolchain` | Notebooks, code snippets, project search and replace, project templates, interpreter selection |
+| `project`, `lint` | Load the project, project modes (`agent`, `rag`, `ml`, `dl`, `notebook`, `code`, `media`, `governance`, `blank`), validate every file against JSON Schemas |
+| `graph` | Lossless bidirectional Agent Graph sync (18 block kinds across Control, Agents, Data, Safety) for Python & TypeScript |
+| `models`, `harness`, `completion` | Unified `ModelProvider` layer, Model Gateway (routing, sensitivity local-only enforcement, fallback chains, SHA-256 cache, record/replay cassettes, hard-stop budgets, structured JSON repair), agent graph runners, and local-first `<300ms` FIM inline completion |
+| `assistant`, `context`, `autopilot` | Streaming Chat + multimodal transcripts, `#context` providers + `.aide/rules/*.md`, policy-gated lifecycle tools, plan-first Builder with per-hunk diffs & 1-step checkpoints, Inline AI Editing, Custom Assistants, Agent Squads, Git-first Kanban Board + live GitHub/GitLab/Jira sync, parallel `git worktree` Agents Manager & Autopilot |
+| `mcp`, `protocols` | Native MCP stdio/HTTP client with `<untrusted_mcp_output>` defense; Agent-as-API server with OpenAPI 3.1, A2A Agent Card & JSON-RPC 2.0, AG-UI SSE streams, and **Google A2UI v1.0** declarative JSONL surfaces |
+| `evals`, `perf`, `ml` | Real agent regression eval suites, datasets & AnnotationQueue; concurrent Load & Latency Testing with `p50`/`p95`/`p99` regression gates; deterministic fixed-seed AutoML with explainability, fairness metrics & code export |
+| `policies`, `security`, `secrets`, `governance`, `approvals`, `auth` | Guardrails & runtime prompt-injection defense, SARIF 2.1.0 scanner, AI BOM & supply-chain checks, encrypted `SecretStore`, System Cards, Compliance Framework Packs (EU AI Act, NIST AI RMF, ISO 42001, Canada DADM), durable HITL `ApprovalQueue`, and Enterprise SSO/RBAC with audit logging |
+| `events`, `flows`, `hooks`, `connectors` | Pluggable EDA Event Bus (durable JSONL with PII redaction, contract-validated dispatch, time-travel replay), n8n-style flows, lifecycle hooks, HMAC-SHA256 Inbound/Outbound Webhooks, and 14-provider Connected Accounts Hub |
+| `data`, `media`, `specs`, `history`, `publish`, `deploy`, `importers` | Feature Store point-in-time joins & PII lineage, REST/GraphQL/SQL Explorer, AI Media & Video Storyboard Studio (ComfyUI, Wan 2.2, VoxCPM2, FFmpeg), Spec-Driven Development, content-addressed Local History, Published Web App (`/app`), `local → test → production` Delivery Pipeline, and n8n/Flowise importers |
+| `plugins`, `hub` | Public `PluginRegistry`, VS Code/IntelliJ-style Plugin SDK (`aide-plugin.json`, dynamic `activate(registry, context)` loader, Git/folder installer), and offline-first AIDE Hub Marketplace |
+| `validate`, `notebook`, `snippets`, `search`, `templates`, `toolchain` | Validate hub, notebooks, code snippets, project search & replace, project templates, interpreter selection |
 
 ## Execution
 

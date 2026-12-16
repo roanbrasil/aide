@@ -237,7 +237,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 | :--- | :--- |
 | [`@aide-ide/core`](packages/core) | Project loader, Ajv JSON Schema validator, lossless Python/TS graph sync (18 blocks), Eval runner, Policy & Security scanners, Flow/Hook/Event Bus engines, Importers, Specs, Local History, Published Web Apps, Delivery Pipeline, AI Assistant layer, and public `PluginRegistry` |
 | [`@aide-ide/cli`](packages/cli) | Headless `aide` CLI with 100% parity for CI/CD and air-gapped client environments |
-| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive Visual IDE (Agent Graph Canvas, Automation Flow Canvas, Board/Squads/Autopilot, Monaco Editor + Tab FIM, Streaming AI Assistant, Published App `/app`, Integrated Terminal) |
+| [`@aide-ide/studio`](packages/studio) | Local HTTP server + interactive Visual IDE (**Home**, **Build**, **Board**, **AI Studio**, **Plugins**, **Evals**, **Guard**, **Ship**, Monaco Editor + Tab FIM, Streaming AI Assistant, Published App `/app`, Integrated Terminal) |
 | [`packages/desktop`](packages/desktop) | Native Electron Desktop IDE with automated Linux (`.AppImage`, `.deb`), macOS (`.dmg`, `.zip`), and Windows (`.exe`) installers |
 | [`@aide-ide/vscode`](packages/vscode-extension) | VS Code extension registering JSON Schemas, inline policy diagnostics, native AI Chat panel, Tab FIM `InlineCompletionItemProvider`, and embedded AIDE Studio webview |
 | [`crates/`](crates) | Rust parity engine (`aide-core`, `aide-cli`) validating schemas, graphs, and guardrails in lockstep via `scripts/parity.mjs` |
@@ -256,4 +256,4 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 
 <br clear="left" />
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and our open [GitHub Issues](https://github.com/roanbrasil/aide/issues) to get started.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), [docs/TUTORIALS.md](docs/TUTORIALS.md), [docs/PLUGINS.md](docs/PLUGINS.md), and our open [GitHub Issues](https://github.com/roanbrasil/aide/issues) to get started.
