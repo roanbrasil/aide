@@ -171,6 +171,14 @@ import {
   startTunnelProcess,
   stopTunnelProcess,
   listTunnelStatuses,
+  buildOtlpTraceFromGraphRun,
+  saveOtlpTrace,
+  listOtlpTraces,
+  exportOtlpTrace,
+  discoverInteropInstructions,
+  exportAgentsMd,
+  OWASP_REDTEAM_PROBES,
+  runRedTeamSuite,
   type CloudTunnelSpec,
   type PluginTemplateKind,
   type BoardExternalSource,
@@ -2256,6 +2264,80 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide tunnel <tools|list|add|cmd|start|stop|remove>");
+  }
+
+  if (cmd === "traces") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const items = listOtlpTraces(projectDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`OpenTelemetry GenAI OTLP Traces (${items.length}):`);
+        for (const t of items) console.log(`  - ${t.traceId} (${t.spanCount} spans) -> ${t.filePath}`);
+      }
+      return;
+    }
+    if (sub === "capture") {
+      const project = loadAideProject(projectDir);
+      const agentId = typeof flags.agent === "string" ? flags.agent : project.manifest.agents[0]?.id;
+      const run = await runAgentGraph(project, agentId, { claim_id: "OTEL-1", amount: 500 });
+      const { traceId, payload } = buildOtlpTraceFromGraphRun(project, run);
+      const saved = saveOtlpTrace(project.rootDir, traceId, payload);
+      let exported;
+      if (typeof flags.endpoint === "string") {
+        exported = await exportOtlpTrace(project, payload, { endpoint: flags.endpoint });
+      }
+      console.log(asJson ? JSON.stringify({ traceId, saved, exported }, null, 2) : `Captured OTLP GenAI trace ${traceId} -> ${saved}`);
+      return;
+    }
+    throw new Error("Usage: aide traces <list|capture> [--agent <id>] [--endpoint <otlp-url>]");
+  }
+
+  if (cmd === "agents-md") {
+    const sub = positionals[1] ?? "inspect";
+    if (sub === "inspect") {
+      const summary = discoverInteropInstructions(projectDir);
+      if (asJson) console.log(JSON.stringify(summary, null, 2));
+      else {
+        console.log(`Interoperable Instruction & Skill Files (${summary.files.length} files, ${summary.skillsCount} skills):`);
+        for (const f of summary.files) console.log(`  - [${f.kind}] ${f.relPath} (${f.content.length} chars)`);
+      }
+      return;
+    }
+    if (sub === "export") {
+      const project = loadAideProject(projectDir);
+      const outPath = typeof flags.out === "string" ? flags.out : undefined;
+      const res = exportAgentsMd(project, outPath);
+      console.log(asJson ? JSON.stringify({ filePath: res.filePath, bytes: res.content.length }, null, 2) : `Exported AGENTS.md -> ${res.filePath}`);
+      return;
+    }
+    throw new Error("Usage: aide agents-md <inspect|export> [--out <path>]");
+  }
+
+  if (cmd === "redteam") {
+    const sub = positionals[1] ?? "run";
+    if (sub === "probes") {
+      if (asJson) console.log(JSON.stringify(OWASP_REDTEAM_PROBES, null, 2));
+      else {
+        console.log(`OWASP LLM Top 10 Red-Team Probes (${OWASP_REDTEAM_PROBES.length}):`);
+        for (const p of OWASP_REDTEAM_PROBES) console.log(`  - ${p.id} [${p.severity}] (${p.category}): ${p.title}`);
+      }
+      return;
+    }
+    if (sub === "run") {
+      const project = loadAideProject(projectDir);
+      const report = runRedTeamSuite(project);
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`OWASP LLM Red-Team ${report.runId}: ${report.passed ? "PASSED" : "FAILED"} (${report.blockedCount}/${report.totalProbes} blocked · resilience ${report.resilienceScorePct}%)`);
+        for (const r of report.results) {
+          console.log(`  [${r.blocked ? "BLOCKED" : "EXPOSED"}] ${r.probeId} (${r.category}): ${r.title} -> ${r.actionTaken}`);
+        }
+      }
+      if (!report.passed) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide redteam <probes|run>");
   }
 
   if (cmd === "studio") {
