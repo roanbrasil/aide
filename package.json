@@ -1,6 +1,6 @@
 {
   "name": "aide-monorepo",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "AIDE — Artificial Intelligent Development Environment for Forward Deployed Engineers (Community Edition)",
   "license": "Apache-2.0",
