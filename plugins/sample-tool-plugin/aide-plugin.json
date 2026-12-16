@@ -1,0 +1,15 @@
+{
+  "apiVersion": "aide-plugin/v1",
+  "id": "sample-tool-plugin",
+  "name": "Sample Community Tool Plugin",
+  "version": "0.1.0",
+  "description": "Reference community plugin demonstrating how to register a custom tool in AIDE",
+  "author": "AIDE Community",
+  "license": "Apache-2.0",
+  "main": "./index.mjs",
+  "permissions": ["fs:read"],
+  "contributes": {
+    "commands": [{ "id": "sample-tool-plugin.ping", "title": "Ping Sample Plugin" }],
+    "tools": [{ "id": "sample_ping", "description": "Returns project metadata from a community plugin" }]
+  }
+}

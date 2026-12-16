@@ -38,6 +38,7 @@ const ICONS = {
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   plus: "M12 5v14M5 12h14",
   film: "M3 6h18v12H3zM7 6v12M17 6v12M3 10h4M3 14h4M17 10h4M17 14h4",
+  plugins: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM14 14h6v6h-6z",
   minus: "M5 12h14",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   close: "M6 6l12 12M18 6L6 18",

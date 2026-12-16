@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import type { PluginRegistry } from "./registry.js";
 
@@ -247,4 +248,35 @@ export function installPluginFromDir(projectRoot: string, sourceDir: string): Di
     scope: "project",
     sha256: computeDirEntryHash(path.join(destDir, "aide-plugin.json"), entryPath),
   };
+}
+
+/**
+ * Installs a community plugin from a local directory OR a Git repository URL
+ * (`https://...`, `git@...`) by cloning into a temp folder, validating `aide-plugin.json`,
+ * and copying it into `plugins/<id>/`.
+ */
+export function installPluginFromSource(projectRoot: string, source: string): DiscoveredPlugin {
+  const trimmed = source.trim();
+  const isGit = /^(https?:\/\/|git@|ssh:\/\/)/i.test(trimmed);
+  if (!isGit) {
+    return installPluginFromDir(projectRoot, trimmed);
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aide-plugin-git-"));
+  try {
+    const res = spawnSync("git", ["clone", "--depth", "1", trimmed, tmp], { encoding: "utf8" });
+    if (res.status !== 0) {
+      throw new Error(`git clone failed: ${(res.stderr || res.stdout || "").trim()}`);
+    }
+    return installPluginFromDir(projectRoot, tmp);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+export function uninstallPlugin(projectRoot: string, pluginId: string): boolean {
+  const safeId = pluginId.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const target = path.join(path.resolve(projectRoot), "plugins", safeId);
+  if (!fs.existsSync(target)) return false;
+  fs.rmSync(target, { recursive: true, force: true });
+  return true;
 }
