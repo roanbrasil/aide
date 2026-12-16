@@ -146,6 +146,9 @@ import {
   validateA2uiMessages,
   buildAgentResultA2uiStream,
   serializeA2uiJsonl,
+  configureBoardSource,
+  syncBoardFromExternal,
+  type BoardExternalSource,
   type RbacRole,
   type RbacPermission,
   type HubItemCategory,
@@ -1170,6 +1173,33 @@ async function main(): Promise<void> {
       const claimable = listClaimableTasks(projectDir, typeof flags.agent === "string" ? flags.agent : undefined);
       if (asJson) console.log(JSON.stringify({ tasks: claimable }, null, 2));
       else for (const t of claimable) console.log(`  ${t.id} ${t.title}`);
+      return;
+    }
+    if (sub === "connect") {
+      const provider = (positionals[2] ?? "local") as BoardExternalSource["provider"];
+      const target = typeof flags.target === "string" ? flags.target : positionals[3];
+      const board = configureBoardSource(projectDir, {
+        provider,
+        target,
+        baseUrl: typeof flags["base-url"] === "string" ? flags["base-url"] : undefined,
+        accountId: typeof flags.account === "string" ? flags.account : undefined,
+        labelFilter: typeof flags.label === "string" ? flags.label : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(board.source, null, 2));
+      else console.log(`Connected board to ${provider}${target ? ` (${target})` : ""}.`);
+      return;
+    }
+    if (sub === "sync") {
+      const project = loadAideProject(projectDir);
+      const res = await syncBoardFromExternal(project, {
+        token: typeof flags.token === "string" ? flags.token : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(
+          `Synced board from ${res.provider} (${res.target}): +${res.imported} imported, ${res.updated} updated, ${res.totalTasks} total.`
+        );
+      }
       return;
     }
     if (sub === "add" && arg3) {
