@@ -12,3 +12,5 @@ coverage/
 packages/desktop/vendor/
 packages/desktop/release/
 target/
+site/
+docs/assets/

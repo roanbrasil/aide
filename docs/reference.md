@@ -1,0 +1,57 @@
+# CLI & Studio API Reference
+
+Every capability in AIDE has **100% headless CLI parity** and a corresponding local HTTP endpoint in **AIDE Studio** (`127.0.0.1`).
+
+---
+
+## Core Lifecycle & Validation
+
+| Command | Studio API | Description |
+| :--- | :--- | :--- |
+| `aide validate` | `GET /api/validate` | Validate all YAML specs against JSON Schemas |
+| `aide policy check` | `GET /api/policies` | Run PII, tool allowlist, network, and eval coverage guardrails |
+| `aide eval run` | `POST /api/evals/run` | Execute real agent regression evaluation suites |
+| `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
+| `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
+| `aide compliance list\|check\|export` | `/api/compliance/*` | Check EU AI Act, NIST AI RMF, ISO 42001 & Canada DADM packs |
+| `aide verify [--profile regulated]` | `POST /api/verify` | Unified verification gate across schemas, policies, security, and evals |
+
+## Agents, Squads, Kanban & Debugging
+
+| Command | Studio API | Description |
+| :--- | :--- | :--- |
+| `aide squad list` | `GET /api/squads` | List multi-agent squads and role handoffs |
+| `aide board list\|add\|connect\|sync` | `/api/board/*` | Manage `.aide/board.yaml` and sync GitHub/GitLab/Jira issues |
+| `aide debug run [--break node]` | `POST /api/debug/run` | Step-through debugger with conditional node breakpoints & state diffs |
+| `aide profile` | `POST /api/profile/run` | Profile per-node latency share and bottleneck recommendations |
+| `aide memory list\|remember\|recall\|clear` | `GET/POST /api/memory` | Persistent episodic & semantic agent memory |
+| `aide prompts list\|save\|diff` | `/api/prompts*` | Semantic-versioned prompt templates with `{{var}}` rendering & diffs |
+
+## Local Models, RAG, Fine-Tuning & MLOps
+
+| Command | Studio API | Description |
+| :--- | :--- | :--- |
+| `aide local-models status\|recommend\|benchmark` | `/api/local-models/*` | Inspect CPU/RAM/GPU (`nvidia-smi`), live Ollama models & tok/s benchmark |
+| `aide gateway config\|route\|usage\|cache` | `/api/gateway/*` | Model routing, local-only sensitivity, fallback chains, budgets & cache |
+| `aide rag providers\|collections\|ingest\|query` | `/api/rag/*` | Document chunking, Ollama `bge-m3` embeddings & cosine-similarity search |
+| `aide kb list\|add\|search\|sync-rag` | `/api/kb/*` | Git-versioned Markdown Knowledge Base with 1-click RAG sync |
+| `aide registry list\|register\|promote\|compare` | `/api/registry/*` | Model Registry with SHA-256 digests, stage promotion & serving configs |
+| `aide finetune scaffold` | `POST /api/finetune/scaffold` | SFT JSONL audit + `train_lora.py`, `axolotl.yaml`, and `Modelfile` |
+| `aide automl run` | `POST /api/automl/run` | Deterministic fixed-seed AutoML with fairness & code export |
+
+## Protocols, Plugins, Cloud Tunnels & Operations
+
+| Command | Studio API | Description |
+| :--- | :--- | :--- |
+| `aide expose` / `aide a2ui` | `/api/protocols/*`, `/api/a2ui/*` | OpenAPI 3.1, A2A JSON-RPC, AG-UI SSE & Google A2UI v1.0 |
+| `aide plugin init\|list\|load\|install` | `/api/plugins/*` | VS Code/IntelliJ-style Plugin SDK & marketplace |
+| `aide webhook list\|add\|add-inbound\|trigger` | `/api/webhooks/*` | HMAC-SHA256 signed outbound & inbound webhooks |
+| `aide tunnel tools\|list\|add\|start\|stop` | `/api/tunnels/*` | SSH Bastion, AWS SSM, GCP IAP, Kubernetes & Cloudflare DB tunnels |
+| `aide storyboard list\|create\|plugins\|export` | `/api/storyboard/*` | AI Video Storyboards (ComfyUI, Wan 2.2, VoxCPM2, FFmpeg) |
+| `aide edge presets\|pack` | `/api/edge/*` | Edge packaging (Jetson Orin, Raspberry Pi 5, ARM64/x64, WASM, ONNX) |
+| `aide serve [--port 4330]` | `GET /api/jobs` | Production Headless Server (`/healthz`, `/readyz`, `/metrics`, `/v1/jobs`) |
+| `aide schedule list\|add\|remove\|run-now` | `/api/schedules*` | 5-field Cron scheduler with durable execution logs |
+| `aide traces list\|capture` | `GET /api/traces` | OpenTelemetry GenAI (`gen_ai.*`) OTLP trace export |
+| `aide cost summary\|record\|export-csv` | `GET /api/costs/summary` | Token & cost ledger with CSV export |
+| `aide preflight` / `aide support bundle` | `/api/support/*` | Environment preflight doctor & sanitized diagnostics bundles |
+| `aide diagram` / `aide changelog` / `aide backup` | `/api/design/diagram`, `/api/git/changelog`, `/api/backup/create` | Mermaid architecture diagrams, Git changelogs & SHA-256 backups |

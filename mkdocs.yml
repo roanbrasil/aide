@@ -1,0 +1,89 @@
+site_name: AIDE — Artificial Intelligent Development Environment
+site_description: Open-source, Git-first, air-gap-ready Visual IDE, CLI, and Desktop platform for AI Engineering, Agent Squads, RAG, Evals, and Governance by Daath AI.
+site_url: https://roanbrasil.github.io/aide/
+repo_url: https://github.com/roanbrasil/aide
+repo_name: roanbrasil/aide
+copyright: "Apache-2.0 License · Developed by Daath AI"
+
+hooks:
+  - scripts/mkdocs_assets_hook.py
+
+theme:
+  name: material
+  logo: assets/aide-mark.svg
+  favicon: assets/aide-icon.svg
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.instant.prefetch
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+plugins:
+  - search:
+      lang:
+        - en
+        - pt
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - Home: index.md
+  - Tutorials & CLI: TUTORIALS.md
+  - FastAPI Squad Guide: FASTAPI-SQUAD-GUIDE.md
+  - Architecture: architecture.md
+  - Diagrams & Gallery: gallery.md
+  - Plugin SDK & Webhooks: PLUGINS.md
+  - CLI & API Reference: reference.md
+  - AI Assistant Design: design/ai-assistant.md
+  - Launch Article: launch-article.md
