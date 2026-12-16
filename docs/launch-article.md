@@ -2,7 +2,7 @@
 
 *Today's agentic IDEs solved writing code. AIDE is an open-source effort to solve everything else required to ship an AI agent inside a real client environment.*
 
-![AIDE — Artificial Intelligent Development Environment](../assets/aide-hero.jpg)
+![AIDE — Artificial Intelligent Development Environment](assets/aide-hero.jpg)
 
 ---
 
@@ -67,13 +67,13 @@ Instead of bolting governance on at the end, AIDE organizes the workspace around
 
 AIDE ships with a complete reference project (`examples/insurance-claims-agent`) modeling an insurance claims triage agent (`Triage` → `Lookup Policy` → `Respond`) deployed inside a closed client VPC with 12 discovered systems.
 
-![AIDE Evals](../assets/screenshot-evaluate.png)
+![AIDE Evals](assets/screenshot-evaluate.png)
 
 When an eval suite runs, failures aren't buried in a terminal log—**they light up the exact failing node on the canvas**. Clicking the node jumps straight to the handler line in `agents/claims_agent.py`, and one click triggers the `eval.failed` hook to open a Jira ticket. Once the bug is fixed and all **50/50 evals** and **5 guardrail policies** pass, `aide deploy pack` clears the release gates and generates the Dockerfile, Kubernetes manifest, and air-gap release bundle.
 
 And for operational glue—like escalating failed evals to Jira and Slack—you can build and step through **YAML automation flows** right inside the same IDE:
 
-![AIDE Automation Flows](../assets/screenshot-flow.png)
+![AIDE Automation Flows](assets/screenshot-flow.png)
 
 ---
 

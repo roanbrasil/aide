@@ -3,6 +3,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub_Pages-4051b5.svg)](https://roanbrasil.github.io/aide/)
 [![Edition](https://img.shields.io/badge/Edition-Community-f5b700.svg)](#)
 [![Built by Daath AI](https://img.shields.io/badge/Built_by-Daath_AI-0f172a.svg)](https://daath.ai)
 

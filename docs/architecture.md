@@ -2,7 +2,7 @@
 
 ## Overview
 
-AIDE (Artificial Intelligent Development Environment) is built around a **single Git-versioned project model** (see the [project model](../README.md#project-model)) that several surfaces read and write:
+AIDE (Artificial Intelligent Development Environment) is built around a **single Git-versioned project model** (see the [project model](gallery.md#project-model-layout)) that several surfaces read and write:
 
 ```mermaid
 flowchart LR
