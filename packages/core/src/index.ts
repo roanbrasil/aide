@@ -21,6 +21,8 @@ export * from "./server/headless.js";
 export * from "./plugins/registry.js";
 export * from "./plugins/builtins.js";
 export * from "./plugins/sdk.js";
+export * from "./plugins/portable-slm.js";
+export * from "./plugins/test-mock.js";
 export * from "./security/scanner.js";
 export * from "./security/redteam.js";
 export * from "./observability/otel.js";

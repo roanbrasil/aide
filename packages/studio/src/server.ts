@@ -264,6 +264,10 @@ import {
   searchBm25,
   listActiveWaivers,
   CollabWorkspaceSession,
+  PORTABLE_SLM_CATALOG,
+  inspectPortableSlmStatus,
+  runPortableSlmChat,
+  evaluateTestMockPrompt,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -2355,6 +2359,32 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/collab/leave" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, { left: collab.leavePeer(String(body.peerId ?? "")) });
+      }
+
+      // --- Portable SLM & CI-Only Test Mock Plugins ---
+      if (pathname === "/api/slm/status" && req.method === "GET") {
+        return sendJson(res, 200, { catalog: PORTABLE_SLM_CATALOG, status: await inspectPortableSlmStatus() });
+      }
+      if (pathname === "/api/slm/chat" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          await runPortableSlmChat(String(body.prompt ?? ""), {
+            model: typeof body.model === "string" ? body.model : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/mock-plugin/respond" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          evaluateTestMockPrompt(
+            String(body.prompt ?? ""),
+            Array.isArray(body.rules) ? (body.rules as Array<{ id: string; match: string; response: string }>) : []
+          )
+        );
       }
 
       // --- Static UI Assets ---

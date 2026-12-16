@@ -291,6 +291,7 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **FinOps & Multi-Tenant Governance (`governance/finops.ts`)**: Multi-Tenant Quota Enforcer, Model Pricing Estimator (`aide price`), SLA Error Budget Exhaustion Forecaster, Expiring Policy Waiver Manager (`aide waiver`), and SHA-256 Control Attestations.
 - **Workspace DevEx & Live Studio Operations (`devex/workspace-tools.ts`)**: `.env.example` Scanner (`aide env-example`), Prompt Monthly Cost Diff Preview, Project Tree Stats (`aide tree-stats`), JSON↔YAML Converter (`aide convert`), and Live **Operations & Intelligence** panel in AIDE Studio Home (`aide ops-snapshot`, `/api/ops/snapshot`).
 - **Real-Time Collaborative Project Editing (Google Docs-style, `collab/realtime.ts`)**: Multi-user simultaneous file editing in **AIDE Studio Web** over Server-Sent Events (`/api/collab/stream`), live presence avatars with color badges & active file/line cursors, automatic 3-way line merge for concurrent edits, and direct persistence to Git-backed project files.
+- **Portable SLM & CI-Only Test Mock Plugins (`plugins/portable-slm`, `plugins/test-mock`)**: Run real ultra-lightweight CPU-friendly SLMs (`qwen2.5-coder:0.5b` 370MB, `gemma3:1b`, `llama3.2:1b`) anywhere with zero cloud calls (`aide slm catalog|status|chat`), or use the opt-in deterministic Test Mock / Cassette plugin for GPU-less CI (explicitly stamped `isMock: true` & `productionBlocked: true`, `aide mock-plugin respond|record|replay`).
 
 ---
 

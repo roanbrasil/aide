@@ -334,4 +334,10 @@ aide env-example --project examples/fastapi-squad
 aide price gpt-4o-mini --in 100000 --out 20000
 aide convert examples/fastapi-squad/aide.yaml --to json
 aide waiver list --project examples/fastapi-squad
+
+# Portable CPU-Friendly SLM & CI-Only Mock/Cassette Plugins
+aide slm catalog
+aide slm status
+aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
+aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 ```
