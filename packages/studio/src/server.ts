@@ -142,6 +142,9 @@ import {
   buildAgentResultA2uiStream,
   applyA2uiStream,
   renderA2uiSurfaceHtml,
+  configureBoardSource,
+  syncBoardFromExternal,
+  type BoardExternalSource,
   type A2uiMessage,
   type SavedHttpRequest,
   type HubItemCategory,
@@ -767,6 +770,17 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
 
       if (pathname === "/api/board" && req.method === "GET") {
         return sendJson(res, 200, loadBoard(projectDir));
+      }
+
+      if (pathname === "/api/board/connect" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as BoardExternalSource;
+        return sendJson(res, 200, configureBoardSource(projectDir, body));
+      }
+
+      if (pathname === "/api/board/sync" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { sourceOverride?: BoardExternalSource; token?: string };
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await syncBoardFromExternal(project, body));
       }
 
       if (pathname === "/api/board/tasks" && req.method === "POST") {

@@ -41,6 +41,7 @@ export * from "./assistant/builder.js";
 export * from "./assistant/inline-edit.js";
 export * from "./assistant/custom-agents.js";
 export * from "./assistant/board.js";
+export * from "./assistant/board-sync.js";
 export * from "./assistant/agents-manager.js";
 export * from "./mcp/client.js";
 export * from "./completion/engine.js";

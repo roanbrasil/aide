@@ -34,14 +34,33 @@ export interface BoardTask {
   branch?: string;
   checkpointId?: string;
   requiresHumanReview?: boolean;
+  externalRef?: {
+    provider: "github" | "gitlab" | "jira";
+    externalId: string;
+    url: string;
+  };
   createdAt: string;
   updatedAt: string;
   history: BoardHistoryEntry[];
 }
 
+export interface BoardExternalSource {
+  provider: "local" | "github" | "gitlab" | "jira";
+  /** e.g. "owner/repo" for GitHub, numeric project ID or URL-encoded path for GitLab, or project key "CLM" for Jira. */
+  target?: string;
+  /** Optional custom base URL for self-hosted GitLab / GitHub Enterprise / Jira Data Center. */
+  baseUrl?: string;
+  /** Connected account ID from `.aide/accounts.yaml` (token resolved from encrypted SecretStore). */
+  accountId?: string;
+  /** Optional label filter when importing issues. */
+  labelFilter?: string;
+  lastSyncedAt?: string;
+}
+
 export interface AgentTaskBoard {
   apiVersion: "aide/v1";
   squadId?: string;
+  source?: BoardExternalSource;
   columns: BoardColumn[];
   tasks: BoardTask[];
 }
@@ -63,6 +82,7 @@ export function loadBoard(rootDir: string): AgentTaskBoard {
   return {
     apiVersion: "aide/v1",
     squadId: parsed?.squadId,
+    ...(parsed?.source ? { source: parsed.source } : {}),
     columns: Array.isArray(parsed?.columns) ? (parsed.columns as BoardColumn[]) : [...DEFAULT_BOARD_COLUMNS],
     tasks: Array.isArray(parsed?.tasks) ? (parsed.tasks as BoardTask[]) : [],
   };
