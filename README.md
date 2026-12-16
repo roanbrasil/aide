@@ -46,6 +46,15 @@ Today's agentic IDEs solve writing code. **AIDE** solves everything else require
 ### Automation flows with step-by-step input and output
 ![AIDE Automation Flows](assets/screenshot-flow.png)
 
+### Board: Git-first Kanban synced with GitHub, GitLab, or Jira + Agent Squads & Autopilot
+![AIDE Board](assets/screenshot-board.png)
+
+### AI Studio: Video Storyboards, Local Models & Installable ComfyUI / Wan 2.2 / VoxCPM2 Plugins
+![AIDE AI Studio](assets/screenshot-aistudio.png)
+
+### Plugins, Community Hub Marketplace & HMAC-Signed Webhooks
+![AIDE Plugins & Marketplace](assets/screenshot-plugins.png)
+
 ---
 
 ## Architecture
