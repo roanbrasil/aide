@@ -141,6 +141,11 @@ import {
   runMediaPipeline,
   searchHubCatalog,
   installHubItem,
+  DEFAULT_A2UI_CATALOG,
+  parseA2uiJsonl,
+  validateA2uiMessages,
+  buildAgentResultA2uiStream,
+  serializeA2uiJsonl,
   type RbacRole,
   type RbacPermission,
   type HubItemCategory,
@@ -1914,6 +1919,38 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide hub <search|install>");
+  }
+
+  if (cmd === "a2ui") {
+    const sub = positionals[1] ?? "catalog";
+    if (sub === "catalog") {
+      if (asJson) console.log(JSON.stringify(DEFAULT_A2UI_CATALOG, null, 2));
+      else {
+        console.log(`AIDE A2UI v1.0 Approved Component Catalog (${DEFAULT_A2UI_CATALOG.length} widgets):`);
+        for (const c of DEFAULT_A2UI_CATALOG) {
+          console.log(`  - ${c.name}: ${c.description} [props: ${c.allowedProps.join(", ")}]`);
+        }
+      }
+      return;
+    }
+    if (sub === "validate") {
+      const file = positionals[2];
+      if (!file) throw new Error("Usage: aide a2ui validate <stream.jsonl>");
+      const msgs = parseA2uiJsonl(fs.readFileSync(path.resolve(file), "utf8"));
+      const check = validateA2uiMessages(msgs);
+      console.log(JSON.stringify(check, null, 2));
+      if (!check.valid) process.exitCode = 1;
+      return;
+    }
+    if (sub === "preview") {
+      const project = loadAideProject(projectDir);
+      const agentId = typeof flags.agent === "string" ? flags.agent : project.manifest.agents[0]?.id;
+      const result = await runAgentGraph(project, agentId, { claim_id: "A2UI-1", amount: 500 });
+      const msgs = buildAgentResultA2uiStream(result);
+      console.log(serializeA2uiJsonl(msgs).trim());
+      return;
+    }
+    throw new Error("Usage: aide a2ui <catalog|validate|preview>");
   }
 
   if (cmd === "studio") {

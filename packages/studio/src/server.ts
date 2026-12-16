@@ -137,6 +137,12 @@ import {
   runMediaPipeline,
   searchHubCatalog,
   installHubItem,
+  DEFAULT_A2UI_CATALOG,
+  validateA2uiMessages,
+  buildAgentResultA2uiStream,
+  applyA2uiStream,
+  renderA2uiSurfaceHtml,
+  type A2uiMessage,
   type SavedHttpRequest,
   type HubItemCategory,
   type AutoMlRequest,
@@ -1459,6 +1465,28 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/hub/install" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as { itemId: string; overwrite?: boolean };
         return sendJson(res, 200, installHubItem(projectDir, body.itemId, { overwrite: body.overwrite }));
+      }
+
+      // --- A2UI v1.0 Declarative Agent UI (#A2UI) ---
+      if (pathname === "/api/a2ui/catalog" && req.method === "GET") {
+        return sendJson(res, 200, { version: "1.0", catalog: DEFAULT_A2UI_CATALOG });
+      }
+      if (pathname === "/api/a2ui/validate" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { messages: A2uiMessage[] };
+        return sendJson(res, 200, validateA2uiMessages(body.messages ?? []));
+      }
+      if (pathname === "/api/a2ui/preview" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { agentId?: string; input?: Record<string, unknown> };
+        const project = loadAideProject(projectDir);
+        const runRes = await runAgentGraph(project, body.agentId, body.input ?? {});
+        const messages = buildAgentResultA2uiStream(runRes);
+        const surfaces = applyA2uiStream(messages);
+        const first = [...surfaces.values()][0];
+        return sendJson(res, 200, {
+          version: "1.0",
+          messages,
+          html: first ? renderA2uiSurfaceHtml(first) : "",
+        });
       }
 
       // --- Static UI Assets ---
