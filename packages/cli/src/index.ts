@@ -108,6 +108,12 @@ import {
   listCompliancePacks,
   evaluateCompliancePack,
   exportComplianceEvidencePackage,
+  proposeInlineEdit,
+  applyInlineEditChangeSet,
+  undoInlineEditChangeSet,
+  listInlineEditChangeSets,
+  generateCanvasBlockSnippet,
+  type InlineEditAction,
   type RiskTier,
   type GatewaySensitivity,
   type ProjectModeId,
@@ -1520,6 +1526,76 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide compliance <list|check|export> [packId] [--tier low|medium|high|critical]");
+  }
+
+  if (cmd === "edit") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "block") {
+      const id = positionals[2] ?? "custom_block";
+      const description = typeof flags.desc === "string" ? flags.desc : "Custom agent node";
+      const language = flags.lang === "typescript" ? "typescript" : "python";
+      const kind = typeof flags.kind === "string" ? flags.kind : "tool";
+      const snippet = generateCanvasBlockSnippet(language, { id, kind, description });
+      if (asJson) console.log(JSON.stringify({ id, kind, language, snippet }, null, 2));
+      else console.log(snippet);
+      return;
+    }
+    const project = loadAideProject(projectDir);
+    if (sub === "list") {
+      const items = listInlineEditChangeSets(project.rootDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Inline edit change sets (${items.length}):`);
+        for (const c of items) {
+          console.log(`  - ${c.id} [${c.status}] (${c.action}, ${c.files.length} files): ${c.instruction}`);
+        }
+      }
+      return;
+    }
+    if (sub === "undo") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide edit undo <changeSetId>");
+      const res = undoInlineEditChangeSet(project.rootDir, id);
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Undid ${id}. Restored: ${res.restoredFiles.join(", ")}`);
+      return;
+    }
+    if (sub === "propose") {
+      const filePath = positionals[2];
+      const instruction = typeof flags.instruction === "string" ? flags.instruction : positionals.slice(3).join(" ");
+      if (!filePath || !instruction) throw new Error('Usage: aide edit propose <file> --instruction "..."');
+      const action = (typeof flags.action === "string" ? flags.action : "edit") as InlineEditAction;
+      const cs = await proposeInlineEdit(project, {
+        action,
+        instruction,
+        selection: { filePath },
+        modelId: typeof flags.model === "string" ? flags.model : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(cs, null, 2));
+      else {
+        console.log(`Change set: ${cs.id} (${cs.files.length} file diffs)`);
+        console.log(`Destination: ${cs.destination.notice}`);
+        if (cs.modelCapabilityWarning) console.log(`Warning: ${cs.modelCapabilityWarning}`);
+        if (cs.explanation) console.log(`Explanation: ${cs.explanation}`);
+      }
+      return;
+    }
+    if (sub === "apply") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide edit apply <changeSetId>");
+      const items = listInlineEditChangeSets(project.rootDir);
+      const target = items.find((c) => c.id === id);
+      if (!target) throw new Error(`Change set "${id}" not found`);
+      const res = applyInlineEditChangeSet(
+        project.rootDir,
+        id,
+        target.files.map((f) => ({ filePath: f.filePath, accepted: true }))
+      );
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Applied ${res.appliedFiles.length} files (checkpoint: ${res.checkpointId ?? "none"}).`);
+      return;
+    }
+    throw new Error("Usage: aide edit <list|propose|apply|undo|block>");
   }
 
   if (cmd === "studio") {

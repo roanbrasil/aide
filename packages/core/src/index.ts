@@ -37,6 +37,7 @@ export * from "./harness/run-graph.js";
 export * from "./assistant/chat.js";
 export * from "./assistant/lifecycle-tools.js";
 export * from "./assistant/builder.js";
+export * from "./assistant/inline-edit.js";
 export * from "./assistant/custom-agents.js";
 export * from "./assistant/board.js";
 export * from "./assistant/agents-manager.js";
