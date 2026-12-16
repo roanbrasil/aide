@@ -200,6 +200,15 @@ import {
   promoteModelVersion,
   compareModelVersions,
   generateServingManifest,
+  scaffoldFineTuneJob,
+  listKnowledgeArticles,
+  saveKnowledgeArticle,
+  searchKnowledgeArticles,
+  syncKnowledgeBaseToRag,
+  BUILTIN_FDE_PLAYBOOKS,
+  listPlaybookProgress,
+  markPlaybookStepComplete,
+  type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
   type EdgeTargetPresetId,
@@ -1883,6 +1892,62 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const found = listRegisteredModels(projectDir).find((m) => m.name === body.name && m.version === body.version);
         if (!found) return sendJson(res, 404, { error: "Model version not found" });
         return sendJson(res, 200, generateServingManifest(found));
+      }
+
+      // --- Fine-Tuning (#100), Local Knowledge Base (#81) & Interactive Learn (#113) ---
+      if (pathname === "/api/finetune/scaffold" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          scaffoldFineTuneJob(projectDir, {
+            jobId: typeof body.jobId === "string" ? body.jobId : undefined,
+            baseModel: String(body.baseModel ?? "qwen2.5-coder:7b"),
+            datasetPath: String(body.datasetPath ?? ""),
+            method: (body.method as FineTuneMethod) ?? "qlora",
+            epochs: typeof body.epochs === "number" ? body.epochs : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/kb/articles" && req.method === "GET") {
+        const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+        const q = parsedUrl.searchParams.get("q") ?? "";
+        const tag = parsedUrl.searchParams.get("tag") ?? undefined;
+        const articles = q || tag ? searchKnowledgeArticles(projectDir, q, { tag }) : listKnowledgeArticles(projectDir);
+        return sendJson(res, 200, { articles });
+      }
+      if (pathname === "/api/kb/articles" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          saveKnowledgeArticle(projectDir, {
+            id: String(body.id ?? `kb-${Date.now()}`),
+            title: String(body.title ?? "Untitled"),
+            tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
+            body: String(body.body ?? ""),
+          })
+        );
+      }
+      if (pathname === "/api/kb/sync-rag" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          await syncKnowledgeBaseToRag(projectDir, String(body.collection ?? "knowledge-base"), {
+            embeddingModel: typeof body.embeddingModel === "string" ? body.embeddingModel : "bge-m3",
+          })
+        );
+      }
+      if (pathname === "/api/learn/playbooks" && req.method === "GET") {
+        return sendJson(res, 200, {
+          playbooks: BUILTIN_FDE_PLAYBOOKS,
+          progress: listPlaybookProgress(projectDir),
+        });
+      }
+      if (pathname === "/api/learn/complete" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, markPlaybookStepComplete(projectDir, String(body.playbookId ?? ""), String(body.stepId ?? "")));
       }
 
       // --- Static UI Assets ---

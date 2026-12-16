@@ -207,6 +207,15 @@ import {
   promoteModelVersion,
   compareModelVersions,
   generateServingManifest,
+  scaffoldFineTuneJob,
+  listKnowledgeArticles,
+  saveKnowledgeArticle,
+  searchKnowledgeArticles,
+  syncKnowledgeBaseToRag,
+  BUILTIN_FDE_PLAYBOOKS,
+  listPlaybookProgress,
+  markPlaybookStepComplete,
+  type FineTuneMethod,
   type ModelRegistryStage,
   type RegisteredModelVersion,
   type EdgeTargetPresetId,
@@ -2694,6 +2703,99 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide registry <list|register|promote|compare|serve-config>");
+  }
+
+  if (cmd === "finetune") {
+    const sub = positionals[1] ?? "scaffold";
+    if (sub === "scaffold") {
+      const baseModel = typeof flags.model === "string" ? flags.model : positionals[2];
+      const datasetPath = typeof flags.dataset === "string" ? flags.dataset : positionals[3];
+      if (!baseModel || !datasetPath) {
+        throw new Error("Usage: aide finetune scaffold --model <baseModel> --dataset <sft.jsonl> [--method qlora|lora]");
+      }
+      const res = scaffoldFineTuneJob(projectDir, {
+        jobId: typeof flags.id === "string" ? flags.id : undefined,
+        baseModel,
+        datasetPath,
+        method: (typeof flags.method === "string" ? flags.method : "qlora") as FineTuneMethod,
+        epochs: typeof flags.epochs === "string" ? Number(flags.epochs) : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(`Fine-tuning job scaffolded (${res.jobId}, ${res.method.toUpperCase()}) -> ${res.outDir}`);
+        console.log(`  Dataset audit: ${res.audit.validRows}/${res.audit.totalRows} valid rows, PII flagged=${res.audit.piiFlaggedRows}, ready=${res.audit.readyForTraining}`);
+        console.log(`  Estimated VRAM: ${res.estimatedVramGb}GB (fits local GPU: ${res.fitsLocalGpu})`);
+        console.log(`  Scripts: ${res.files.trainScriptPath}, ${res.files.axolotlConfigPath}, ${res.files.modelfilePath}`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide finetune scaffold --model <baseModel> --dataset <sft.jsonl>");
+  }
+
+  if (cmd === "kb") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const arts = listKnowledgeArticles(projectDir);
+      if (asJson) console.log(JSON.stringify(arts, null, 2));
+      else {
+        console.log(`Local Knowledge Base (${arts.length} articles):`);
+        for (const a of arts) console.log(`  - ${a.id}: ${a.title} [${a.tags.join(", ")}]`);
+      }
+      return;
+    }
+    if (sub === "add") {
+      const id = positionals[2];
+      const title = typeof flags.title === "string" ? flags.title : id;
+      const body = typeof flags.body === "string" ? flags.body : "";
+      const tags = typeof flags.tags === "string" ? flags.tags.split(",").map((s) => s.trim()).filter(Boolean) : [];
+      if (!id || !body) throw new Error('Usage: aide kb add <id> --title "..." --body "..." [--tags a,b]');
+      const saved = saveKnowledgeArticle(projectDir, { id, title, tags, body });
+      console.log(asJson ? JSON.stringify(saved, null, 2) : `Saved KB article "${saved.id}" -> ${saved.filePath}`);
+      return;
+    }
+    if (sub === "search") {
+      const q = positionals.slice(2).join(" ");
+      const hits = searchKnowledgeArticles(projectDir, q, { tag: typeof flags.tag === "string" ? flags.tag : undefined });
+      if (asJson) console.log(JSON.stringify(hits, null, 2));
+      else {
+        console.log(`KB search hits (${hits.length}):`);
+        for (const h of hits) console.log(`  - ${h.id}: ${h.title}`);
+      }
+      return;
+    }
+    if (sub === "sync-rag") {
+      const collection = typeof flags.collection === "string" ? flags.collection : "knowledge-base";
+      const res = await syncKnowledgeBaseToRag(projectDir, collection, {
+        embeddingModel: typeof flags.model === "string" ? flags.model : "bge-m3",
+      });
+      console.log(asJson ? JSON.stringify(res, null, 2) : `Synced KB (${res.filesProcessed} articles, ${res.chunksIndexed} chunks) -> collection "${res.collection}"`);
+      return;
+    }
+    throw new Error("Usage: aide kb <list|add|search|sync-rag>");
+  }
+
+  if (cmd === "learn") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const progress = listPlaybookProgress(projectDir);
+      if (asJson) console.log(JSON.stringify({ playbooks: BUILTIN_FDE_PLAYBOOKS, progress }, null, 2));
+      else {
+        console.log(`Interactive FDE Playbooks (${BUILTIN_FDE_PLAYBOOKS.length}):`);
+        for (const p of progress) {
+          console.log(`  - ${p.playbookId} [${p.completionPct}% (${p.completedStepIds.length}/${p.totalSteps})]: ${p.title}`);
+        }
+      }
+      return;
+    }
+    if (sub === "complete") {
+      const pbId = positionals[2];
+      const stepId = positionals[3];
+      if (!pbId || !stepId) throw new Error("Usage: aide learn complete <playbookId> <stepId>");
+      const p = markPlaybookStepComplete(projectDir, pbId, stepId);
+      console.log(asJson ? JSON.stringify(p, null, 2) : `Playbook ${p.playbookId}: ${p.completionPct}% (${p.completedStepIds.length}/${p.totalSteps})`);
+      return;
+    }
+    throw new Error("Usage: aide learn <list|complete <playbookId> <stepId>>");
   }
 
   if (cmd === "studio") {

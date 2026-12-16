@@ -250,6 +250,9 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Vector Stores & RAG Pipeline (`#92`, `#93`)**: Document chunking with overlap, live local **Ollama `/api/embeddings`** (`bge-m3`) + offline air-gap TF-IDF/hash fallback, persistent local cosine-similarity collections under `.aide/vectors/`, and catalog support for `pgvector`, `Qdrant`, `ChromaDB`, and `Milvus` (`aide rag providers|collections|ingest|query`).
 - **Agent Breakpoints & Step-Through Debugger (`#104`)**: Execute agent graphs with node breakpoints and conditional expressions (`status == 'error'`, `durationMs > 50`), capture per-node input/output snapshots & state key diffs, and persist debug sessions under `.aide/runs/debug/` (`aide debug run|list`).
 - **Model Registry & MLOps Serving (`#99`)**: Git-versioned `.aide/model-registry.yaml` tracking model versions, local artifact SHA-256 digests, stage promotions (`dev → staging → production → archived`) with named approvers, metric comparisons, and reproducible `Modelfile` / `vllm-serve.yaml` generation (`aide registry list|register|promote|compare|serve-config`).
+- **Fine-Tuning & LoRA/QLoRA Pipeline (`#100`)**: Audit SFT JSONL datasets (duplicates, empty rows, PII detection), estimate VRAM against local GPU hardware, and scaffold reproducible `train_lora.py` (PEFT/TRL), `axolotl.yaml`, and Ollama `Modelfile` workspaces under `finetune/` (`aide finetune scaffold`).
+- **Local Knowledge Base (`#81`)**: Git-versioned Markdown articles with YAML frontmatter under `knowledge/*.md`, full-text & tag search, and 1-command indexing into AIDE's local RAG vector store (`aide kb list|add|search|sync-rag`).
+- **Interactive Learn & FDE Playbooks (`#113`)**: Built-in hands-on FDE playbooks (Quickstart, Air-Gap Local RAG, Production Delivery) with live auto-verification against project files and persisted progress in `.aide/learn-progress.json` (`aide learn list|complete`).
 
 ---
 

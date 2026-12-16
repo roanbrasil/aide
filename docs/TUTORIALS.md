@@ -244,4 +244,10 @@ aide rag query docs "legacy policy verification" --top-k 5 --project examples/in
 aide debug run --break triage --project examples/insurance-claims-agent
 aide registry register claims-classifier 1.0.0 --framework onnx --project examples/insurance-claims-agent
 aide registry promote claims-classifier 1.0.0 --stage production --approver lead-fde --project examples/insurance-claims-agent
+
+# Fine-Tuning (LoRA/QLoRA), Local Knowledge Base & Interactive FDE Playbooks
+aide finetune scaffold --model qwen2.5-coder:7b --dataset ./data/sft.jsonl --method qlora
+aide kb add vpc-runbook --title "VPC Runbook" --tags airgap,deploy --body "Run aide verify --profile regulated"
+aide kb sync-rag --model bge-m3
+aide learn list --project examples/insurance-claims-agent
 ```
