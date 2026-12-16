@@ -236,4 +236,12 @@ aide multiturn list --project examples/insurance-claims-agent
 aide schedule add daily-digest --cron "0 9 * * 1-5" --target claims-agent --project examples/insurance-claims-agent
 aide schedule list --project examples/insurance-claims-agent
 aide schedule run-now daily-digest --project examples/insurance-claims-agent
+
+# RAG & Vector Store Pipeline, Step-Through Agent Debugger & Model Registry
+aide rag providers
+aide rag ingest docs ./docs --model bge-m3 --project examples/insurance-claims-agent
+aide rag query docs "legacy policy verification" --top-k 5 --project examples/insurance-claims-agent
+aide debug run --break triage --project examples/insurance-claims-agent
+aide registry register claims-classifier 1.0.0 --framework onnx --project examples/insurance-claims-agent
+aide registry promote claims-classifier 1.0.0 --stage production --approver lead-fde --project examples/insurance-claims-agent
 ```
