@@ -68,3 +68,4 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide git-insights` / `aide commit-lint` / `aide semver-suggest` | `/api/git/insights`, `/api/git/commit-lint` | Churn hotspots, contributors, stale branches, Conventional Commits & advisory semver bumps |
 | `aide ops-snapshot` / `aide tree-stats` / `aide env-example` | `/api/ops/snapshot`, `/api/project/tree-stats`, `/api/project/env-example` | Live Studio Operations dashboard, codebase line stats & `.env.example` generator |
 | `aide convert` / `aide price` / `aide waiver` | `/api/config/convert`, `/api/rag/bm25`, `/api/governance/waivers` | JSON↔YAML converter, BM25 search, model cost estimator & expiring policy waivers |
+| *(Web / Studio Live)* | `GET /api/collab/stream`, `POST /api/collab/edit`, `POST /api/collab/cursor`, `GET /api/collab/peers` | Real-time Google Docs-style multi-user editing, 3-way line merge & live presence avatars |
