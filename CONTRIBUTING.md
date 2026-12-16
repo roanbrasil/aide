@@ -22,7 +22,17 @@ Before opening a pull request, please ensure your contribution respects AIDE's c
 
 ## Pull Request Process
 
-1. Fork the repository and create a feature branch (`feat/...` or `fix/...`).
-2. Add or update unit tests in `packages/core/src/*.test.ts`.
-3. Run `npm run build && npm test && npm run demo:validate`.
-4. Open a Pull Request using Conventional Commits (e.g., `feat(core): add ServiceNow hook connector`).
+1. Fork the repository and create a feature branch (`feat/...`, `fix/...`, or `docs/...`).
+2. Add or update unit/integration tests in `packages/core/test/*.test.mjs` or `packages/core/src/core.test.ts`.
+3. Run the full verification suite + Rust parity check:
+   ```bash
+   npm run verify:all
+   cargo test
+   node scripts/parity.mjs
+   ```
+4. Update `README.md` and `docs/TUTORIALS.md` for user-facing capabilities.
+5. Open a Pull Request using Conventional Commits (e.g., `feat(plugins): add ServiceNow connector plugin`).
+
+## Contributing Community Plugins
+
+You do not need to modify AIDE's core to add tools, model providers, connectors, or sidebar views — see **[`docs/PLUGINS.md`](docs/PLUGINS.md)** and the reference extension in [`plugins/sample-tool-plugin/`](plugins/sample-tool-plugin/) to scaffold, test, and submit your plugin to the **AIDE Community Hub**.
