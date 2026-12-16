@@ -163,4 +163,8 @@ aide compliance export nist-ai-rmf --project examples/insurance-claims-agent
 # Inline AI Editing (reviewable diffs, 1-step multi-file undo, canvas block generator)
 aide edit block fraud_check --kind guardrail --desc "Check claim threshold"
 aide edit list --project examples/insurance-claims-agent
+
+# Load & Latency Testing (percentiles, throughput, p95 regression gates)
+aide perf run --concurrency 2 --requests 6 --project examples/insurance-claims-agent
+aide perf list --project examples/insurance-claims-agent
 ```

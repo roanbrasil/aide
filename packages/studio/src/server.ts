@@ -112,6 +112,12 @@ import {
   undoInlineEditChangeSet,
   listInlineEditChangeSets,
   generateCanvasBlockSnippet,
+  runPerfLoadTest,
+  listPerfReports,
+  loadPerfReport,
+  comparePerfRuns,
+  type PerfLoadProfile,
+  type PerfRegressionThresholds,
   type InlineEditAction,
   type InlineEditApplyDecision,
   type RiskTier,
@@ -1303,6 +1309,32 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             nextNode: body.nextNode,
           }),
         });
+      }
+
+      // --- Load & Latency Testing (#111) ---
+      if (pathname === "/api/perf/runs" && req.method === "GET") {
+        return sendJson(res, 200, { runs: listPerfReports(projectDir) });
+      }
+
+      if (pathname === "/api/perf/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as PerfLoadProfile;
+        const project = loadAideProject(projectDir);
+        const report = await runPerfLoadTest(project, body);
+        return sendJson(res, 200, report);
+      }
+
+      if (pathname === "/api/perf/compare" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          baselineRunId: string;
+          candidateRunId: string;
+          thresholds?: PerfRegressionThresholds;
+        };
+        const cmp = comparePerfRuns(
+          loadPerfReport(projectDir, body.baselineRunId),
+          loadPerfReport(projectDir, body.candidateRunId),
+          body.thresholds
+        );
+        return sendJson(res, 200, cmp);
       }
 
       // --- Static UI Assets ---
