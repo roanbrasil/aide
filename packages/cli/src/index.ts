@@ -154,6 +154,16 @@ import {
   probeMediaToolchain,
   installMediaToolPlugin,
   exportStoryboardRenderPlan,
+  scaffoldPlugin,
+  discoverPlugins,
+  discoverAndLoadPlugins,
+  installPluginFromDir,
+  loadWebhooksConfig,
+  registerOutboundWebhook,
+  registerInboundWebhook,
+  dispatchOutboundWebhooks,
+  listWebhookDeliveries,
+  type PluginTemplateKind,
   type BoardExternalSource,
   type RbacRole,
   type RbacPermission,
@@ -2061,6 +2071,100 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide storyboard <list|create|add-scene|export|plugins|install-plugin>");
+  }
+
+  if (cmd === "plugin") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "init") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide plugin init <name> [--template tool|model|connector|ui]");
+      const template = (typeof flags.template === "string" ? flags.template : "tool") as PluginTemplateKind;
+      const res = scaffoldPlugin(projectDir, {
+        id,
+        name: typeof flags.name === "string" ? flags.name : id,
+        description: typeof flags.desc === "string" ? flags.desc : undefined,
+        template,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else console.log(`Scaffolded plugin "${res.manifest.id}" (${template}) in ${res.dir}`);
+      return;
+    }
+    if (sub === "list") {
+      const items = discoverPlugins(projectDir);
+      if (asJson) console.log(JSON.stringify(items, null, 2));
+      else {
+        console.log(`Installed AIDE Plugins (${items.length}):`);
+        for (const p of items) console.log(`  - ${p.manifest.id} v${p.manifest.version} [${p.scope}]: ${p.manifest.description}`);
+      }
+      return;
+    }
+    if (sub === "load") {
+      const reg = createDefaultPluginRegistry();
+      const loaded = await discoverAndLoadPlugins(projectDir, reg);
+      if (asJson) console.log(JSON.stringify(loaded, null, 2));
+      else {
+        for (const p of loaded) {
+          console.log(`  [${p.activated ? "OK" : "ERR"}] ${p.manifest.id}${p.error ? ` — ${p.error}` : ""}`);
+        }
+      }
+      return;
+    }
+    if (sub === "install") {
+      const src = positionals[2];
+      if (!src) throw new Error("Usage: aide plugin install <path-to-plugin-dir>");
+      const installed = installPluginFromDir(projectDir, src);
+      console.log(asJson ? JSON.stringify(installed, null, 2) : `Installed plugin ${installed.manifest.id} into ${installed.dir}`);
+      return;
+    }
+    throw new Error("Usage: aide plugin <init|list|load|install>");
+  }
+
+  if (cmd === "webhook") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      const cfg = loadWebhooksConfig(projectDir);
+      if (asJson) console.log(JSON.stringify(cfg, null, 2));
+      else {
+        console.log(`Outbound webhooks (${cfg.outbound.length}):`);
+        for (const w of cfg.outbound) console.log(`  - ${w.id} -> ${w.url} [events: ${w.events.join(", ")}]`);
+        console.log(`Inbound webhooks (${cfg.inbound.length}):`);
+        for (const w of cfg.inbound) console.log(`  - ${w.id} -> flow=${w.targetFlowId ?? "(none)"} (POST /api/webhooks/in/${w.id})`);
+      }
+      return;
+    }
+    if (sub === "add") {
+      const id = positionals[2];
+      const url = typeof flags.url === "string" ? flags.url : "";
+      if (!id || !url) throw new Error("Usage: aide webhook add <id> --url <url> [--events eval.failed,deploy.promoted] [--secret <sec>]");
+      const events = typeof flags.events === "string" ? flags.events.split(",").map((s) => s.trim()).filter(Boolean) : ["*"];
+      const secret = typeof flags.secret === "string" ? flags.secret : undefined;
+      const cfg = registerOutboundWebhook(projectDir, { id, url, events }, secret);
+      console.log(asJson ? JSON.stringify(cfg, null, 2) : `Registered outbound webhook "${id}" -> ${url}`);
+      return;
+    }
+    if (sub === "add-inbound") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide webhook add-inbound <id> [--flow <flowId>] [--secret <sec>]");
+      const cfg = registerInboundWebhook(
+        projectDir,
+        { id, targetFlowId: typeof flags.flow === "string" ? flags.flow : undefined },
+        typeof flags.secret === "string" ? flags.secret : undefined
+      );
+      console.log(asJson ? JSON.stringify(cfg, null, 2) : `Registered inbound webhook "${id}" (POST /api/webhooks/in/${id})`);
+      return;
+    }
+    if (sub === "trigger") {
+      const event = positionals[2] ?? "eval.failed";
+      const project = loadAideProject(projectDir);
+      const deliveries = await dispatchOutboundWebhooks(project, event, { triggeredBy: "cli" });
+      console.log(JSON.stringify(deliveries, null, 2));
+      return;
+    }
+    if (sub === "deliveries") {
+      console.log(JSON.stringify(listWebhookDeliveries(projectDir), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide webhook <list|add|add-inbound|trigger|deliveries>");
   }
 
   if (cmd === "studio") {
