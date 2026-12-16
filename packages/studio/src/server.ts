@@ -168,6 +168,11 @@ import {
   startTunnelProcess,
   stopTunnelProcess,
   listTunnelStatuses,
+  listOtlpTraces,
+  discoverInteropInstructions,
+  exportAgentsMd,
+  OWASP_REDTEAM_PROBES,
+  runRedTeamSuite,
   type CloudTunnelSpec,
   type PluginTemplateKind,
   type StoryboardProject,
@@ -1651,6 +1656,25 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/tunnels/remove" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as { tunnelId: string };
         return sendJson(res, 200, { removed: removeCloudTunnel(projectDir, body.tunnelId) });
+      }
+
+      // --- OpenTelemetry GenAI Traces, AGENTS.md Interop & OWASP Red-Team ---
+      if (pathname === "/api/traces" && req.method === "GET") {
+        return sendJson(res, 200, { traces: listOtlpTraces(projectDir) });
+      }
+      if (pathname === "/api/agents-md" && req.method === "GET") {
+        return sendJson(res, 200, discoverInteropInstructions(projectDir));
+      }
+      if (pathname === "/api/agents-md/export" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, exportAgentsMd(project));
+      }
+      if (pathname === "/api/redteam/probes" && req.method === "GET") {
+        return sendJson(res, 200, { probes: OWASP_REDTEAM_PROBES });
+      }
+      if (pathname === "/api/redteam/run" && req.method === "POST") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, runRedTeamSuite(project));
       }
 
       // --- Static UI Assets ---

@@ -213,4 +213,11 @@ aide tunnel add prod-rds --cloud aws --type aws_ssm --db postgres --host mydb.rd
 aide tunnel list
 aide tunnel start prod-rds
 aide tunnel stop prod-rds
+
+# OpenTelemetry GenAI OTLP Traces, AGENTS.md/SKILL.md Interop & OWASP LLM Red-Teaming
+aide traces capture --project examples/insurance-claims-agent
+aide traces list --project examples/insurance-claims-agent
+aide agents-md export --project examples/insurance-claims-agent
+aide agents-md inspect --project examples/insurance-claims-agent
+aide redteam run --project examples/insurance-claims-agent
 ```
