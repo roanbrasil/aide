@@ -304,4 +304,12 @@ aide firewall "Summarize the FastAPI endpoints"
 aide residency http://127.0.0.1:11434/v1 --policy AIRGAP
 aide sbom examples/fastapi-squad
 aide readiness --project examples/fastapi-squad
+
+# Infrastructure Generators, Cron Explainer, Port Finder & JSONL Validator
+aide infra compose --ollama --pgvector --project examples/fastapi-squad
+aide infra k8s --replicas 2 --project examples/fastapi-squad
+aide infra ci --regulated --project examples/fastapi-squad
+aide cron-explain "0 9 * * 1-5"
+aide port-find 4310
+aide jsonl-check examples/fastapi-squad/evals/datasets/squad-cases.jsonl --require id,input
 ```

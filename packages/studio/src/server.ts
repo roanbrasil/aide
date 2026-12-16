@@ -237,6 +237,14 @@ import {
   verifyAnswerGrounding,
   planTaskDag,
   computeReleaseReadiness,
+  generateDockerCompose,
+  generateKubernetesManifests,
+  generateAideCiWorkflow,
+  computeRougeL,
+  computeTokenF1,
+  checkNumericConsistency,
+  analyzeTextReadability,
+  validateJsonlDataset,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -2130,6 +2138,40 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             expiredSecrets: secrets.expiredCount,
             deniedLicenses: licenses.deniedCount,
           })
+        );
+      }
+      if (pathname === "/api/infra/compose" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, { yaml: generateDockerCompose(project, { includeOllama: true }) });
+      }
+      if (pathname === "/api/infra/k8s" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, { yaml: generateKubernetesManifests(project) });
+      }
+      if (pathname === "/api/infra/ci" && req.method === "GET") {
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, { yaml: generateAideCiWorkflow(project.manifest.name) });
+      }
+      if (pathname === "/api/evals/metrics" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const ref = String(body.reference ?? "");
+        const cand = String(body.candidate ?? "");
+        return sendJson(res, 200, {
+          rougeL: computeRougeL(ref, cand),
+          tokenF1: computeTokenF1(ref, cand),
+          numericConsistency: checkNumericConsistency(cand, ref),
+        });
+      }
+      if (pathname === "/api/data/readability" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, analyzeTextReadability(String(body.text ?? "")));
+      }
+      if (pathname === "/api/data/jsonl-check" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          validateJsonlDataset(String(body.raw ?? ""), Array.isArray(body.requiredKeys) ? body.requiredKeys.map(String) : [])
         );
       }
 
