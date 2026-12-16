@@ -173,6 +173,11 @@ import {
   exportAgentsMd,
   OWASP_REDTEAM_PROBES,
   runRedTeamSuite,
+  EDGE_TARGET_PRESETS,
+  buildEdgeDeploymentPackage,
+  generateDiagnosticsBundle,
+  listHeadlessJobs,
+  type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
   type StoryboardProject,
@@ -1675,6 +1680,38 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/redteam/run" && req.method === "POST") {
         const project = loadAideProject(projectDir);
         return sendJson(res, 200, runRedTeamSuite(project));
+      }
+
+      // --- Edge Deployment, Support Diagnostics & Headless Jobs (#115, #116, #117) ---
+      if (pathname === "/api/edge/presets" && req.method === "GET") {
+        return sendJson(res, 200, { presets: EDGE_TARGET_PRESETS });
+      }
+      if (pathname === "/api/edge/pack" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const targetId = String(body.targetId ?? "") as EdgeTargetPresetId;
+        const project = loadAideProject(projectDir);
+        return sendJson(
+          res,
+          200,
+          buildEdgeDeploymentPackage(project, targetId, {
+            modelOverride: typeof body.model === "string" ? body.model : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/support/diagnostics" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        return sendJson(
+          res,
+          200,
+          generateDiagnosticsBundle(project, {
+            userDescription: typeof body.description === "string" ? body.description : undefined,
+            extraLogs: typeof body.logs === "string" ? body.logs : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/jobs" && req.method === "GET") {
+        return sendJson(res, 200, { jobs: listHeadlessJobs(projectDir) });
       }
 
       // --- Static UI Assets ---

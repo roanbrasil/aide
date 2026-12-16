@@ -179,6 +179,12 @@ import {
   exportAgentsMd,
   OWASP_REDTEAM_PROBES,
   runRedTeamSuite,
+  EDGE_TARGET_PRESETS,
+  buildEdgeDeploymentPackage,
+  generateDiagnosticsBundle,
+  startHeadlessServer,
+  listHeadlessJobs,
+  type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
   type BoardExternalSource,
@@ -2338,6 +2344,79 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide redteam <probes|run>");
+  }
+
+  if (cmd === "edge") {
+    const sub = positionals[1] ?? "presets";
+    if (sub === "presets") {
+      if (asJson) console.log(JSON.stringify(EDGE_TARGET_PRESETS, null, 2));
+      else {
+        console.log(`Edge & Embedded Target Presets (${EDGE_TARGET_PRESETS.length}):`);
+        for (const p of EDGE_TARGET_PRESETS) {
+          console.log(`  - ${p.id} [${p.arch} / ${p.runtime}] maxRAM=${p.maxRamMb}MB quant=${p.recommendedQuant}: ${p.name}`);
+        }
+      }
+      return;
+    }
+    if (sub === "pack") {
+      const targetId = positionals[2] as EdgeTargetPresetId | undefined;
+      if (!targetId) throw new Error("Usage: aide edge pack <targetId> [--model <name>]");
+      const project = loadAideProject(projectDir);
+      const res = buildEdgeDeploymentPackage(project, targetId, {
+        modelOverride: typeof flags.model === "string" ? flags.model : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(`Edge package built for ${res.targetId} -> ${res.outDir}`);
+        console.log(`  RAM estimate: ${res.estimatedRamMb}MB / ${res.maxRamMb}MB (${res.fitsMemoryBudget ? "FITS" : "EXCEEDS BUDGET"})`);
+        console.log(`  SHA-256: ${res.bundleSha256}`);
+        for (const w of res.warnings) console.log(`  Warning: ${w}`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide edge <presets|pack <targetId> [--model <name>]>");
+  }
+
+  if (cmd === "support") {
+    const sub = positionals[1] ?? "bundle";
+    if (sub === "bundle") {
+      const project = loadAideProject(projectDir);
+      const res = generateDiagnosticsBundle(project, {
+        userDescription: typeof flags.desc === "string" ? flags.desc : undefined,
+        extraLogs: typeof flags.logs === "string" ? flags.logs : undefined,
+      });
+      if (asJson) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(`Sanitized diagnostics bundle: ${res.jsonPath}`);
+        console.log(`Issue report template:        ${res.issueReportPath}`);
+        console.log(`Redactions applied:           ${res.bundle.redactionsApplied} (SHA-256: ${res.bundle.sha256.slice(0, 16)}...)`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide support bundle [--desc \"...\"]");
+  }
+
+  if (cmd === "serve") {
+    const sub = positionals[1];
+    if (sub === "jobs") {
+      const jobs = listHeadlessJobs(projectDir);
+      if (asJson) console.log(JSON.stringify(jobs, null, 2));
+      else {
+        console.log(`Headless Server Jobs (${jobs.length}):`);
+        for (const j of jobs) console.log(`  - ${j.id} [${j.status}] ${j.kind}:${j.targetId} (${j.createdAt})`);
+      }
+      return;
+    }
+    const project = loadAideProject(projectDir);
+    const port = typeof flags.port === "string" ? Number(flags.port) : 4330;
+    const host = typeof flags.host === "string" ? flags.host : "127.0.0.1";
+    const apiKey = typeof flags["api-key"] === "string" ? flags["api-key"] : undefined;
+    const srv = await startHeadlessServer(project, { host, port, apiKey });
+    console.log(`AIDE Production Headless Server listening at ${srv.url}`);
+    console.log(`  Health:  ${srv.url}/healthz | ${srv.url}/readyz`);
+    console.log(`  Metrics: ${srv.url}/metrics (Prometheus)`);
+    console.log(`  Jobs:    POST ${srv.url}/v1/jobs | GET ${srv.url}/v1/jobs`);
+    return;
   }
 
   if (cmd === "studio") {

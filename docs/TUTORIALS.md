@@ -220,4 +220,11 @@ aide traces list --project examples/insurance-claims-agent
 aide agents-md export --project examples/insurance-claims-agent
 aide agents-md inspect --project examples/insurance-claims-agent
 aide redteam run --project examples/insurance-claims-agent
+
+# Edge Packaging, Sanitized Diagnostics & Production Headless Server
+aide edge presets
+aide edge pack jetson-orin --model qwen3:4b --project examples/insurance-claims-agent
+aide support bundle --desc "Investigating eval latency" --project examples/insurance-claims-agent
+aide serve --port 4330 --api-key my-prod-key --project examples/insurance-claims-agent
+aide serve jobs --project examples/insurance-claims-agent
 ```
