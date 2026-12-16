@@ -1,0 +1,16 @@
+{
+  "apiVersion": "aide-plugin/v1",
+  "id": "aide-test-mock",
+  "name": "Deterministic Test Mock & Cassette Plugin (CI Only)",
+  "version": "0.8.0",
+  "description": "Opt-in deterministic mock and record/replay cassette plugin for GPU-less CI tests. Stamped isMock=true and blocked from production release gates.",
+  "author": "Daath AI",
+  "license": "Apache-2.0",
+  "main": "./index.mjs",
+  "permissions": ["fs:read", "fs:write"],
+  "contributes": {
+    "tools": [
+      { "id": "test_mock_reply", "description": "Return a deterministic CI-only mock reply stamped isMock=true" }
+    ]
+  }
+}

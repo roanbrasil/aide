@@ -1,0 +1,17 @@
+{
+  "apiVersion": "aide-plugin/v1",
+  "id": "aide-portable-slm",
+  "name": "Portable SLM (CPU-Friendly Local Models)",
+  "version": "0.8.0",
+  "description": "Runs real ultra-lightweight Small Language Models (qwen2.5-coder:0.5b, gemma3:1b, llama3.2:1b) on any CPU-only machine with zero cloud calls.",
+  "author": "Daath AI",
+  "license": "Apache-2.0",
+  "main": "./index.mjs",
+  "permissions": ["network:local"],
+  "contributes": {
+    "tools": [
+      { "id": "portable_slm_status", "description": "Check installed CPU-friendly local SLMs" },
+      { "id": "portable_slm_chat", "description": "Run a real local chat prompt on the lightest installed SLM" }
+    ]
+  }
+}

@@ -279,6 +279,12 @@ import {
   estimateModelCost,
   registerPolicyWaiver,
   listActiveWaivers,
+  PORTABLE_SLM_CATALOG,
+  inspectPortableSlmStatus,
+  runPortableSlmChat,
+  evaluateTestMockPrompt,
+  saveMockCassetteEntry,
+  replayMockCassette,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -3366,6 +3372,57 @@ async function main(): Promise<void> {
     }
     console.log(JSON.stringify(listActiveWaivers(projectDir), null, 2));
     return;
+  }
+
+  if (cmd === "slm") {
+    const sub = positionals[1] ?? "status";
+    if (sub === "catalog") {
+      console.log(JSON.stringify(PORTABLE_SLM_CATALOG, null, 2));
+      return;
+    }
+    if (sub === "status") {
+      console.log(JSON.stringify(await inspectPortableSlmStatus(), null, 2));
+      return;
+    }
+    if (sub === "chat") {
+      const prompt = positionals.slice(2).join(" ");
+      if (!prompt) throw new Error('Usage: aide slm chat "<prompt>" [--model qwen2.5-coder:0.5b]');
+      const res = await runPortableSlmChat(prompt, {
+        model: typeof flags.model === "string" ? flags.model : undefined,
+      });
+      console.log(asJson ? JSON.stringify(res, null, 2) : `[${res.model} · ${res.latencyMs}ms]\n${res.content}`);
+      return;
+    }
+    throw new Error("Usage: aide slm <catalog|status|chat>");
+  }
+
+  if (cmd === "mock-plugin") {
+    const sub = positionals[1] ?? "respond";
+    if (sub === "respond") {
+      const prompt = positionals.slice(2).join(" ");
+      if (!prompt) throw new Error('Usage: aide mock-plugin respond "<prompt>" [--rule "pattern=>reply"]');
+      const ruleRaw = typeof flags.rule === "string" ? flags.rule : "";
+      const rules = ruleRaw.includes("=>")
+        ? [{ id: "cli-rule", match: ruleRaw.split("=>")[0].trim(), response: ruleRaw.split("=>").slice(1).join("=>").trim() }]
+        : [];
+      console.log(JSON.stringify(evaluateTestMockPrompt(prompt, rules), null, 2));
+      return;
+    }
+    if (sub === "record") {
+      const cassette = positionals[2] ?? "default";
+      const prompt = typeof flags.prompt === "string" ? flags.prompt : "";
+      const response = typeof flags.response === "string" ? flags.response : "";
+      if (!prompt || !response) throw new Error('Usage: aide mock-plugin record <name> --prompt "..." --response "..."');
+      console.log(JSON.stringify(saveMockCassetteEntry(projectDir, cassette, prompt, response), null, 2));
+      return;
+    }
+    if (sub === "replay") {
+      const cassette = positionals[2] ?? "default";
+      const prompt = positionals.slice(3).join(" ");
+      console.log(JSON.stringify(replayMockCassette(projectDir, cassette, prompt), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide mock-plugin <respond|record|replay>");
   }
 
   if (cmd === "studio") {
