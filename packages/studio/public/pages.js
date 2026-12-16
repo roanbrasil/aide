@@ -642,3 +642,182 @@ export async function aiStudioPage(ctx) {
     ),
   ];
 }
+
+export async function pluginsPage(ctx) {
+  const { actions } = ctx;
+  const [pluginsRes, hubRes, whRes] = await Promise.all([
+    api("/api/plugins").catch(() => ({ plugins: [] })),
+    api("/api/hub/search").catch(() => ({ items: [] })),
+    api("/api/webhooks").catch(() => ({ config: { outbound: [], inbound: [] }, deliveries: [] })),
+  ]);
+
+  const installed = pluginsRes.plugins ?? [];
+  const hubItems = hubRes.items ?? [];
+  const outbound = whRes.config?.outbound ?? [];
+  const inbound = whRes.config?.inbound ?? [];
+
+  async function onCreatePlugin() {
+    const id = await ask("Create New AIDE Plugin", "Plugin ID (e.g. my-company-connector)");
+    if (!id || !id.trim()) return;
+    const template = (await ask("Plugin Template", "Template: tool | model | connector | ui", "tool")) || "tool";
+    const desc = (await ask("Description", "What does this plugin do?")) || "";
+    const res = await api("/api/plugins/init", { id: id.trim(), template: template.trim(), description: desc.trim() });
+    toast(`Created plugin "${res.manifest.id}" in plugins/${res.manifest.id}/`);
+    actions.redraw();
+  }
+
+  async function onInstallSource() {
+    const source = await ask("Install Plugin from Git or Folder", "Git repo URL (https://github.com/user/plugin) or local folder path");
+    if (!source || !source.trim()) return;
+    const res = await api("/api/plugins/install", { source: source.trim() });
+    toast(`Installed plugin "${res.manifest.id}" v${res.manifest.version}`);
+    actions.redraw();
+  }
+
+  async function onUninstall(id) {
+    await api("/api/plugins/uninstall", { id });
+    toast(`Removed plugin "${id}"`);
+    actions.redraw();
+  }
+
+  async function onInstallHub(item) {
+    const res = await api("/api/hub/install", { itemId: item.id });
+    toast(`Installed ${item.id} (${res.writtenFiles.length} file(s) added)`);
+    actions.redraw();
+  }
+
+  async function onAddOutboundWebhook() {
+    const id = await ask("Add Outbound Webhook", "Webhook ID (e.g. slack-alerts)");
+    if (!id || !id.trim()) return;
+    const url = await ask("Target URL", "https://... or http://127.0.0.1:...");
+    if (!url || !url.trim()) return;
+    const events = (await ask("Events (comma-separated)", "eval.failed,deploy.promoted,*", "eval.failed")) || "*";
+    const secret = (await ask("HMAC-SHA256 Secret (optional, stored in SecretStore)", "Leave blank for unsigned")) || undefined;
+    await api("/api/webhooks/outbound", {
+      id: id.trim(),
+      url: url.trim(),
+      events: events.split(",").map((s) => s.trim()).filter(Boolean),
+      secret,
+    });
+    toast(`Registered outbound webhook "${id.trim()}"`);
+    actions.redraw();
+  }
+
+  async function onAddInboundWebhook() {
+    const id = await ask("Add Inbound Webhook", "Webhook ID (creates POST /api/webhooks/in/<id>)");
+    if (!id || !id.trim()) return;
+    const targetFlowId = (await ask("Target Flow ID (optional)", "Flow ID from flows/*.yaml to trigger")) || undefined;
+    const secret = (await ask("HMAC-SHA256 Secret (optional)", "Stored in SecretStore")) || undefined;
+    await api("/api/webhooks/inbound", { id: id.trim(), targetFlowId, secret });
+    toast(`Registered inbound webhook POST /api/webhooks/in/${id.trim()}`);
+    actions.redraw();
+  }
+
+  return [
+    h(
+      "section",
+      { class: "page-section" },
+      h(
+        "div",
+        { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:14px;" },
+        h(
+          "div",
+          {},
+          h("h2", { style: "margin:0;" }, "Plugins, Marketplace & Webhooks"),
+          h("div", { class: "dim small" }, "Create custom AIDE extensions (VS Code / IntelliJ style), install community plugins from Git or the Hub, and wire HMAC-signed webhooks.")
+        ),
+        h(
+          "div",
+          { class: "row", style: "gap:8px;" },
+          button("+ Create Plugin", onCreatePlugin, "primary"),
+          button("Install from Git / Folder", onInstallSource),
+          button("Refresh", () => actions.redraw())
+        )
+      ),
+
+      h("h3", {}, `Installed Plugins (${installed.length})`),
+      installed.length === 0
+        ? h("div", { class: "tile dim small", style: "margin-bottom:18px;" }, 'No custom plugins installed yet. Click "+ Create Plugin" or "Install from Git / Folder" to add one.')
+        : h(
+            "div",
+            { class: "tiles", style: "margin-bottom:18px;" },
+            installed.map((p) =>
+              h(
+                "div",
+                { class: "tile" },
+                h(
+                  "div",
+                  { class: "row", style: "justify-content:space-between;align-items:center;" },
+                  h("b", {}, `${p.manifest.name} (${p.manifest.id})`),
+                  h("span", { class: "dim small" }, `v${p.manifest.version} · ${p.scope}`)
+                ),
+                h("div", { class: "small dim", style: "margin:4px 0;" }, p.manifest.description),
+                h("div", { class: "small dim" }, `permissions: ${(p.manifest.permissions ?? []).join(", ") || "none"} · sha256: ${p.sha256.slice(0, 10)}`),
+                p.scope === "project"
+                  ? h("div", { class: "row", style: "margin-top:8px;" }, button("Uninstall", () => onUninstall(p.manifest.id)))
+                  : null
+              )
+            )
+          ),
+
+      h("h3", {}, `AIDE Community Hub Marketplace (${hubItems.length})`),
+      h(
+        "div",
+        { class: "tiles", style: "margin-bottom:20px;" },
+        hubItems.map((item) =>
+          h(
+            "div",
+            { class: "tile" },
+            h(
+              "div",
+              { class: "row", style: "justify-content:space-between;align-items:center;" },
+              h("b", {}, item.name),
+              h("span", { class: "dim small" }, `${item.category} · v${item.version}`)
+            ),
+            h("div", { class: "small dim", style: "margin:4px 0;" }, item.description),
+            h("div", { class: "small dim" }, `by ${item.author} · ${item.license} · tags: ${(item.tags ?? []).join(", ")}`),
+            h("div", { class: "row", style: "margin-top:8px;" }, button("Install to Project", () => onInstallHub(item), "primary"))
+          )
+        )
+      ),
+
+      h(
+        "div",
+        { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:8px;" },
+        h("h3", { style: "margin:0;" }, `Webhooks (Outbound: ${outbound.length} · Inbound: ${inbound.length})`),
+        h(
+          "div",
+          { class: "row", style: "gap:6px;" },
+          button("+ Outbound Webhook", onAddOutboundWebhook),
+          button("+ Inbound Webhook", onAddInboundWebhook)
+        )
+      ),
+      h(
+        "div",
+        { class: "tiles" },
+        outbound.length === 0 && inbound.length === 0
+          ? h("div", { class: "tile dim small" }, "No webhooks configured in hooks/webhooks.yaml yet.")
+          : [
+              ...outbound.map((w) =>
+                h(
+                  "div",
+                  { class: "tile" },
+                  h("b", {}, `OUT · ${w.id}`),
+                  h("div", { class: "small" }, w.url),
+                  h("div", { class: "dim small" }, `events: ${(w.events ?? []).join(", ")} · signed: ${w.secretKey ? "HMAC-SHA256" : "no"}`)
+                )
+              ),
+              ...inbound.map((w) =>
+                h(
+                  "div",
+                  { class: "tile" },
+                  h("b", {}, `IN · ${w.id}`),
+                  h("div", { class: "small" }, `POST /api/webhooks/in/${w.id}`),
+                  h("div", { class: "dim small" }, `flow: ${w.targetFlowId || "(none)"} · signed: ${w.secretKey ? "HMAC-SHA256" : "no"}`)
+                )
+              ),
+            ]
+      )
+    ),
+  ];
+}

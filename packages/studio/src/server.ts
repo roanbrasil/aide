@@ -154,6 +154,8 @@ import {
   exportStoryboardRenderPlan,
   scaffoldPlugin,
   discoverPlugins,
+  installPluginFromSource,
+  uninstallPlugin,
   loadWebhooksConfig,
   registerOutboundWebhook,
   registerInboundWebhook,
@@ -1569,6 +1571,16 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         };
         if (!body.id) return sendJson(res, 400, { error: "id is required" });
         return sendJson(res, 201, scaffoldPlugin(projectDir, body));
+      }
+      if (pathname === "/api/plugins/install" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { source?: string };
+        if (!body.source) return sendJson(res, 400, { error: "source (local path or git URL) is required" });
+        return sendJson(res, 201, installPluginFromSource(projectDir, body.source));
+      }
+      if (pathname === "/api/plugins/uninstall" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { id?: string };
+        if (!body.id) return sendJson(res, 400, { error: "id is required" });
+        return sendJson(res, 200, { removed: uninstallPlugin(projectDir, body.id) });
       }
 
       // --- Webhooks Engine (Inbound + Outbound HMAC-SHA256) ---
