@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   loadAideProject,
   validateAideProject,
@@ -257,6 +257,21 @@ import {
   explainCronExpression,
   findAvailablePort,
   validateJsonlDataset,
+  lintPromptTemplate,
+  detectTextLanguage,
+  extractEntities,
+  scanDiffForSecrets,
+  detectSqlInjectionPatterns,
+  checkRequirementsPinning,
+  lintDockerfile,
+  auditHttpSecurityHeaders,
+  parseCsvRecords,
+  profileColumns,
+  computeGitHotspots,
+  computeContributorStats,
+  listStaleBranches,
+  lintConventionalCommit,
+  recommendSemverFromGit,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -3184,6 +3199,114 @@ async function main(): Promise<void> {
     const rep = validateJsonlDataset(fs.readFileSync(file, "utf8"), required);
     console.log(JSON.stringify(rep, null, 2));
     if (!rep.valid) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "prompt-lint") {
+    const file = positionals[1];
+    if (!file) throw new Error("Usage: aide prompt-lint <template.txt> [--vars a,b] [--max-chars 4000]");
+    const vars = typeof flags.vars === "string" ? flags.vars.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    const res = lintPromptTemplate(fs.readFileSync(file, "utf8"), {
+      providedVariables: vars,
+      maxChars: flags["max-chars"] ? Number(flags["max-chars"]) : undefined,
+    });
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.passed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "nlp") {
+    const sub = positionals[1] ?? "entities";
+    const text = positionals.slice(2).join(" ");
+    if (!text) throw new Error('Usage: aide nlp <entities|language> "text"');
+    console.log(JSON.stringify(sub === "language" ? detectTextLanguage(text) : extractEntities(text), null, 2));
+    return;
+  }
+
+  if (cmd === "audit") {
+    const sub = positionals[1];
+    const target = positionals[2];
+    if (sub === "diff") {
+      const diff = target ? fs.readFileSync(target, "utf8") : spawnSync("git", ["diff", "--cached"], { cwd: projectDir, encoding: "utf8" }).stdout;
+      const findings = scanDiffForSecrets(diff ?? "");
+      console.log(JSON.stringify({ findings }, null, 2));
+      if (findings.length > 0) process.exitCode = 1;
+      return;
+    }
+    if (!target) throw new Error("Usage: aide audit <diff [patch]|sql <file>|requirements <file>|dockerfile <file>|headers <url>>");
+    if (sub === "headers") {
+      const res = await auditHttpSecurityHeaders(target);
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    const content = fs.readFileSync(target, "utf8");
+    if (sub === "sql") {
+      const findings = detectSqlInjectionPatterns(content);
+      console.log(JSON.stringify({ findings }, null, 2));
+      if (findings.length > 0) process.exitCode = 1;
+      return;
+    }
+    if (sub === "requirements") {
+      console.log(JSON.stringify(checkRequirementsPinning(content), null, 2));
+      return;
+    }
+    if (sub === "dockerfile") {
+      const res = lintDockerfile(content);
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.passed) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide audit <diff|sql|requirements|dockerfile|headers> <target>");
+  }
+
+  if (cmd === "csv-profile") {
+    const file = positionals[1];
+    if (!file) throw new Error("Usage: aide csv-profile <data.csv>");
+    const rows = parseCsvRecords(fs.readFileSync(file, "utf8"));
+    const profiles = profileColumns(rows);
+    if (asJson) console.log(JSON.stringify({ rows: rows.length, columns: profiles }, null, 2));
+    else {
+      console.log(`CSV profile: ${rows.length} rows, ${profiles.length} columns`);
+      for (const p of profiles) {
+        console.log(`  - ${p.column} [${p.inferredType}] nulls=${p.nullCount} unique=${p.uniqueCount}${p.mean !== undefined ? ` min=${p.min} max=${p.max} mean=${p.mean}` : ""}`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === "git-insights") {
+    const sub = positionals[1] ?? "hotspots";
+    if (sub === "hotspots") {
+      console.log(JSON.stringify(computeGitHotspots(projectDir, { top: flags.top ? Number(flags.top) : 10 }), null, 2));
+      return;
+    }
+    if (sub === "contributors") {
+      console.log(JSON.stringify(computeContributorStats(projectDir), null, 2));
+      return;
+    }
+    if (sub === "stale-branches") {
+      console.log(JSON.stringify(listStaleBranches(projectDir, flags.days ? Number(flags.days) : 30), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide git-insights <hotspots|contributors|stale-branches>");
+  }
+
+  if (cmd === "commit-lint") {
+    const msg = positionals.slice(1).join(" ");
+    if (!msg) throw new Error('Usage: aide commit-lint "feat(core): add thing"');
+    const res = lintConventionalCommit(msg);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.valid) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "semver-suggest") {
+    const pkgPath = path.join(projectDir, "package.json");
+    const current = typeof flags.current === "string"
+      ? flags.current
+      : fs.existsSync(pkgPath) ? String(JSON.parse(fs.readFileSync(pkgPath, "utf8")).version ?? "0.0.0") : "0.0.0";
+    const rec = recommendSemverFromGit(projectDir, current, typeof flags.since === "string" ? flags.since : undefined);
+    console.log(JSON.stringify({ ...rec, note: "Advisory only — AIDE never edits package.json versions automatically." }, null, 2));
     return;
   }
 

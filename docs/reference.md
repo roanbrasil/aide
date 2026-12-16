@@ -62,3 +62,7 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide readiness` | `/api/readiness`, `/api/rag/grounding`, `/api/dag/plan` | Unified `GO`/`NO_GO` release scorecard, RAG grounding verifier & parallel DAG wave planner |
 | `aide infra compose\|k8s\|ci` | `/api/infra/compose`, `/api/infra/k8s`, `/api/infra/ci` | Generate Docker Compose (Ollama + pgvector), Kubernetes manifests & GitHub Actions CI |
 | `aide cron-explain` / `aide port-find` / `aide jsonl-check` | `/api/evals/metrics`, `/api/data/readability`, `/api/data/jsonl-check` | Cron explainer, TCP port scanner, JSONL validator, ROUGE-L/Token F1/Numeric consistency & readability |
+| `aide nlp entities\|language` / `aide prompt-lint` | `/api/nlp/analyze`, `/api/prompts/lint`, `/api/chat/compact` | Entity & intent extraction, EN/PT/ES detection, prompt template linting & conversation compaction |
+| `aide audit diff\|sql\|requirements\|dockerfile\|headers` | `/api/audit/diff`, `/api/audit/dockerfile` | Diff secret scan, SQL injection patterns, dependency pinning, Dockerfile lint & live HTTP header audit |
+| `aide csv-profile` | `/api/data/csv-profile`, `/api/ml/classification-report` | RFC 4180 CSV parsing, column profiling, stratified split, confusion matrix & row contracts |
+| `aide git-insights` / `aide commit-lint` / `aide semver-suggest` | `/api/git/insights`, `/api/git/commit-lint` | Churn hotspots, contributors, stale branches, Conventional Commits & advisory semver bumps |
