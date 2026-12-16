@@ -132,7 +132,7 @@ export function button(label, onclick, variant = "", extra = {}) {
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
 if (fromHash) {
   sessionStorage.setItem("aide.token", fromHash);
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.pathname + location.search);
 }
 
 export async function api(url, body, method = body === undefined ? "GET" : "POST") {

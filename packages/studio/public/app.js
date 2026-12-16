@@ -3,6 +3,7 @@ import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, plug
 import { renderNotebook } from "./notebook.js";
 import { renderCanvas } from "./canvas.js";
 
+const INITIAL_WORKSPACE = new URLSearchParams(location.search).get("workspace");
 const GRAPH = "view:graph";
 const FLOW = "view:flow";
 
@@ -13,7 +14,7 @@ const state = {
   selected: null, // selected tree entry
   tabs: [],
   active: null,
-  workspace: "build",
+  workspace: new URLSearchParams(location.search).get("workspace") || "build",
   view: "visual", // visual | split | code
   canvas: "graph", // graph | flow
   suiteId: null,
@@ -1881,8 +1882,10 @@ async function init() {
   setupSashes();
   setupKeys();
   await refresh();
-  // Data and notebook projects have nothing to draw, so start in the code view.
-  if (!project().graphs.length && !project().flows.length) {
+  if (INITIAL_WORKSPACE && WORKSPACES[INITIAL_WORKSPACE]) {
+    go(INITIAL_WORKSPACE);
+  } else if (!project().graphs.length && !project().flows.length) {
+    // Data and notebook projects have nothing to draw, so start in the code view.
     state.view = "code";
     state.workspace = "home";
     state.runConfig = "file";
