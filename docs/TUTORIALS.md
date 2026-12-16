@@ -167,4 +167,7 @@ aide edit list --project examples/insurance-claims-agent
 # Load & Latency Testing (percentiles, throughput, p95 regression gates)
 aide perf run --concurrency 2 --requests 6 --project examples/insurance-claims-agent
 aide perf list --project examples/insurance-claims-agent
+
+# AutoML & Hyperparameter Search (deterministic seed, fairness, readable code export)
+aide automl run ./data/train.csv --target approved --group region --seed 42 --export ./models/baseline.py
 ```
