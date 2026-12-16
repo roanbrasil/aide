@@ -29,6 +29,16 @@ export interface PortableSlmChatResult {
 
 export const PORTABLE_SLM_CATALOG: PortableSlmProfile[] = [
   {
+    id: "aide-slm:latest",
+    name: "AIDE-SLM 0.5B (Official Daath AI Portable SLM)",
+    sizeMb: 370,
+    minRamGb: 2,
+    cpuOnlyFriendly: true,
+    runtime: "ollama",
+    pullCommand: "ollama create aide-slm:latest -f Modelfile",
+    bestFor: "Specialized in aide.yaml, @aide.node graphs, guardrails, FastAPI, and strict JSON tool calls.",
+  },
+  {
     id: "qwen2.5-coder:0.5b",
     name: "Qwen 2.5 Coder 0.5B (Ultra-Light)",
     sizeMb: 370,
