@@ -244,6 +244,9 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Edge & Embedded Deployment Targets (`#116`)**: Package quantized air-gap bundles for **NVIDIA Jetson Orin**, **Raspberry Pi 5**, **On-Premises ARM64/x64**, **WebGPU WASM**, and **Mobile ONNX** with automatic model RAM budget checks, `Dockerfile.edge`, and SHA-256 `edge-manifest.json` (`aide edge presets|pack`).
 - **Sanitized Diagnostics & Support Bundles (`#117`)**: Generate shareable support bundles and ready-to-file Markdown issue reports under `.aide/runs/support/` with automatic redaction of `<HOME>` paths, `SecretStore` values, API keys, emails, and SSNs (`aide support bundle`).
 - **Production Headless Server (`#115`)**: Run any AIDE project as a headless production HTTP service with Kubernetes `/healthz` & `/readyz` probes, Prometheus `/metrics`, optional Bearer API key auth, and a persistent async `/v1/jobs` queue for agents and flows (`aide serve`, `aide serve jobs`).
+- **Local Model Manager (`#105`)**: Inspect real host CPU/RAM/GPU (`nvidia-smi`), probe installed local runtimes (**Ollama**, **llama.cpp**, **vLLM**, **LM Studio**), list live Ollama models with quantization & size, get hardware-aware model recommendations, and run real tokens/sec benchmarks (`aide local-models status|recommend|benchmark`).
+- **Multi-turn Conversational Evals (`#103`)**: Author Git-versioned multi-turn conversation suites (`evals/conversations/*.yaml`) that forward accumulated `history` across turns with per-turn assertions (`contains`, `not_contains`, `regex`, `no_pii_leak`, `max_latency_ms`) (`aide multiturn list|run`).
+- **Scheduled & Triggered Runs (`#86`)**: Git-versioned 5-field cron schedules in `.aide/schedules.yaml` with next-run UTC computation, durable execution history under `.aide/runs/schedules/`, and on-demand execution for agents and flows (`aide schedule list|add|remove|run-now`).
 
 ---
 

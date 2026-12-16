@@ -177,6 +177,18 @@ import {
   buildEdgeDeploymentPackage,
   generateDiagnosticsBundle,
   listHeadlessJobs,
+  inspectLocalHardware,
+  probeLocalRuntimes,
+  listOllamaModels,
+  recommendLocalModels,
+  benchmarkOllamaModel,
+  listMultiTurnSuites,
+  runMultiTurnEval,
+  listSchedules,
+  saveSchedule,
+  removeSchedule,
+  getNextCronRun,
+  runScheduleNow,
   type EdgeTargetPresetId,
   type CloudTunnelSpec,
   type PluginTemplateKind,
@@ -1712,6 +1724,60 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/jobs" && req.method === "GET") {
         return sendJson(res, 200, { jobs: listHeadlessJobs(projectDir) });
+      }
+
+      // --- Local Model Manager (#105), Multi-turn Evals (#103) & Schedules (#86) ---
+      if (pathname === "/api/local-models/status" && req.method === "GET") {
+        const hardware = inspectLocalHardware();
+        const runtimes = await probeLocalRuntimes();
+        let models: Awaited<ReturnType<typeof listOllamaModels>> = [];
+        if (runtimes.find((r) => r.id === "ollama")?.running) {
+          models = await listOllamaModels();
+        }
+        return sendJson(res, 200, { hardware, runtimes, models, recommended: recommendLocalModels(hardware) });
+      }
+      if (pathname === "/api/local-models/benchmark" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, await benchmarkOllamaModel(String(body.model ?? "")));
+      }
+      if (pathname === "/api/multiturn/suites" && req.method === "GET") {
+        return sendJson(res, 200, { suites: listMultiTurnSuites(projectDir) });
+      }
+      if (pathname === "/api/multiturn/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        const suites = listMultiTurnSuites(projectDir);
+        const target = suites.find((s) => s.id === body.suiteId) ?? suites[0];
+        if (!target) return sendJson(res, 404, { error: "Multi-turn suite not found" });
+        return sendJson(res, 200, await runMultiTurnEval(project, target));
+      }
+      if (pathname === "/api/schedules" && req.method === "GET") {
+        const schedules = listSchedules(projectDir).map((s) => ({
+          ...s,
+          nextRunUtc: getNextCronRun(s.cron).toISOString(),
+        }));
+        return sendJson(res, 200, { schedules });
+      }
+      if (pathname === "/api/schedules" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const saved = saveSchedule(projectDir, {
+          id: String(body.id ?? `sched_${Date.now()}`),
+          name: String(body.name ?? body.id ?? "Scheduled Run"),
+          cron: String(body.cron ?? "0 9 * * *"),
+          kind: body.kind === "flow" ? "flow" : "agent",
+          targetId: String(body.targetId ?? ""),
+          enabled: body.enabled !== false,
+        });
+        return sendJson(res, 200, { schedule: saved, nextRunUtc: getNextCronRun(saved.cron).toISOString() });
+      }
+      if (pathname === "/api/schedules/run-now" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        return sendJson(res, 200, await runScheduleNow(project, String(body.id ?? "")));
+      }
+      if (pathname.startsWith("/api/schedules/") && req.method === "DELETE") {
+        const id = decodeURIComponent(pathname.slice("/api/schedules/".length));
+        return sendJson(res, 200, { removed: removeSchedule(projectDir, id) });
       }
 
       // --- Static UI Assets ---
