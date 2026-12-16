@@ -206,4 +206,11 @@ aide plugin install ./plugins/sample-tool-plugin
 aide webhook add ci-alerts --url https://hooks.internal/aide --events eval.failed,deploy.promoted --secret whsec_123
 aide webhook add-inbound github-push --flow escalate-high-value --secret whsec_456
 aide webhook deliveries
+
+# Cloud Connections & Secure Database Tunnels (SSH Bastion, AWS SSM, GCP IAP, K8s, Cloudflare)
+aide tunnel tools
+aide tunnel add prod-rds --cloud aws --type aws_ssm --db postgres --host mydb.rds.amazonaws.com --port 5432 --local-port 15432 --instance i-0123456789abcdef0 --region us-east-1
+aide tunnel list
+aide tunnel start prod-rds
+aide tunnel stop prod-rds
 ```

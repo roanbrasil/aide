@@ -163,6 +163,15 @@ import {
   registerInboundWebhook,
   dispatchOutboundWebhooks,
   listWebhookDeliveries,
+  probeCloudTools,
+  listCloudTunnels,
+  saveCloudTunnel,
+  removeCloudTunnel,
+  buildTunnelCommand,
+  startTunnelProcess,
+  stopTunnelProcess,
+  listTunnelStatuses,
+  type CloudTunnelSpec,
   type PluginTemplateKind,
   type BoardExternalSource,
   type RbacRole,
@@ -2165,6 +2174,88 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide webhook <list|add|add-inbound|trigger|deliveries>");
+  }
+
+  if (cmd === "tunnel") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "tools") {
+      const tools = probeCloudTools();
+      if (asJson) console.log(JSON.stringify(tools, null, 2));
+      else {
+        console.log(`Cloud & Tunnel CLIs (${tools.filter((t) => t.installed).length}/${tools.length} detected):`);
+        for (const t of tools) console.log(`  [${t.installed ? "OK" : "--"}] ${t.binary} — ${t.name}`);
+      }
+      return;
+    }
+    if (sub === "list") {
+      const statuses = await listTunnelStatuses(projectDir);
+      if (asJson) console.log(JSON.stringify(statuses, null, 2));
+      else {
+        console.log(`Cloud Database Tunnels (${statuses.length}):`);
+        for (const s of statuses) {
+          console.log(
+            `  - ${s.spec.id} (${s.spec.cloud}/${s.spec.tunnelType}) [${s.localPortOpen ? "OPEN" : s.running ? "STARTING" : "stopped"}] -> ${s.connectionUri}`
+          );
+        }
+      }
+      return;
+    }
+    if (sub === "add") {
+      const id = positionals[2];
+      const remoteHost = typeof flags.host === "string" ? flags.host : "";
+      if (!id || !remoteHost) {
+        throw new Error("Usage: aide tunnel add <id> --type ssh|aws_ssm|gcp_iap|kubectl|cloudflared --host <remoteHost> --port <remotePort> --local-port <localPort> [--cloud aws|gcp|azure|kubernetes|cloudflare] [--db postgres|mysql|mongodb|redis] [--bastion <host>] [--instance <id>]");
+      }
+      const spec: CloudTunnelSpec = {
+        id,
+        name: typeof flags.name === "string" ? flags.name : id,
+        cloud: (typeof flags.cloud === "string" ? flags.cloud : "aws") as CloudTunnelSpec["cloud"],
+        tunnelType: (typeof flags.type === "string" ? flags.type : "ssh") as CloudTunnelSpec["tunnelType"],
+        databaseType: (typeof flags.db === "string" ? flags.db : "postgres") as CloudTunnelSpec["databaseType"],
+        localPort: typeof flags["local-port"] === "string" ? Number(flags["local-port"]) : 15432,
+        remoteHost,
+        remotePort: typeof flags.port === "string" ? Number(flags.port) : 5432,
+        bastionHost: typeof flags.bastion === "string" ? flags.bastion : undefined,
+        bastionUser: typeof flags.user === "string" ? flags.user : undefined,
+        targetInstance: typeof flags.instance === "string" ? flags.instance : undefined,
+        region: typeof flags.region === "string" ? flags.region : undefined,
+        gcpProject: typeof flags["gcp-project"] === "string" ? flags["gcp-project"] : undefined,
+        gcpZone: typeof flags["gcp-zone"] === "string" ? flags["gcp-zone"] : undefined,
+        namespace: typeof flags.namespace === "string" ? flags.namespace : undefined,
+        k8sTarget: typeof flags["k8s-target"] === "string" ? flags["k8s-target"] : undefined,
+        databaseName: typeof flags["db-name"] === "string" ? flags["db-name"] : undefined,
+      };
+      saveCloudTunnel(projectDir, spec);
+      const cmdInfo = buildTunnelCommand(spec);
+      console.log(asJson ? JSON.stringify({ spec, command: cmdInfo }, null, 2) : `Saved tunnel "${id}" -> ${cmdInfo.preview}`);
+      return;
+    }
+    if (sub === "cmd") {
+      const id = positionals[2];
+      const spec = listCloudTunnels(projectDir).find((t) => t.id === id);
+      if (!spec) throw new Error(`Tunnel "${id}" not found.`);
+      console.log(buildTunnelCommand(spec).preview);
+      return;
+    }
+    if (sub === "start") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide tunnel start <tunnelId>");
+      console.log(JSON.stringify(startTunnelProcess(projectDir, id), null, 2));
+      return;
+    }
+    if (sub === "stop") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide tunnel stop <tunnelId>");
+      console.log(JSON.stringify({ stopped: stopTunnelProcess(id) }, null, 2));
+      return;
+    }
+    if (sub === "remove") {
+      const id = positionals[2];
+      if (!id) throw new Error("Usage: aide tunnel remove <tunnelId>");
+      console.log(JSON.stringify({ removed: removeCloudTunnel(projectDir, id) }, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide tunnel <tools|list|add|cmd|start|stop|remove>");
   }
 
   if (cmd === "studio") {
