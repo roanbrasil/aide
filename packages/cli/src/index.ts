@@ -251,6 +251,12 @@ import {
   generateDirectorySbom,
   checkDataResidency,
   computeReleaseReadiness,
+  generateDockerCompose,
+  generateKubernetesManifests,
+  generateAideCiWorkflow,
+  explainCronExpression,
+  findAvailablePort,
+  validateJsonlDataset,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -3136,6 +3142,48 @@ async function main(): Promise<void> {
     });
     console.log(JSON.stringify(scorecard, null, 2));
     if (scorecard.verdict !== "GO") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "infra") {
+    const sub = positionals[1] ?? "compose";
+    const project = loadAideProject(projectDir);
+    if (sub === "compose") {
+      console.log(generateDockerCompose(project, { includeOllama: Boolean(flags.ollama), includePgvector: Boolean(flags.pgvector) }));
+      return;
+    }
+    if (sub === "k8s") {
+      console.log(generateKubernetesManifests(project, { replicas: flags.replicas ? Number(flags.replicas) : 2 }));
+      return;
+    }
+    if (sub === "ci") {
+      console.log(generateAideCiWorkflow(project.manifest.name, Boolean(flags.regulated)));
+      return;
+    }
+    throw new Error("Usage: aide infra <compose|k8s|ci> [--ollama] [--pgvector] [--regulated]");
+  }
+
+  if (cmd === "cron-explain") {
+    const expr = positionals.slice(1).join(" ");
+    if (!expr) throw new Error('Usage: aide cron-explain "0 9 * * 1-5"');
+    console.log(JSON.stringify(explainCronExpression(expr, 3), null, 2));
+    return;
+  }
+
+  if (cmd === "port-find") {
+    const start = positionals[1] ? Number(positionals[1]) : 4310;
+    const port = await findAvailablePort(start);
+    console.log(asJson ? JSON.stringify({ port }) : String(port));
+    return;
+  }
+
+  if (cmd === "jsonl-check") {
+    const file = positionals[1];
+    if (!file) throw new Error("Usage: aide jsonl-check <dataset.jsonl> [--require id,input]");
+    const required = typeof flags.require === "string" ? flags.require.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const rep = validateJsonlDataset(fs.readFileSync(file, "utf8"), required);
+    console.log(JSON.stringify(rep, null, 2));
+    if (!rep.valid) process.exitCode = 1;
     return;
   }
 

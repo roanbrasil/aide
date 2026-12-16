@@ -60,3 +60,5 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide webhook-sign` / `aide openapi-tools` | `/api/webhooks/sign`, `/api/protocols/openapi-tools`, `/api/chat/export`, `/api/models/structured-validate` | HMAC-SHA256 signing, OpenAPI → Python tool stubs, chat SFT/HTML export & JSON schema repair |
 | `aide firewall` / `aide residency` / `aide sbom` | `/api/firewall/check`, `/api/residency/check`, `/api/sbom` | Prompt injection firewall, `AIRGAP`/`LGPD`/`GDPR`/`HIPAA` residency guard & SHA-256 SBOM |
 | `aide readiness` | `/api/readiness`, `/api/rag/grounding`, `/api/dag/plan` | Unified `GO`/`NO_GO` release scorecard, RAG grounding verifier & parallel DAG wave planner |
+| `aide infra compose\|k8s\|ci` | `/api/infra/compose`, `/api/infra/k8s`, `/api/infra/ci` | Generate Docker Compose (Ollama + pgvector), Kubernetes manifests & GitHub Actions CI |
+| `aide cron-explain` / `aide port-find` / `aide jsonl-check` | `/api/evals/metrics`, `/api/data/readability`, `/api/data/jsonl-check` | Cron explainer, TCP port scanner, JSONL validator, ROUGE-L/Token F1/Numeric consistency & readability |

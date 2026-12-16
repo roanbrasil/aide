@@ -278,6 +278,10 @@ AIDE includes a local-first, air-gap-ready **AI Coding Assistant layer** (zero t
 - **Advanced RAG & Data Quality (`rag/advanced.ts`)**: Hybrid BM25 + Vector Reciprocal Rank Fusion (RRF), Shingle/Jaccard Document Deduplicator, Answer Citation & Grounding Verifier, Priority-Aware Context Window Token Packer, and Tabular Dataset Schema/Null-Rate Drift Profiler.
 - **Enterprise Security & Privacy (`security/enterprise.ts`)**: Reversible PII Pseudonymizer (`<EMAIL_1>`, `<CPF_1>`, `<SSN_1>`), Multi-Rule Prompt Firewall (`aide firewall`), Tamper-Evident SHA-256 Hash-Chained Audit Log, Data Residency Guard (`AIRGAP`/`BR-LGPD`/`EU-GDPR`/`US-HIPAA`, `aide residency`), and Directory Artifact SBOM Generator (`aide sbom`).
 - **Multi-Agent & Release DevEx (`devex/productivity.ts`)**: Multi-Agent Consensus Voter, Parallel DAG Task Wave Planner with cycle detection, Semantic Tool Router, Deterministic Seeded Eval Sampler, and Unified `GO`/`NO_GO` Release Readiness Scorecard (`aide readiness`).
+- **Agent Orchestration Primitives (`agents/orchestration.ts`)**: Handoff State Contract Validator, Exponential Backoff Retry with Jitter, TTL Idempotency Store, Execution Guard & Tool Loop Breaker, and Structured Plan-Check-Act Tracker.
+- **NLP Eval & Statistical Metrics (`evals/metrics.ts`)**: ROUGE-L LCS Scorer, SQuAD-style Token F1 & Exact Match, Numeric Hallucination Consistency Checker, Response Format Compliance Evaluator, and Two-Proportion A/B Statistical Significance Z-Test.
+- **Infrastructure & Ops Automation (`ops/automation.ts`)**: Docker Compose (`--ollama`, `--pgvector`), Kubernetes Deployment+Service (`/healthz`, non-root), and GitHub Actions CI generators (`aide infra compose|k8s|ci`), Cron Human Explainer (`aide cron-explain`), and TCP Port Scanner (`aide port-find`).
+- **Document & Data Utilities (`data/documents.ts`)**: Markdown Table-to-JSON Parser, JSONL Stream Validator (`aide jsonl-check`), Fenced Code Block Extractor, Text Readability & Flesch Analyzer, and Unified Diff Patch Generator.
 
 ---
 
