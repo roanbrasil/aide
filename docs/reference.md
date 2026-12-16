@@ -58,3 +58,5 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide sandbox check\|run` / `aide licenses` / `aide secret-audit` | `/api/sandbox/check`, `/api/security/licenses`, `/api/secrets/audit` | Command sandbox policy, dependency/license scanner & secret rotation auditor |
 | `aide health` / `aide eval-diff` / `aide env` | `/api/project/health`, `/api/evals/diff`, `/api/env` | Graph health score (0–100), eval regression diff & `dev/staging/prod` profiles |
 | `aide webhook-sign` / `aide openapi-tools` | `/api/webhooks/sign`, `/api/protocols/openapi-tools`, `/api/chat/export`, `/api/models/structured-validate` | HMAC-SHA256 signing, OpenAPI → Python tool stubs, chat SFT/HTML export & JSON schema repair |
+| `aide firewall` / `aide residency` / `aide sbom` | `/api/firewall/check`, `/api/residency/check`, `/api/sbom` | Prompt injection firewall, `AIRGAP`/`LGPD`/`GDPR`/`HIPAA` residency guard & SHA-256 SBOM |
+| `aide readiness` | `/api/readiness`, `/api/rag/grounding`, `/api/dag/plan` | Unified `GO`/`NO_GO` release scorecard, RAG grounding verifier & parallel DAG wave planner |
