@@ -1337,10 +1337,11 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/flow/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
           flowId: string;
+          simulate?: boolean;
           payload?: Record<string, unknown>;
         };
         const project = loadAideProject(projectDir);
-        const result = runFlow(project, body.flowId, body.payload ?? {});
+        const result = runFlow(project, body.flowId, body.payload ?? {}, { simulate: body.simulate === true });
         return sendJson(res, 200, result);
       }
 

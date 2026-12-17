@@ -362,7 +362,7 @@ Usage:
   aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
   aide eval run [--suite <id>] [--json]  Run an eval suite and record traces in .aide/runs/
   aide policy check [--json]             Check guardrails, PII, contracts & eval coverage
-  aide flow run <flowId>                 Execute an n8n-style automation flow step-by-step
+  aide flow run <flowId> [--payload <json>] [--simulate]
   aide hooks trigger <event>             Trigger matching event -> action hooks
   aide deploy pack [--target <id>]       Validate gates & build air-gap deployment bundle
   aide models list|test [id]             List or test the models declared in aide.yaml
@@ -802,13 +802,18 @@ async function main(): Promise<void> {
     const flowId = arg3;
     if (!flowId) throw new Error("Usage: aide flow run <flowId>");
     const project = loadAideProject(projectDir);
-    const res = runFlow(project, flowId, { failed: 8, suiteId: "claims" });
+    const payload = flags.payload === undefined ? {} : JSON.parse(String(flags.payload));
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("--payload expects a JSON object");
+    }
+    const res = runFlow(project, flowId, payload, { simulate: flags.simulate === true });
+    if (res.status === "failed") process.exitCode = 1;
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()}`);
       for (const step of res.steps) {
-        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}`);
+        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}${step.error ? " " + step.error : ""}`);
       }
     }
     return;

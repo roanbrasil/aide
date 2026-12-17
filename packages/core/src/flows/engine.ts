@@ -45,7 +45,12 @@ function evalCondition(expression: string | undefined, context: Record<string, u
 export function runFlow(
   project: LoadedAideProject,
   flowId: string,
-  initialPayload: Record<string, unknown> = {}
+  initialPayload: Record<string, unknown> = {},
+  runtime: {
+    execute?: (node: FlowNode, input: Record<string, unknown>) => Record<string, unknown>;
+    approve?: (node: FlowNode, input: Record<string, unknown>) => { approved: boolean; approver: string };
+    simulate?: boolean;
+  } = {}
 ): FlowRunResult {
   const flow: FlowSpec | undefined = project.flows.find((f) => f.id === flowId);
   if (!flow) {
@@ -94,24 +99,30 @@ export function runFlow(
       } else if (node.type === "loop") {
         const items = Array.isArray(input[node.itemsPath ?? "items"])
           ? (input[node.itemsPath ?? "items"] as unknown[])
-          : ["case-01", "case-02", "case-03"];
+          : [];
         output = {
           ...input,
           loopCount: items.length,
           processedItems: items,
         };
       } else if (node.type === "action" || node.type === "agent") {
-        output = {
-          ...input,
-          actionExecuted: node.action ?? node.label,
-          result: "ok",
-        };
+        if (runtime.simulate) {
+          output = { ...input, simulatedAction: node.action ?? node.label, result: "simulated" };
+        } else if (!runtime.execute && node.type === "action" && node.action === "log") {
+          // Persist the log in the run trace without forwarding input to stdout.
+          output = { ...input, log: { label: node.label, timestamp: new Date().toISOString() } };
+        } else {
+          if (!runtime.execute) throw new Error("No action executor configured");
+          const result = runtime.execute(node, input);
+          if (!result || typeof result.then === "function") throw new Error("Expected synchronous action output");
+          output = { ...input, ...result };
+        }
       } else if (node.type === "human_approval") {
-        output = {
-          ...input,
-          approvalStatus: "approved_auto_mvp",
-          approver: "fde-lead",
-        };
+        const decision = runtime.approve?.(node, input);
+        if (decision?.approved !== true || !decision.approver?.trim()) {
+          throw new Error("Explicit human approval required");
+        }
+        output = { ...input, approvalStatus: "approved", approver: decision.approver.trim() };
       } else if (node.type === "error_handler") {
         output = { ...input, handledError: true };
       }
@@ -121,7 +132,7 @@ export function runFlow(
       failed = true;
     }
 
-    const durationMs = Math.max(1, Date.now() - started + 12);
+    const durationMs = Math.max(1, Date.now() - started);
     steps.push({
       step: stepCounter,
       nodeId: node.id,
@@ -134,6 +145,7 @@ export function runFlow(
       error: errorMsg,
     });
 
+    if (status === "error" && node.type === "human_approval") break;
     const outgoing = flow.edges.filter((e) => e.from === node.id);
     for (const edge of outgoing) {
       if (status === "error") {
@@ -157,7 +169,7 @@ export function runFlow(
     flowId: flow.id,
     flowName: flow.name,
     timestamp: new Date().toISOString(),
-    status: failed ? "failed" : "completed",
+    status: failed || queue.length > 0 ? "failed" : "completed",
     steps,
   };
 
