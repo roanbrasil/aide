@@ -52,16 +52,27 @@ export class ApprovalQueue {
 
   private readAll(): ApprovalRequest[] {
     if (!fs.existsSync(this.storePath)) return [];
+    const items = JSON.parse(fs.readFileSync(this.storePath, "utf8"));
+    if (!Array.isArray(items)) throw new Error("Invalid approval queue");
+    return items as ApprovalRequest[];
+  }
+
+  private exclusive<T>(fn: () => T): T {
+    fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
+    const lock = this.storePath + ".lock";
+    const fd = fs.openSync(lock, "wx", 0o600);
     try {
-      return JSON.parse(fs.readFileSync(this.storePath, "utf8")) as ApprovalRequest[];
-    } catch {
-      return [];
+      return fn();
+    } finally {
+      fs.closeSync(fd);
+      fs.unlinkSync(lock);
     }
   }
 
   private writeAll(items: ApprovalRequest[]): void {
-    fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
-    fs.writeFileSync(this.storePath, JSON.stringify(items, null, 2), "utf8");
+    const temp = this.storePath + "." + crypto.randomUUID();
+    fs.writeFileSync(temp, JSON.stringify(items, null, 2), { flag: "wx", mode: 0o600 });
+    fs.renameSync(temp, this.storePath);
   }
 
   private expireOverdue(items: ApprovalRequest[], nowMs = Date.now()): boolean {
@@ -77,50 +88,60 @@ export class ApprovalQueue {
   }
 
   requestApproval(req: CreateApprovalInput): ApprovalRequest {
-    const items = this.readAll();
-    const now = Date.now();
-    const record: ApprovalRequest = {
-      id: `apr_${now}_${crypto.randomBytes(3).toString("hex")}`,
-      runId: req.runId,
-      agentId: req.agentId,
-      nodeId: req.nodeId,
-      reason: req.reason ?? "Human review required before continuing",
-      input: req.input,
-      proposedOutput: req.proposedOutput,
-      status: "pending",
-      createdAt: new Date(now).toISOString(),
-      ...(req.timeoutMs ? { expiresAt: new Date(now + req.timeoutMs).toISOString() } : {}),
-    };
-    items.unshift(record);
-    this.writeAll(items);
-    return record;
+    return this.exclusive(() => {
+      const items = this.readAll();
+      const now = Date.now();
+      const record: ApprovalRequest = {
+        id: `apr_${now}_${crypto.randomBytes(3).toString("hex")}`,
+        runId: req.runId,
+        agentId: req.agentId,
+        nodeId: req.nodeId,
+        reason: req.reason ?? "Human review required before continuing",
+        input: req.input,
+        proposedOutput: req.proposedOutput,
+        status: "pending",
+        createdAt: new Date(now).toISOString(),
+        ...(req.timeoutMs ? { expiresAt: new Date(now + req.timeoutMs).toISOString() } : {}),
+      };
+      items.unshift(record);
+      this.writeAll(items);
+      return record;
+    });
   }
 
   decideApproval(id: string, input: ApprovalDecisionInput): ApprovalRequest {
-    const items = this.readAll();
-    this.expireOverdue(items);
-    const target = items.find((i) => i.id === id);
-    if (!target) throw new Error(`Approval "${id}" not found`);
-    if (target.status !== "pending") {
-      throw new Error(`Approval "${id}" is already ${target.status}`);
-    }
-    target.status = input.decision;
-    target.reviewer = input.reviewer;
-    target.comment = input.comment;
-    if (input.decision === "edited") {
-      target.editedOutput = input.editedOutput;
-    }
-    target.decidedAt = new Date().toISOString();
-    this.writeAll(items);
-    return target;
+    return this.exclusive(() => {
+      const items = this.readAll();
+      this.expireOverdue(items);
+      const target = items.find((i) => i.id === id);
+      if (!target) throw new Error(`Approval "${id}" not found`);
+      if (target.status !== "pending") {
+        throw new Error(`Approval "${id}" is already ${target.status}`);
+      }
+      if (!["approved", "rejected", "edited"].includes(input.decision) ||
+          typeof input.reviewer !== "string" || !input.reviewer.trim()) {
+        throw new Error("A valid decision and reviewer are required");
+      }
+      target.status = input.decision;
+      target.reviewer = input.reviewer;
+      target.comment = input.comment;
+      if (input.decision === "edited") {
+        target.editedOutput = input.editedOutput;
+      }
+      target.decidedAt = new Date().toISOString();
+      this.writeAll(items);
+      return target;
+    });
   }
 
   listApprovals(status?: ApprovalStatus, nowMs = Date.now()): ApprovalRequest[] {
-    const items = this.readAll();
-    if (this.expireOverdue(items, nowMs)) {
-      this.writeAll(items);
-    }
-    return status ? items.filter((i) => i.status === status) : items;
+    return this.exclusive(() => {
+      const items = this.readAll();
+      if (this.expireOverdue(items, nowMs)) {
+        this.writeAll(items);
+      }
+      return status ? items.filter((i) => i.status === status) : items;
+    });
   }
 
   getApproval(id: string, nowMs = Date.now()): ApprovalRequest | undefined {

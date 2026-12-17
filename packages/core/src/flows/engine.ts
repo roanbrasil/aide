@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { ApprovalQueue, type ApprovalRequest } from "../approvals/queue.js";
 import type {
   FlowNode,
   FlowRunResult,
@@ -38,37 +39,94 @@ function evalCondition(expression: string | undefined, context: Record<string, u
   }
 }
 
-/**
- * Executes an n8n-style automation flow step-by-step with full input/output inspection.
- * Supports triggers, actions, conditionals, loops, agent invocations, human approvals, and error handlers.
- */
+export interface FlowRuntime {
+  execute?: (node: FlowNode, input: Record<string, unknown>) => Record<string, unknown>;
+  approve?: (node: FlowNode, input: Record<string, unknown>) => { approved: boolean; approver: string };
+  simulate?: boolean;
+  queueApprovals?: boolean;
+}
+
+type PendingNode = { nodeId: string; data: Record<string, unknown> };
+interface Checkpoint {
+  run: FlowRunResult;
+  fingerprint: string;
+  queue: PendingNode[];
+  simulate: boolean;
+}
+
+function fingerprint(flow: FlowSpec): string {
+  return crypto.createHash("sha256").update(JSON.stringify(flow)).digest("hex");
+}
+
+function save(file: string, value: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = file + "." + crypto.randomUUID();
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), { flag: "wx", mode: 0o600 });
+  fs.renameSync(temp, file);
+}
+
 export function runFlow(
   project: LoadedAideProject,
   flowId: string,
   initialPayload: Record<string, unknown> = {},
-  runtime: {
-    execute?: (node: FlowNode, input: Record<string, unknown>) => Record<string, unknown>;
-    approve?: (node: FlowNode, input: Record<string, unknown>) => { approved: boolean; approver: string };
-    simulate?: boolean;
-  } = {}
+  runtime: FlowRuntime = {}
 ): FlowRunResult {
-  const flow: FlowSpec | undefined = project.flows.find((f) => f.id === flowId);
-  if (!flow) {
-    throw new Error(`Flow "${flowId}" not found in flows/`);
-  }
+  const flow = project.flows.find((f) => f.id === flowId);
+  if (!flow) throw new Error(`Flow "${flowId}" not found in flows/`);
+  const runId = `flow_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+  return executeFlow(project, flow, runId, initialPayload, runtime);
+}
 
-  const runId = `flow_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+/** Resume only the reviewed checkpoint. A new gate always gets its own decision. */
+export function resumeFlow(
+  project: LoadedAideProject,
+  approvalId: string,
+  execute?: FlowRuntime["execute"]
+): FlowRunResult {
+  if (typeof approvalId !== "string" || !/^apr_\d+_[a-f0-9]+$/.test(approvalId)) {
+    throw new Error("Invalid approval ID");
+  }
+  const decision = new ApprovalQueue(project.rootDir).getApproval(approvalId);
+  if (!decision || decision.status === "pending") throw new Error("Approval missing or pending");
+  const file = path.join(project.rootDir, ".aide", "flow-checkpoints", approvalId + ".json");
+  if (!fs.existsSync(file)) throw new Error("Checkpoint missing or already resumed");
+  const checkpoint: Checkpoint = JSON.parse(fs.readFileSync(file, "utf8"));
+  const { run, queue } = checkpoint;
+  const flow = project.flows.find(f => f.id === run.flowId);
+  if (!flow || fingerprint(flow) !== checkpoint.fingerprint) throw new Error("Flow changed since review");
+  if (run.approvalId !== approvalId || run.runId !== decision.runId ||
+      !/^flow_\d+_[a-f0-9]+$/.test(run.runId) || decision.agentId !== flow.id ||
+      decision.nodeId !== queue[0]?.nodeId || run.status !== "waiting_approval" ||
+      !flow.nodes.some(n => n.id === decision.nodeId && n.type === "human_approval")) {
+    throw new Error("Approval does not match checkpoint");
+  }
+  // Atomic claim before side effects. Preserve interrupted claims for manual reconciliation.
+  const claimed = file + ".running";
+  fs.renameSync(file, claimed);
+  const result = executeFlow(project, flow, run.runId, {}, {
+    simulate: checkpoint.simulate, queueApprovals: true, execute,
+  }, checkpoint, decision);
+  fs.unlinkSync(claimed);
+  return result;
+}
+
+function executeFlow(
+  project: LoadedAideProject, flow: FlowSpec, runId: string,
+  initialPayload: Record<string, unknown>, runtime: FlowRuntime,
+  checkpoint?: Checkpoint, decision?: ApprovalRequest
+): FlowRunResult {
+  const trace = path.join(project.rootDir, ".aide", "runs", runId + ".json");
   const nodeMap = new Map<string, FlowNode>(flow.nodes.map((n) => [n.id, n]));
   const startNode =
     flow.nodes.find((n) => n.type === "trigger") ?? flow.nodes[0];
 
-  const steps: FlowStepTrace[] = [];
-  const queue: Array<{ nodeId: string; data: Record<string, unknown> }> = startNode
+  const steps: FlowStepTrace[] = checkpoint?.run.steps ?? [];
+  const queue: PendingNode[] = checkpoint?.queue ?? (startNode
     ? [{ nodeId: startNode.id, data: { ...initialPayload } }]
-    : [];
-  const visited = new Set<string>();
-  let stepCounter = 0;
-  let failed = false;
+    : []);
+  const visited = new Set(steps.map(step => step.nodeId));
+  let stepCounter = steps.length;
+  let failed = steps.some(step => step.status === "error");
 
   while (queue.length > 0 && stepCounter < 50) {
     const current = queue.shift()!;
@@ -77,6 +135,23 @@ export function runFlow(
 
     const node = nodeMap.get(current.nodeId);
     if (!node) continue;
+
+    if (node.type === "human_approval" && runtime.queueApprovals && !decision) {
+      const request = new ApprovalQueue(project.rootDir).requestApproval({
+        runId, nodeId: node.id, agentId: flow.id, reason: node.label,
+        input: current.data, proposedOutput: { flowId: flow.id, simulate: !!runtime.simulate },
+      });
+      const run: FlowRunResult = {
+        runId, flowId: flow.id, flowName: flow.name, timestamp: new Date().toISOString(),
+        status: "waiting_approval", approvalId: request.id, steps,
+      };
+      const state: Checkpoint = {
+        run, fingerprint: fingerprint(flow), queue: [current, ...queue], simulate: !!runtime.simulate,
+      };
+      save(path.join(project.rootDir, ".aide", "flow-checkpoints", request.id + ".json"), state);
+      save(trace, run);
+      return run;
+    }
 
     stepCounter++;
     const started = Date.now();
@@ -118,11 +193,14 @@ export function runFlow(
           output = { ...input, ...result };
         }
       } else if (node.type === "human_approval") {
-        const decision = runtime.approve?.(node, input);
-        if (decision?.approved !== true || !decision.approver?.trim()) {
-          throw new Error("Explicit human approval required");
+        const review = decision
+          ? { approved: decision.status === "approved", approver: decision.reviewer }
+          : runtime.approve?.(node, input);
+        if (review?.approved !== true || !review.approver?.trim()) {
+          throw new Error(decision ? `Approval ${decision.status}` : "Explicit human approval required");
         }
-        output = { ...input, approvalStatus: "approved", approver: decision.approver.trim() };
+        output = { ...input, approvalStatus: "approved", approver: review.approver.trim() };
+        decision = undefined;
       } else if (node.type === "error_handler") {
         output = { ...input, handledError: true };
       }
@@ -173,13 +251,6 @@ export function runFlow(
     steps,
   };
 
-  const runsDir = path.join(project.rootDir, ".aide", "runs");
-  fs.mkdirSync(runsDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(runsDir, `${runId}.json`),
-    JSON.stringify(result, null, 2),
-    "utf8"
-  );
-
+  save(trace, result);
   return result;
 }
