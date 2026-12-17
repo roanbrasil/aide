@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -230,9 +233,15 @@ test("77. Git Contributor Stats aggregates real commit authors", () => {
   assert.ok(stats[0].commits >= 1);
 });
 
-test("78. Stale Branch Detector lists real local branches with age", () => {
-  const branches = listStaleBranches(REPO_ROOT, 30);
-  assert.ok(branches.length >= 1);
+test("78. Stale Branch Detector lists real local branches with age", (t) => {
+  const repo = mkdtempSync(path.join(tmpdir(), "aide-branches-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: repo });
+  git("init", "-q", "-b", "sample");
+  git("-c", "user.name=Sample", "-c", "user.email=sample@example.org",
+      "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Initial commit");
+  const branches = listStaleBranches(repo, 30);
+  assert.ok(branches.some(b => b.branch === "sample"));
   for (const b of branches) {
     assert.ok(b.branch.length > 0);
     assert.ok(Number.isFinite(b.ageDays));
