@@ -33,7 +33,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -46,6 +46,12 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Use native FPM for Linux ARM64 Debian packaging
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          sudo gem install fpm --version 1.16.0 --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
 
       - name: Install desktop dependencies & build ${{ matrix.platform }} installers
         working-directory: packages/desktop
