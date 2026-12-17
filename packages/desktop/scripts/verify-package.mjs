@@ -15,7 +15,11 @@ const format = {
 const [os, folder, binary, endings] = format[platform];
 const root = path.resolve("release", folder);
 for (const ending of endings) {
-  const file = path.join("release", "AIDE-" + version + "-" + os + "-" + arch + ending);
+  // Electron Builder uses the package format's native Linux architecture labels.
+  const label = platform === "linux" && arch === "x64"
+    ? (ending === ".deb" ? "amd64" : "x86_64")
+    : arch;
+  const file = path.join("release", "AIDE-" + version + "-" + os + "-" + label + ending);
   assert.ok(statSync(file).size > 0, "Empty installer " + file);
 }
 const app = path.join(root, platform === "darwin" ? "Resources" : "resources", "app");
