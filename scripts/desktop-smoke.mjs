@@ -120,6 +120,6 @@ try {
   console.error("Desktop smoke test FAILED:", err.message);
 } finally {
   app.kill();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 }
 process.exit(failed ? 1 : 0);
