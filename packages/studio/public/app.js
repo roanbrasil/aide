@@ -3,6 +3,7 @@ import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, plug
 import { renderNotebook } from "./notebook.js";
 import { renderCanvas } from "./canvas.js";
 import { initRealtimeCollab } from "./collab.js";
+import { missionOfficePage } from "./office.js";
 
 const INITIAL_WORKSPACE = new URLSearchParams(location.search).get("workspace");
 const GRAPH = "view:graph";
@@ -212,7 +213,7 @@ async function renderPage() {
       forcePack: guard(async () => (await confirmDialog("Force pack", "Package even if quality gates fail?", "Force pack")) && commands.deploy(true)),
     },
   };
-  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage }[workspace];
+  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage, mission: missionOfficePage }[workspace];
   if (!page) return;
   const content = await page(ctx);
   if (seq !== pageSeq || workspace !== state.workspace) return;
@@ -1637,7 +1638,7 @@ function renderToolbar() {
   );
 }
 
-const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
+const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], mission: ["assistant", "Mission 3D"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
 
 function renderRail() {
   $("rail").replaceChildren(

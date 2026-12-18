@@ -340,4 +340,10 @@ aide slm catalog
 aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
+
+# Mission Control (Claude Code / Codex / Gemini / AIDE-SLM), Auto-Distillation & Container Sandbox
+aide mission drivers
+aide mission run "Write a FastAPI GET /health endpoint" --driver aide-slm
+aide distill stats
+aide container-sandbox check
 ```
