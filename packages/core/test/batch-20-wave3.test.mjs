@@ -237,12 +237,11 @@ test("78. Stale Branch Detector lists real local branches with age", (t) => {
   const repo = mkdtempSync(path.join(tmpdir(), "aide-branches-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, { cwd: repo });
-  git("init", "-q", "-b", "main");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "fixture");
-  git("branch", "feature");
+  git("init", "-q", "-b", "sample");
+  git("-c", "user.name=Sample", "-c", "user.email=sample@example.org",
+      "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Initial commit");
   const branches = listStaleBranches(repo, 30);
-  assert.ok(branches.some(b => b.branch === "feature"));
-  assert.ok(branches.length >= 1);
+  assert.ok(branches.some(b => b.branch === "sample"));
   for (const b of branches) {
     assert.ok(b.branch.length > 0);
     assert.ok(Number.isFinite(b.ageDays));

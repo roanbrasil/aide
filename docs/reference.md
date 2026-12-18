@@ -69,4 +69,6 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide ops-snapshot` / `aide tree-stats` / `aide env-example` | `/api/ops/snapshot`, `/api/project/tree-stats`, `/api/project/env-example` | Live Studio Operations dashboard, codebase line stats & `.env.example` generator |
 | `aide convert` / `aide price` / `aide waiver` | `/api/config/convert`, `/api/rag/bm25`, `/api/governance/waivers` | JSON↔YAML converter, BM25 search, model cost estimator & expiring policy waivers |
 | *(Web / Studio Live)* | `GET /api/collab/stream`, `POST /api/collab/edit`, `POST /api/collab/cursor`, `GET /api/collab/peers` | Real-time Google Docs-style multi-user editing, 3-way line merge & live presence avatars |
-| `aide slm catalog\|status\|chat` / `aide mock-plugin` | `/api/slm/status`, `/api/slm/chat`, `/api/mock-plugin/respond` | CPU-friendly Portable SLM plugin (`qwen2.5-coder:0.5b`) & CI-only Mock/Cassette plugin (`isMock: true`) |
+| `aide slm catalog\|status\|chat` / `aide mock-plugin` | `/api/slm/status`, `/api/slm/chat`, `/api/mock-plugin/respond` | CPU-friendly Portable SLM plugin (`aide-slm:latest`) & CI-only Mock/Cassette plugin (`isMock: true`) |
+| `aide mission drivers\|run\|list` | `/api/missions/drivers`, `/api/missions/run`, `/api/missions` | Visual Mission Control & Agent Office 3D for AIDE-SLM, Claude Code, Codex CLI & Gemini CLI |
+| `aide distill stats\|capture` / `aide container-sandbox` | `/api/distill/*`, `/api/sandbox/container-*` | Auto-distillation to `aide-slm` SFT JSONL & hardened Docker/Podman container sandboxes |

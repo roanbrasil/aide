@@ -119,7 +119,13 @@ try {
   failed = err;
   console.error("Desktop smoke test FAILED:", err.message);
 } finally {
-  app.kill();
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+  if (app.exitCode === null && app.signalCode === null) {
+    await new Promise(resolve => {
+      const timeout = setTimeout(() => app.kill("SIGKILL"), 5000);
+      app.once("close", () => { clearTimeout(timeout); resolve(); });
+      app.kill();
+    });
+  }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
 }
 process.exit(failed ? 1 : 0);

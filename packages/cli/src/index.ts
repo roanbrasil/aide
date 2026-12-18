@@ -285,6 +285,14 @@ import {
   evaluateTestMockPrompt,
   saveMockCassetteEntry,
   replayMockCassette,
+  probeExternalAgentDrivers,
+  listMissions,
+  runAgentMission,
+  captureDistillationExample,
+  getDistillationStats,
+  probeContainerEngine,
+  buildContainerSandboxSpec,
+  type ExternalAgentDriverId,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -3451,6 +3459,60 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide mock-plugin <respond|record|replay>");
+  }
+
+  if (cmd === "mission") {
+    const sub = positionals[1] ?? "drivers";
+    if (sub === "drivers") {
+      console.log(JSON.stringify(await probeExternalAgentDrivers(), null, 2));
+      return;
+    }
+    if (sub === "list") {
+      console.log(JSON.stringify(listMissions(projectDir), null, 2));
+      return;
+    }
+    if (sub === "run") {
+      const driver = (typeof flags.driver === "string" ? flags.driver : "aide-slm") as ExternalAgentDriverId;
+      const prompt = positionals.slice(2).join(" ");
+      if (!prompt) throw new Error('Usage: aide mission run "<prompt>" [--driver aide-slm|claude|codex|gemini]');
+      const rec = await runAgentMission(projectDir, { driver, prompt });
+      console.log(JSON.stringify(rec, null, 2));
+      if (rec.status === "failed") process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide mission <drivers|list|run>");
+  }
+
+  if (cmd === "distill") {
+    const sub = positionals[1] ?? "stats";
+    if (sub === "stats") {
+      console.log(JSON.stringify(getDistillationStats(projectDir), null, 2));
+      return;
+    }
+    if (sub === "capture") {
+      const instruction = typeof flags.instruction === "string" ? flags.instruction : "";
+      const output = typeof flags.output === "string" ? flags.output : "";
+      const sourceDriver = typeof flags.driver === "string" ? flags.driver : "claude";
+      if (!instruction || !output) throw new Error('Usage: aide distill capture --instruction "..." --output "..." [--driver claude]');
+      console.log(JSON.stringify(captureDistillationExample(projectDir, { instruction, output, sourceDriver }), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide distill <stats|capture>");
+  }
+
+  if (cmd === "container-sandbox") {
+    const sub = positionals[1] ?? "check";
+    if (sub === "check") {
+      console.log(JSON.stringify(probeContainerEngine(), null, 2));
+      return;
+    }
+    const spec = buildContainerSandboxSpec({
+      workspaceDir: projectDir,
+      command: positionals.slice(2).length ? positionals.slice(2) : ["python3", "--version"],
+      image: typeof flags.image === "string" ? flags.image : "python:3.11-slim",
+    });
+    console.log(JSON.stringify(spec, null, 2));
+    return;
   }
 
   if (cmd === "studio") {
