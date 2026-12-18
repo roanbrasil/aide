@@ -108,3 +108,36 @@ test("model explanation sends fixed diagnostics only and tolerates an outage", a
   assert.equal(fallback.advice, null);
   assert.equal(fallback.cause, "action");
 });
+
+test("review binds tools, policies, inputs and simulation mode before claiming", t => {
+  const { project, start, decide, execute, calls } = setup(t);
+  project.manifest = { tools: [{ name: "send", endpoint: "local" }] };
+  project.policies = [{ id: "review", version: 1 }];
+  const waiting = start(true);
+  decide(waiting);
+  const resume = () => resumeFlow(project, waiting.approvalId, execute);
+  project.manifest.tools[0].endpoint = "other";
+  assert.throws(resume, /context changed/);
+  project.manifest.tools[0].endpoint = "local";
+  project.policies[0].version++;
+  assert.throws(resume, /context changed/);
+  project.policies[0].version--;
+  const file = path.join(project.rootDir, ".aide/flow-checkpoints", waiting.approvalId + ".json");
+  const checkpoint = JSON.parse(fs.readFileSync(file));
+  fs.writeFileSync(file, JSON.stringify({ ...checkpoint, simulate: false }));
+  assert.throws(resume, /context changed/);
+  checkpoint.queue[0].data.amount = 900;
+  fs.writeFileSync(file, JSON.stringify(checkpoint));
+  assert.throws(resume, /context changed/);
+  assert.deepEqual(calls, []);
+});
+
+test("an approved decision can expire before execution", t => {
+  const { project, decide, execute, calls } = setup(t);
+  const waiting = runFlow(project, "f", {}, { execute, queueApprovals: true, approvalTimeoutMs: 60000 });
+  decide(waiting);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 61000);
+  assert.throws(() => resumeFlow(project, waiting.approvalId, execute), /expired/);
+  assert.deepEqual(calls, ["before"]);
+});

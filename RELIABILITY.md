@@ -21,9 +21,16 @@ aide flow explain <runId>
 
 Use `reject` instead of `approve` to deny an action. Resume records the denial
 as a failed step. Only an approved decision advances a gate. Use the new
-approval ID if another gate is reached. Each resume checks the flow definition
-and retains the original simulation mode. A changed definition requires review
-of a fresh run. Check earlier side effects before starting over.
+approval ID if another gate is reached. Each resume checks a SHA-256 digest stored with the
+review. It covers the flow, queued inputs, trace, simulation flag, timeout,
+manifest (including tool definitions), policies, contracts, hooks and graphs.
+Changed definitions and older checkpoints without a digest require fresh review.
+Check earlier side effects before restarting. The digest assumes trusted local
+storage. Version external executors in the manifest when their behavior changes.
+
+Set `approvalTimeoutMs: 60000` in the SDK runtime to give each queued gate
+one minute from creation. An approved gate must also resume before its deadline.
+Omitting this option retains the default without expiration.
 
 For Studio, use GET `/api/approvals`, POST `/api/approvals/decide` with
 `{"id":"<approvalId>","decision":"approved","reviewer":"<name>"}`, then POST
