@@ -82,3 +82,20 @@ cp -r ./my-custom-plugin ~/.config/aide/plugins/
 ## 5. Publish to the AIDE Community Hub
 
 Open a Pull Request on [`github.com/roanbrasil/aide`](https://github.com/roanbrasil/aide) adding your plugin under `plugins/<your-plugin>/` or registering it in `packages/core/src/hub/marketplace.ts`.
+
+## Optional product integrations
+
+Set only the variables you need before starting AIDE. Each enabled integration registers one read tool in the default assistant registry. No network request occurs at startup. Use a trusted service origin without a path, HTTPS or loopback HTTP. An optional matching variable ending in `_TOKEN` instead of `_URL` supplies a bearer token. Use a dedicated, least-privileged process per user. Treat results as untrusted data. Requests reject redirects, time out after five seconds and reject responses above 16 KiB.
+
+| Environment variable | Tool | Scope |
+|---|---|---|
+| AIDE_CHASKI_URL | chaski_db_stats | Database statistics |
+| AIDE_AI_SECURITY_SHIELD_URL | ai_security_shield_key_status | Key rotation status |
+| AIDE_SVALBA_URL | svalba_cache_stats | Cache counters |
+| AIDE_TEMPERA_URL | tempera_algorithms | Training algorithm catalog |
+| AIDE_SINEW_URL | sinew_metrics | Scope metrics |
+| AIDE_KHIPA_URL | khipa_health | Process reachability only |
+| AIDE_URDIME_URL | urdime_search | Also set AIDE_URDIME_USER. Sends query to the trusted search service with a five-result limit. |
+| AIDE_AGENTIC_DESIGN_PATTERNS_DIR | agentic_design_patterns_guide | Trusted repository root. Reads the first 8,000 characters of a selected local guide such as FAILURE-MAP. |
+
+For example, start the assistant with `AIDE_CHASKI_URL=http://127.0.0.1:8090` in its environment and invoke `chaski_db_stats` with an empty object. Remove the variable and restart to disable it. The integrations use independent origins and credentials.
