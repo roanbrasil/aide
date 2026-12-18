@@ -285,6 +285,14 @@ import {
   evaluateTestMockPrompt,
   saveMockCassetteEntry,
   replayMockCassette,
+  probeExternalAgentDrivers,
+  listMissions,
+  runAgentMission,
+  captureDistillationExample,
+  getDistillationStats,
+  probeContainerEngine,
+  buildContainerSandboxSpec,
+  type ExternalAgentDriverId,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -305,6 +313,8 @@ import {
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
+  resumeFlow,
+  explainFlow,
   triggerHooks,
   packDeployBundle,
   checkConnections,
@@ -362,7 +372,9 @@ Usage:
   aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
   aide eval run [--suite <id>] [--json]  Run an eval suite and record traces in .aide/runs/
   aide policy check [--json]             Check guardrails, PII, contracts & eval coverage
-  aide flow run <flowId>                 Execute an n8n-style automation flow step-by-step
+  aide flow run <flowId> [--payload <json>] [--simulate]
+  aide flow resume <approvalId>
+  aide flow explain <runId> [--model <id>]
   aide hooks trigger <event>             Trigger matching event -> action hooks
   aide deploy pack [--target <id>]       Validate gates & build air-gap deployment bundle
   aide models list|test [id]             List or test the models declared in aide.yaml
@@ -798,17 +810,41 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (cmd === "flow" && sub === "run") {
+  if (cmd === "flow" && sub === "explain") {
+    if (!arg3 || flags.model === true) throw new Error("Usage: aide flow explain <runId> [--model <id>]");
+    const explanation = await explainFlow(loadAideProject(projectDir), arg3,
+      typeof flags.model === "string" ? flags.model : undefined);
+    if (asJson) console.log(JSON.stringify(explanation, null, 2));
+    else {
+      console.log(explanation.hint);
+      if (explanation.advice) console.log(explanation.advice);
+      if ("warning" in explanation) console.log(explanation.warning);
+    }
+    return;
+  }
+
+  if (cmd === "flow" && (sub === "run" || sub === "resume")) {
     const flowId = arg3;
-    if (!flowId) throw new Error("Usage: aide flow run <flowId>");
+    if (!flowId) throw new Error("Usage: aide flow run <flowId> | resume <approvalId>");
     const project = loadAideProject(projectDir);
-    const res = runFlow(project, flowId, { failed: 8, suiteId: "claims" });
+    const payload = flags.payload === undefined ? {} : JSON.parse(String(flags.payload));
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("--payload expects a JSON object");
+    }
+    const res = sub === "resume"
+      ? resumeFlow(project, flowId)
+      : runFlow(project, flowId, payload, { simulate: flags.simulate === true, queueApprovals: true });
+    if (res.approvalId) {
+      process.exitCode = 2;
+      if (!asJson) console.log(`Review ${res.approvalId}, then run aide flow resume ${res.approvalId}`);
+    }
+    if (res.status === "failed") process.exitCode = 1;
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()}`);
+      console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()} — ${res.runId}`);
       for (const step of res.steps) {
-        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}`);
+        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}${step.error ? " " + step.error : ""}`);
       }
     }
     return;
@@ -3423,6 +3459,60 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide mock-plugin <respond|record|replay>");
+  }
+
+  if (cmd === "mission") {
+    const sub = positionals[1] ?? "drivers";
+    if (sub === "drivers") {
+      console.log(JSON.stringify(await probeExternalAgentDrivers(), null, 2));
+      return;
+    }
+    if (sub === "list") {
+      console.log(JSON.stringify(listMissions(projectDir), null, 2));
+      return;
+    }
+    if (sub === "run") {
+      const driver = (typeof flags.driver === "string" ? flags.driver : "aide-slm") as ExternalAgentDriverId;
+      const prompt = positionals.slice(2).join(" ");
+      if (!prompt) throw new Error('Usage: aide mission run "<prompt>" [--driver aide-slm|claude|codex|gemini]');
+      const rec = await runAgentMission(projectDir, { driver, prompt });
+      console.log(JSON.stringify(rec, null, 2));
+      if (rec.status === "failed") process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide mission <drivers|list|run>");
+  }
+
+  if (cmd === "distill") {
+    const sub = positionals[1] ?? "stats";
+    if (sub === "stats") {
+      console.log(JSON.stringify(getDistillationStats(projectDir), null, 2));
+      return;
+    }
+    if (sub === "capture") {
+      const instruction = typeof flags.instruction === "string" ? flags.instruction : "";
+      const output = typeof flags.output === "string" ? flags.output : "";
+      const sourceDriver = typeof flags.driver === "string" ? flags.driver : "claude";
+      if (!instruction || !output) throw new Error('Usage: aide distill capture --instruction "..." --output "..." [--driver claude]');
+      console.log(JSON.stringify(captureDistillationExample(projectDir, { instruction, output, sourceDriver }), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide distill <stats|capture>");
+  }
+
+  if (cmd === "container-sandbox") {
+    const sub = positionals[1] ?? "check";
+    if (sub === "check") {
+      console.log(JSON.stringify(probeContainerEngine(), null, 2));
+      return;
+    }
+    const spec = buildContainerSandboxSpec({
+      workspaceDir: projectDir,
+      command: positionals.slice(2).length ? positionals.slice(2) : ["python3", "--version"],
+      image: typeof flags.image === "string" ? flags.image : "python:3.11-slim",
+    });
+    console.log(JSON.stringify(spec, null, 2));
+    return;
   }
 
   if (cmd === "studio") {

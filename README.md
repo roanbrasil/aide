@@ -42,3 +42,5 @@ For the sample project, run `npm run demo:validate`, `npm run demo:eval`, and `n
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache 2.0](LICENSE)
 
 <a href="https://daath.ai"><img src="assets/daath-logo.png" alt="daath.ai" width="52"></a> Developed by [daath.ai](https://daath.ai).
+
+[Operational changes and verification](RELIABILITY.md) · [AI priorities and evaluation](AI-STRATEGY.md)

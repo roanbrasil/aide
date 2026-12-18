@@ -381,7 +381,8 @@ export interface FlowRunResult {
   flowId: string;
   flowName: string;
   timestamp: string;
-  status: "completed" | "failed";
+  status: "completed" | "failed" | "waiting_approval";
+  approvalId?: string;
   steps: FlowStepTrace[];
 }
 

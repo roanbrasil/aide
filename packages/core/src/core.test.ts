@@ -235,7 +235,7 @@ agent.connect("triage", "respond")
       failed: 8,
       suiteId: "claims",
       node: "lookup_policy",
-    });
+    }, { execute: node => ({ actionExecuted: node.action }) });
     assert.equal(flowRun.status, "completed");
     assert.ok(flowRun.steps.length >= 4);
     assert.equal(flowRun.steps[0].type, "trigger");
@@ -2269,4 +2269,25 @@ describe("sample projects", () => {
       assert.equal(validateAideProject(dir).valid, true, name);
     }
   });
+});
+it("requires a trusted approval before invoking an action", () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "approval-"));
+  try {
+    const project = { rootDir, flows: [{
+      id: "publish", name: "Publish",
+      nodes: [{ id: "gate", type: "human_approval" }, { id: "send", type: "action" }],
+      edges: [{ from: "gate", to: "send" }],
+    }] } as unknown as Parameters<typeof runFlow>[0];
+    let calls = 0;
+    const execute = () => ({ count: ++calls });
+    const approve = () => ({ approved: true, approver: "reviewer" });
+    assert.equal(runFlow(project, "publish", { approved: true }, { execute }).status, "failed");
+    assert.equal(runFlow(project, "publish", {}, { execute, approve: () => ({ approved: false, approver: "A" }) }).status, "failed");
+    assert.equal(runFlow(project, "publish", {}, { approve }).status, "failed");
+    assert.equal(calls, 0);
+    assert.equal(runFlow(project, "publish", {}, { approve, execute }).status, "completed");
+    assert.equal(calls, 1);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
 });

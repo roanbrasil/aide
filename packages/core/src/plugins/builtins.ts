@@ -1,3 +1,4 @@
+import { productPlugins } from "./products.js";
 import type { AidePlugin, HookExecutionResult } from "../types.js";
 import { PluginRegistry } from "./registry.js";
 import { localModelProviderPlugin, cloudModelProviderPlugin } from "../models/providers.js";
@@ -217,5 +218,6 @@ export function createDefaultPluginRegistry(): PluginRegistry {
   registry.register(coreMcpPlugin);
   registry.register(coreCompletionPlugin);
   registry.register(coreEventBusPlugin);
+  for (const plugin of productPlugins()) registry.register(plugin);
   return registry;
 }

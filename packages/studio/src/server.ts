@@ -268,6 +268,14 @@ import {
   inspectPortableSlmStatus,
   runPortableSlmChat,
   evaluateTestMockPrompt,
+  probeExternalAgentDrivers,
+  listMissions,
+  runAgentMission,
+  captureDistillationExample,
+  getDistillationStats,
+  probeContainerEngine,
+  buildContainerSandboxSpec,
+  type ExternalAgentDriverId,
   type ResidencyPolicy,
   type FineTuneMethod,
   type ModelRegistryStage,
@@ -298,6 +306,7 @@ import {
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
+  resumeFlow,
   triggerHooks,
   packDeployBundle,
   createDefaultPluginRegistry,
@@ -1334,14 +1343,21 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await runSoloFdeMode(project, brief ?? "Verify client delivery readiness", { requireApproval }));
       }
 
+      if (pathname === "/api/flow/resume" && req.method === "POST") {
+        const { approvalId } = JSON.parse(await readBody(req));
+        const result = resumeFlow(loadAideProject(projectDir), approvalId);
+        return sendJson(res, result.approvalId ? 202 : 200, result);
+      }
+
       if (pathname === "/api/flow/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
           flowId: string;
+          simulate?: boolean;
           payload?: Record<string, unknown>;
         };
         const project = loadAideProject(projectDir);
-        const result = runFlow(project, body.flowId, body.payload ?? {});
-        return sendJson(res, 200, result);
+        const result = runFlow(project, body.flowId, body.payload ?? {}, { simulate: body.simulate === true, queueApprovals: true });
+        return sendJson(res, result.approvalId ? 202 : 200, result);
       }
 
       if (pathname === "/api/hooks/trigger" && req.method === "POST") {
@@ -2384,6 +2400,56 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             String(body.prompt ?? ""),
             Array.isArray(body.rules) ? (body.rules as Array<{ id: string; match: string; response: string }>) : []
           )
+        );
+      }
+
+      // --- Mission Control (Claude/Codex/Gemini/AIDE-SLM), Auto-Distill & Container Sandbox ---
+      if (pathname === "/api/missions/drivers" && req.method === "GET") {
+        return sendJson(res, 200, { drivers: await probeExternalAgentDrivers() });
+      }
+      if (pathname === "/api/missions" && req.method === "GET") {
+        return sendJson(res, 200, { missions: listMissions(projectDir) });
+      }
+      if (pathname === "/api/missions/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          await runAgentMission(projectDir, {
+            driver: (body.driver as ExternalAgentDriverId) ?? "aide-slm",
+            title: typeof body.title === "string" ? body.title : undefined,
+            prompt: String(body.prompt ?? ""),
+          })
+        );
+      }
+      if (pathname === "/api/distill/stats" && req.method === "GET") {
+        return sendJson(res, 200, getDistillationStats(projectDir));
+      }
+      if (pathname === "/api/distill/capture" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          captureDistillationExample(projectDir, {
+            instruction: String(body.instruction ?? ""),
+            output: String(body.output ?? ""),
+            sourceDriver: String(body.sourceDriver ?? "claude"),
+          })
+        );
+      }
+      if (pathname === "/api/sandbox/container-check" && req.method === "GET") {
+        return sendJson(res, 200, probeContainerEngine());
+      }
+      if (pathname === "/api/sandbox/container-spec" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          buildContainerSandboxSpec({
+            workspaceDir: projectDir,
+            command: Array.isArray(body.command) ? body.command.map(String) : ["python3", "--version"],
+            image: typeof body.image === "string" ? body.image : undefined,
+          })
         );
       }
 

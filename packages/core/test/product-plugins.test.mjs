@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { productPlugins } from "../dist/plugins/products.js";
+import { createDefaultPluginRegistry } from "../dist/index.js";
+
+test("product integrations are independent and use fixed read routes", async t => {
+  assert.deepEqual(productPlugins({}), []);
+  const calls = [];
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    calls.push([req.method, req.url, req.headers["x-urdime-user"], body]);
+    res.end("ok");
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port;
+  const routes = {
+    CHASKI: "/v1/db/stats", AI_SECURITY_SHIELD: "/v1/shield/keys/status",
+    SVALBA: "/api/ai/cache/stats", TEMPERA: "/api/v1/algorithms",
+    SINEW: "/api/metrics", KHIPA: "/healthz", URDIME: "/v1/search",
+  };
+  for (const [name, route] of Object.entries(routes)) {
+    const plugins = productPlugins({ ["AIDE_" + name + "_URL"]: base, AIDE_URDIME_USER: "reader" });
+    assert.equal(plugins.length, 1);
+    const [tool] = Object.values(plugins[0].assistantTools);
+    await tool.execute({}, { query: "test", user: "other", url: "/wrong" });
+    assert.deepEqual(calls.pop(), name === "URDIME"
+      ? ["POST", route, "reader", '{"query":"test","limit":5}'] : ["GET", route, undefined, ""]);
+  }
+  const saved = process.env.AIDE_CHASKI_URL;
+  try {
+    process.env.AIDE_CHASKI_URL = "http://example.org";
+    const tool = createDefaultPluginRegistry().getAssistantTool("chaski_db_stats");
+    await assert.rejects(tool.execute({}, {}), /HTTPS/);
+  } finally {
+    if (saved === undefined) delete process.env.AIDE_CHASKI_URL;
+    else process.env.AIDE_CHASKI_URL = saved;
+  }
+});
+
+test("patterns only reads known guides", async t => {
+  const root = mkdtempSync(join(tmpdir(), "aide-guides-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  mkdirSync(join(root, "patterns"));
+  writeFileSync(join(root, "patterns", "FAILURE-MAP.md"), "guide");
+  const [p] = productPlugins({ AIDE_AGENTIC_DESIGN_PATTERNS_DIR: root });
+  const tool = p.assistantTools.agentic_design_patterns_guide;
+  assert.equal(await tool.execute({}, { guide: "FAILURE-MAP" }), "guide");
+  await assert.rejects(tool.execute({}, { guide: "../../etc/passwd" }), /Unknown guide/);
+});
