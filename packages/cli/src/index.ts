@@ -313,6 +313,8 @@ import {
   type BoardColumn,
   type SecuritySeverity,
   runFlow,
+  resumeFlow,
+  explainFlow,
   triggerHooks,
   packDeployBundle,
   checkConnections,
@@ -370,7 +372,9 @@ Usage:
   aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
   aide eval run [--suite <id>] [--json]  Run an eval suite and record traces in .aide/runs/
   aide policy check [--json]             Check guardrails, PII, contracts & eval coverage
-  aide flow run <flowId>                 Execute an n8n-style automation flow step-by-step
+  aide flow run <flowId> [--payload <json>] [--simulate]
+  aide flow resume <approvalId>
+  aide flow explain <runId> [--model <id>]
   aide hooks trigger <event>             Trigger matching event -> action hooks
   aide deploy pack [--target <id>]       Validate gates & build air-gap deployment bundle
   aide models list|test [id]             List or test the models declared in aide.yaml
@@ -806,17 +810,41 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (cmd === "flow" && sub === "run") {
+  if (cmd === "flow" && sub === "explain") {
+    if (!arg3 || flags.model === true) throw new Error("Usage: aide flow explain <runId> [--model <id>]");
+    const explanation = await explainFlow(loadAideProject(projectDir), arg3,
+      typeof flags.model === "string" ? flags.model : undefined);
+    if (asJson) console.log(JSON.stringify(explanation, null, 2));
+    else {
+      console.log(explanation.hint);
+      if (explanation.advice) console.log(explanation.advice);
+      if ("warning" in explanation) console.log(explanation.warning);
+    }
+    return;
+  }
+
+  if (cmd === "flow" && (sub === "run" || sub === "resume")) {
     const flowId = arg3;
-    if (!flowId) throw new Error("Usage: aide flow run <flowId>");
+    if (!flowId) throw new Error("Usage: aide flow run <flowId> | resume <approvalId>");
     const project = loadAideProject(projectDir);
-    const res = runFlow(project, flowId, { failed: 8, suiteId: "claims" });
+    const payload = flags.payload === undefined ? {} : JSON.parse(String(flags.payload));
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("--payload expects a JSON object");
+    }
+    const res = sub === "resume"
+      ? resumeFlow(project, flowId)
+      : runFlow(project, flowId, payload, { simulate: flags.simulate === true, queueApprovals: true });
+    if (res.approvalId) {
+      process.exitCode = 2;
+      if (!asJson) console.log(`Review ${res.approvalId}, then run aide flow resume ${res.approvalId}`);
+    }
+    if (res.status === "failed") process.exitCode = 1;
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()}`);
+      console.log(`Flow: ${res.flowName} (${res.flowId}) — ${res.status.toUpperCase()} — ${res.runId}`);
       for (const step of res.steps) {
-        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}`);
+        console.log(`  #${step.step} [${step.type}] ${step.label} (${step.durationMs}ms) -> ${step.status}${step.error ? " " + step.error : ""}`);
       }
     }
     return;

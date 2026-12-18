@@ -306,6 +306,7 @@ import {
   type RuntimeGuardRule,
   type GuardPhase,
   runFlow,
+  resumeFlow,
   triggerHooks,
   packDeployBundle,
   createDefaultPluginRegistry,
@@ -1342,14 +1343,21 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await runSoloFdeMode(project, brief ?? "Verify client delivery readiness", { requireApproval }));
       }
 
+      if (pathname === "/api/flow/resume" && req.method === "POST") {
+        const { approvalId } = JSON.parse(await readBody(req));
+        const result = resumeFlow(loadAideProject(projectDir), approvalId);
+        return sendJson(res, result.approvalId ? 202 : 200, result);
+      }
+
       if (pathname === "/api/flow/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
           flowId: string;
+          simulate?: boolean;
           payload?: Record<string, unknown>;
         };
         const project = loadAideProject(projectDir);
-        const result = runFlow(project, body.flowId, body.payload ?? {});
-        return sendJson(res, 200, result);
+        const result = runFlow(project, body.flowId, body.payload ?? {}, { simulate: body.simulate === true, queueApprovals: true });
+        return sendJson(res, result.approvalId ? 202 : 200, result);
       }
 
       if (pathname === "/api/hooks/trigger" && req.method === "POST") {

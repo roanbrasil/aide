@@ -98,7 +98,12 @@ async function main() {
       method: "POST",
       body: JSON.stringify({ flowId: "claim-escalation", payload: { failed: 1 } }),
     });
-    assert.equal(fl.body.status, "completed");
+    assert.equal(fl.body.status, "failed"); // No external executor is installed.
+    const simulated = await req("/api/flow/run", {
+      method: "POST",
+      body: JSON.stringify({ flowId: "claim-escalation", payload: { failed: 1 }, simulate: true }),
+    });
+    assert.equal(simulated.body.status, "completed");
 
     const conn = await req("/api/connections", { method: "POST" });
     assert.equal(conn.status, 200);
