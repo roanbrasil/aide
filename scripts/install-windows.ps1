@@ -22,5 +22,5 @@ Pop-Location
 
 Write-Host ""
 Write-Host "Windows installers generated in: $AideHome\packages\desktop\release\"
-Write-Host "  - Run AIDE Setup 0.1.0.exe to install with Start Menu & Desktop shortcuts"
-Write-Host "  - Or run the standalone portable .exe directly"
+Write-Host "  - Run the matching *-nsis.exe installer to install with Start Menu & Desktop shortcuts"
+Write-Host "  - Or run the matching *-portable.exe directly"

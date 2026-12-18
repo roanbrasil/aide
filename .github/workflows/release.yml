@@ -5,9 +5,14 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "packages/desktop/**"
+      - "scripts/install-*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-installers:
@@ -15,15 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            platform: linux
-            script: dist:linux
-          - os: macos-latest
-            platform: macos
-            script: dist:mac
-          - os: windows-latest
-            platform: windows
-            script: dist:win
+          - { os: ubuntu-24.04, platform: linux, arch: x64, script: dist:linux }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64, script: dist:linux }
+          - { os: macos-15-intel, platform: macos, arch: x64, script: dist:mac }
+          - { os: macos-15, platform: macos, arch: arm64, script: dist:mac }
+          - { os: windows-latest, platform: windows, arch: x64, script: dist:win }
+          - { os: windows-11-arm, platform: windows, arch: arm64, script: dist:win }
 
     runs-on: ${{ matrix.os }}
 
@@ -31,26 +33,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          architecture: ${{ matrix.arch }}
+
+      - name: Verify native architecture
+        run: node -e "require('node:assert').strictEqual(process.arch, '${{ matrix.arch }}')"
 
       - name: Install & build monorepo packages
         run: |
           npm ci
           npm run build
 
+      - name: Use native FPM for Linux ARM64 Debian packaging
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          sudo gem install fpm --version 1.16.0 --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+
       - name: Install desktop dependencies & build ${{ matrix.platform }} installers
         working-directory: packages/desktop
         run: |
-          npm install
-          npm run ${{ matrix.script }}
+          npm ci
+          npm run ${{ matrix.script }} -- --${{ matrix.arch }}
+
+      - name: Check both installers and execute the packaged runtime
+        working-directory: packages/desktop
+        run: node scripts/verify-package.mjs
 
       - name: Upload ${{ matrix.platform }} installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: aide-${{ matrix.platform }}-installers
+          name: aide-${{ matrix.platform }}-${{ matrix.arch }}-installers
+          if-no-files-found: error
           path: |
             packages/desktop/release/*.AppImage
             packages/desktop/release/*.deb
@@ -58,13 +75,19 @@ jobs:
             packages/desktop/release/*.zip
             packages/desktop/release/*.exe
 
-      - name: Attach installers to GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build-installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: |
-            packages/desktop/release/*.AppImage
-            packages/desktop/release/*.deb
-            packages/desktop/release/*.dmg
-            packages/desktop/release/*.zip
-            packages/desktop/release/*.exe
+          pattern: aide-*-installers
+          merge-multiple: true
+          path: installers
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*
+          fail_on_unmatched_files: true

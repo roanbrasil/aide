@@ -15,13 +15,17 @@ echo "1/4 Building AIDE core, studio, and CLI..."
 (cd "${AIDE_HOME}" && npm run build)
 
 echo "2/4 Building native Electron desktop app..."
-if [ ! -d "${AIDE_HOME}/packages/desktop/release/linux-unpacked" ]; then
-  (cd "${AIDE_HOME}/packages/desktop" && npm install && npm run pack:linux)
-fi
+case "$(uname -m)" in
+  x86_64|amd64) arch=x64; folder=linux-unpacked ;;
+  aarch64|arm64) arch=arm64; folder=linux-arm64-unpacked ;;
+  *) echo "Use Linux x64 or ARM64." >&2; exit 1 ;;
+esac
+(cd "${AIDE_HOME}/packages/desktop" && npm ci && npm run pack:linux -- "--${arch}")
+test -x "${AIDE_HOME}/packages/desktop/release/${folder}/aide"
 
 echo "3/4 Installing native AIDE binary -> ${OPT_DIR}"
 rm -rf "${OPT_DIR}"
-cp -a "${AIDE_HOME}/packages/desktop/release/linux-unpacked" "${OPT_DIR}"
+cp -a "${AIDE_HOME}/packages/desktop/release/${folder}" "${OPT_DIR}"
 chmod +x "${OPT_DIR}/aide"
 
 echo "4/4 Installing CLI, desktop launcher, and icon..."
