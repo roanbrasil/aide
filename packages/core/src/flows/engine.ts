@@ -44,6 +44,7 @@ export interface FlowRuntime {
   approve?: (node: FlowNode, input: Record<string, unknown>) => { approved: boolean; approver: string };
   simulate?: boolean;
   queueApprovals?: boolean;
+  approvalTimeoutMs?: number;
 }
 
 type PendingNode = { nodeId: string; data: Record<string, unknown> };
@@ -52,10 +53,21 @@ interface Checkpoint {
   fingerprint: string;
   queue: PendingNode[];
   simulate: boolean;
+  approvalTimeoutMs?: number;
 }
 
-function fingerprint(flow: FlowSpec): string {
-  return crypto.createHash("sha256").update(JSON.stringify(flow)).digest("hex");
+function fingerprint(value: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+// Store the digest separately from the resumable file, in the review record.
+function reviewDigest(project: LoadedAideProject, flow: FlowSpec, runId: string,
+  queue: PendingNode[], steps: FlowStepTrace[], simulate: boolean, timeoutMs?: number): string {
+  return fingerprint({
+    version: 1, flow, runId, queue, steps, simulate, timeoutMs,
+    manifest: project.manifest, policies: project.policies, contracts: project.contracts,
+    hooks: project.hooks, graphs: project.graphs,
+  });
 }
 
 function save(file: string, value: unknown): void {
@@ -71,6 +83,11 @@ export function runFlow(
   initialPayload: Record<string, unknown> = {},
   runtime: FlowRuntime = {}
 ): FlowRunResult {
+  if (runtime.approvalTimeoutMs !== undefined &&
+      (!Number.isSafeInteger(runtime.approvalTimeoutMs) || runtime.approvalTimeoutMs <= 0 ||
+       !Number.isFinite(new Date(Date.now() + runtime.approvalTimeoutMs).getTime()))) {
+    throw new Error("Invalid approval timeout");
+  }
   const flow = project.flows.find((f) => f.id === flowId);
   if (!flow) throw new Error(`Flow "${flowId}" not found in flows/`);
   const runId = `flow_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
@@ -100,11 +117,20 @@ export function resumeFlow(
       !flow.nodes.some(n => n.id === decision.nodeId && n.type === "human_approval")) {
     throw new Error("Approval does not match checkpoint");
   }
+  const proposal = decision.proposedOutput as { digest?: string } | null;
+  if (proposal?.digest !== reviewDigest(project, flow, run.runId, queue, run.steps,
+      checkpoint.simulate, checkpoint.approvalTimeoutMs) ||
+      fingerprint(decision.input) !== fingerprint(queue[0].data)) {
+    throw new Error("Review context changed or missing. Request a new approval");
+  }
+  if (decision.expiresAt !== undefined && !(Date.parse(decision.expiresAt) > Date.now())) {
+    throw new Error("Approval expired");
+  }
   // Atomic claim before side effects. Preserve interrupted claims for manual reconciliation.
   const claimed = file + ".running";
   fs.renameSync(file, claimed);
   const result = executeFlow(project, flow, run.runId, {}, {
-    simulate: checkpoint.simulate, queueApprovals: true, execute,
+    simulate: checkpoint.simulate, queueApprovals: true, execute, approvalTimeoutMs: checkpoint.approvalTimeoutMs,
   }, checkpoint, decision);
   fs.unlinkSync(claimed);
   return result;
@@ -137,16 +163,20 @@ function executeFlow(
     if (!node) continue;
 
     if (node.type === "human_approval" && runtime.queueApprovals && !decision) {
+      const pending = [current, ...queue];
+      const digest = reviewDigest(project, flow, runId, pending, steps, !!runtime.simulate, runtime.approvalTimeoutMs);
       const request = new ApprovalQueue(project.rootDir).requestApproval({
         runId, nodeId: node.id, agentId: flow.id, reason: node.label,
-        input: current.data, proposedOutput: { flowId: flow.id, simulate: !!runtime.simulate },
+        input: current.data, proposedOutput: { flowId: flow.id, simulate: !!runtime.simulate, digest },
+        timeoutMs: runtime.approvalTimeoutMs,
       });
       const run: FlowRunResult = {
         runId, flowId: flow.id, flowName: flow.name, timestamp: new Date().toISOString(),
         status: "waiting_approval", approvalId: request.id, steps,
       };
       const state: Checkpoint = {
-        run, fingerprint: fingerprint(flow), queue: [current, ...queue], simulate: !!runtime.simulate,
+        run, fingerprint: fingerprint(flow), queue: pending, simulate: !!runtime.simulate,
+        approvalTimeoutMs: runtime.approvalTimeoutMs,
       };
       save(path.join(project.rootDir, ".aide", "flow-checkpoints", request.id + ".json"), state);
       save(trace, run);
