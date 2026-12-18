@@ -535,7 +535,7 @@ export async function aiStudioPage(ctx) {
   return [
     h(
       "section",
-      { class: "page-section" },
+      { class: "market media-workspace" },
       h(
         "div",
         { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:12px;" },
@@ -619,10 +619,10 @@ export async function aiStudioPage(ctx) {
             })
           ),
 
-      h("h3", {}, "Video & Audio Production Plugins (ComfyUI, Wan 2.2, VoxCPM2, FLUX.1, FFmpeg)"),
+      h("h3", {}, "Media plugins"),
       h(
         "div",
-        { class: "tiles" },
+        { class: "tiles media-plugins" },
         plugins.map((entry) => {
           const badge = entry.endpointOnline
             ? "ONLINE"
@@ -648,7 +648,7 @@ export async function aiStudioPage(ctx) {
             ),
             h(
               "div",
-              { class: "row", style: "margin-top:8px;gap:6px;" },
+              { class: "row", style: "margin-top:auto;gap:6px;" },
               button(entry.installedInProject ? "Reconfigure Plugin" : "Install Plugin", () => onInstallPlugin(entry))
             )
           );
@@ -662,7 +662,7 @@ export async function pluginsPage(ctx) {
   const { actions } = ctx;
   const [pluginsRes, hubRes, whRes, tunnelsRes, cloudToolsRes] = await Promise.all([
     api("/api/plugins").catch(() => ({ plugins: [] })),
-    api("/api/hub/search").catch(() => ({ items: [] })),
+    api("/api/hub/search").catch(() => ({ items: [], failed: true })),
     api("/api/webhooks").catch(() => ({ config: { outbound: [], inbound: [] }, deliveries: [] })),
     api("/api/tunnels").catch(() => ({ tunnels: [] })),
     api("/api/tunnels/tools").catch(() => ({ tools: [] })),
@@ -775,28 +775,54 @@ export async function pluginsPage(ctx) {
     actions.redraw();
   }
 
-  return [
-    h(
-      "section",
-      { class: "page-section" },
-      h(
-        "div",
-        { class: "row", style: "justify-content:space-between;align-items:center;margin-bottom:14px;" },
-        h(
-          "div",
-          {},
-          h("h2", { style: "margin:0;" }, "Plugins, Marketplace & Webhooks"),
-          h("div", { class: "dim small" }, "Create custom AIDE extensions (VS Code / IntelliJ style), install community plugins from Git or the Hub, and wire HMAC-signed webhooks.")
-        ),
-        h(
-          "div",
-          { class: "row", style: "gap:8px;" },
-          button("+ Create Plugin", onCreatePlugin, "primary"),
-          button("Install from Git / Folder", onInstallSource),
-          button("Refresh", () => actions.redraw())
-        )
-      ),
-
+  const kinds = {
+    squad: ["Squad", "build", "violet"],
+    mcp_connector: ["MCP connector", "database", "blue"],
+    prompt_recipe: ["Prompt recipe", "shield", "mint"],
+    template: ["Template", "plugins", "gold"],
+  };
+  const categoryName = key => kinds[key]?.[0] ?? key.replaceAll("_", " ");
+  const grid = h("div", { class: "market-grid" });
+  const count = h("span", { class: "market-count", role: "status" });
+  const query = h("input", { type: "search", placeholder: "Search by name, author or tag", "aria-label": "Search Marketplace", oninput: filter });
+  const category = h("select", { "aria-label": "Category", onchange: filter },
+    h("option", {value: ""}, "All categories"),
+    [...new Set(hubItems.map(item => item.category))].sort().map(key => h("option", {value: key}, categoryName(key))));
+  function filter() {
+    const term = query.value.toLowerCase().trim();
+    const items = hubItems.filter(item => (!category.value || category.value === item.category)
+      && [item.name, item.description, item.author, item.id, categoryName(item.category), ...(item.tags ?? [])]
+        .join(" ").toLowerCase().includes(term));
+    count.textContent = items.length + (items.length === 1 ? " result" : " results");
+    grid.replaceChildren(...items.map(item => {
+      const [, glyph, hue] = kinds[item.category] ?? ["", "plugins", "mint"];
+      const install = button("Install", async () => {
+        install.disabled = true;
+        install.textContent = "Installing…";
+        try {
+          await onInstallHub(item);
+        } catch (err) {
+          toast(err.message);
+          install.textContent = "Retry";
+          install.disabled = false;
+        }
+      }, "market-install", { "aria-label": "Install " + item.name + " to project" });
+      return h("article", { class: "market-item" },
+        h("div", {class:"market-brand"},
+          h("span", {class:"market-glyph " + hue}, icon(glyph, 21)),
+          h("div", {}, h("small", {}, categoryName(item.category), " · v" + item.version), h("h3", {}, item.name))),
+        h("p", {}, item.description),
+        h("div", {class:"market-tags"}, (item.tags ?? []).map(tag => h("span", {}, tag))),
+        h("footer", {}, h("span", {}, item.author, " · ", item.license), install));
+    }));
+    if (!items.length) grid.append(h("div", {class:"market-empty"},
+      hubRes.failed ? "Catalog unavailable. Select Refresh to retry." : "No matching entries.",
+      hubItems.length ? button("Clear filters", () => {query.value = category.value = ""; filter(); query.focus();}) : null));
+  }
+  filter();
+  const catalog = h("div", {},
+    h("div", {class:"market-filter"}, h("label", {}, icon("search",17), query), category, count), grid);
+  const local = h("div", {},
       h("h3", {}, `Installed Plugins (${installed.length})`),
       installed.length === 0
         ? h("div", { class: "tile dim small", style: "margin-bottom:18px;" }, 'No custom plugins installed yet. Click "+ Create Plugin" or "Install from Git / Folder" to add one.')
@@ -822,27 +848,8 @@ export async function pluginsPage(ctx) {
             )
           ),
 
-      h("h3", {}, `AIDE Community Hub Marketplace (${hubItems.length})`),
-      h(
-        "div",
-        { class: "tiles", style: "margin-bottom:20px;" },
-        hubItems.map((item) =>
-          h(
-            "div",
-            { class: "tile" },
-            h(
-              "div",
-              { class: "row", style: "justify-content:space-between;align-items:center;" },
-              h("b", {}, item.name),
-              h("span", { class: "dim small" }, `${item.category} · v${item.version}`)
-            ),
-            h("div", { class: "small dim", style: "margin:4px 0;" }, item.description),
-            h("div", { class: "small dim" }, `by ${item.author} · ${item.license} · tags: ${(item.tags ?? []).join(", ")}`),
-            h("div", { class: "row", style: "margin-top:8px;" }, button("Install to Project", () => onInstallHub(item), "primary"))
-          )
-        )
-      ),
-
+  );
+  const integrations = h("div", {},
       h(
         "div",
         { class: "row", style: "justify-content:space-between;align-items:center;margin:18px 0 8px 0;" },
@@ -919,6 +926,19 @@ export async function pluginsPage(ctx) {
               ),
             ]
       )
-    ),
-  ];
+  );
+  const content = h("div", {});
+  const tabs = h("div", { class: "market-tabs", role: "group", "aria-label": "Plugin views" });
+  for (const [label, view] of [["Marketplace", catalog], [`Installed (${installed.length})`, local], ["Tunnels & webhooks", integrations]]) {
+    const tab = button(label, () => {
+      for (const child of tabs.children) child.setAttribute("aria-pressed", String(child === tab));
+      content.replaceChildren(view);
+    });
+    tabs.append(tab);
+  }
+  tabs.firstChild.click();
+  return [h("section", {class:"market"},
+    h("header", {}, h("h2", {}, "Plugins"),
+      button("Refresh", () => actions.redraw()), button("Install from Git / Folder", onInstallSource),
+      button("+ Create Plugin", onCreatePlugin, "primary")), tabs, content)];
 }
