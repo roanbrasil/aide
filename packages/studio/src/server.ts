@@ -1,3 +1,4 @@
+import { gitPanel } from "./git.js";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -2284,6 +2285,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             Array.isArray(body.predicted) ? body.predicted.map(String) : []
           )
         );
+      }
+      if (pathname === "/api/git/panel" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req));
+        return sendJson(res, 200, await gitPanel(projectDir, body));
       }
       if (pathname === "/api/git/insights" && req.method === "GET") {
         return sendJson(res, 200, {

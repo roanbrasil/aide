@@ -1,3 +1,4 @@
+import { openGit } from "./git.js";
 import { $, h, icon, tool, button, api, toast, jsonTree, dialog, ask, confirmDialog, dismissOverlay, KINDS, kindChip } from "./ui.js";
 import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, pluginsPage } from "./pages.js";
 import { renderNotebook } from "./notebook.js";
@@ -1632,6 +1633,7 @@ function renderToolbar() {
       tool("play", "Run (Shift+F10)", runSelected, { class: "tool run", disabled: state.busy })),
     h("span", { class: "spacer" }),
     h("span", { class: "dim small", title: "Network policy from aide.yaml" }, `network: ${mode}`),
+    button([icon("branch", 15), "Git"], () => openGit(refresh, () => [...state.files.keys()].some(dirty)), "", { title: "Git changes, history and branches" }),
     tool("search", "Search commands and files (Ctrl+K)", palette),
     tool("refresh", "Reload from disk", guard(refresh)),
     tool("theme", "Change theme (Ink, Black, White)", toggleTheme)
