@@ -276,6 +276,15 @@ import {
   saveA2UISurface,
   listA2UISurfaces,
   submitA2UIAction,
+  runModelArena,
+  recordArenaVote,
+  getArenaLeaderboard,
+  routeModelRequest,
+  inspectPromptSecurity,
+  parseVoiceCommand,
+  reviewGitDiff,
+  analyzeBlastRadius,
+  createMobilePairingToken,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2478,6 +2487,69 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           values: typeof body.values === "object" && body.values ? (body.values as Record<string, unknown>) : {},
         });
         return sendJson(res, 200, resAction);
+      }
+
+      // --- v0.9.0 Wave 1: Model Arena, Router, Firewall, Diff Review, Blast Radius, Voice & Mobile Pairing ---
+      if (pathname === "/api/arena/leaderboard" && req.method === "GET") {
+        return sendJson(res, 200, { leaderboard: getArenaLeaderboard(projectDir) });
+      }
+      if (pathname === "/api/arena/vote" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          recordArenaVote(projectDir, {
+            winner: String(body.winner ?? ""),
+            loser: String(body.loser ?? ""),
+            tie: Boolean(body.tie),
+          })
+        );
+      }
+      if (pathname === "/api/arena/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const models = Array.isArray(body.models) ? body.models.map(String) : ["aide-slm:latest"];
+        return sendJson(
+          res,
+          200,
+          await runModelArena(projectDir, { prompt: String(body.prompt ?? ""), models })
+        );
+      }
+      if (pathname === "/api/router/select" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          routeModelRequest({
+            prompt: String(body.prompt ?? ""),
+            complexity: body.complexity as "trivial" | "standard" | "deep" | undefined,
+            requireLocal: Boolean(body.requireLocal),
+            maxLatencyMs: typeof body.maxLatencyMs === "number" ? body.maxLatencyMs : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/firewall/scan" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, inspectPromptSecurity(String(body.prompt ?? "")));
+      }
+      if (pathname === "/api/git/review-diff" && req.method === "GET") {
+        return sendJson(res, 200, reviewGitDiff({ rootDir: projectDir }));
+      }
+      if (pathname === "/api/code/blast-radius" && req.method === "GET") {
+        const file = urlObj.searchParams.get("file") ?? "";
+        return sendJson(res, 200, analyzeBlastRadius(projectDir, file));
+      }
+      if (pathname === "/api/voice/parse" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, parseVoiceCommand(String(body.text ?? "")));
+      }
+      if (pathname === "/api/mobile/pair" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const studioUrl = typeof body.studioUrl === "string" ? body.studioUrl : `http://${req.headers.host ?? "127.0.0.1:4310"}`;
+        return sendJson(
+          res,
+          200,
+          createMobilePairingToken({ studioUrl, secret: token })
+        );
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---

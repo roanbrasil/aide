@@ -299,6 +299,13 @@ import {
   extractA2UIFromText,
   saveA2UISurface,
   listA2UISurfaces,
+  runModelArena,
+  getArenaLeaderboard,
+  routeModelRequest,
+  inspectPromptSecurity,
+  parseVoiceCommand,
+  reviewGitDiff,
+  analyzeBlastRadius,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3576,6 +3583,69 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide a2ui <list | validate <surface.json> | extract <transcript.md> [--save]>");
+  }
+
+  if (cmd === "arena") {
+    const sub = positionals[1] ?? "leaderboard";
+    if (sub === "leaderboard") {
+      console.log(JSON.stringify(getArenaLeaderboard(projectDir), null, 2));
+      return;
+    }
+    if (sub === "run") {
+      const prompt = positionals.slice(2).join(" ").trim();
+      const models = typeof flags.models === "string" ? flags.models.split(",").map((s) => s.trim()).filter(Boolean) : ["aide-slm:latest"];
+      if (!prompt) throw new Error('Usage: aide arena run "<prompt>" [--models aide-slm:latest,qwen2.5-coder:7b]');
+      console.log(JSON.stringify(await runModelArena(projectDir, { prompt, models }), null, 2));
+      return;
+    }
+    throw new Error("Usage: aide arena <leaderboard | run \"<prompt>\" [--models m1,m2]>");
+  }
+
+  if (cmd === "route") {
+    const prompt = positionals.slice(1).join(" ").trim();
+    if (!prompt) throw new Error('Usage: aide route "<prompt>" [--local] [--complexity trivial|standard|deep]');
+    console.log(
+      JSON.stringify(
+        routeModelRequest({
+          prompt,
+          requireLocal: Boolean(flags.local),
+          complexity: flags.complexity as "trivial" | "standard" | "deep" | undefined,
+        }),
+        null,
+        2
+      )
+    );
+    return;
+  }
+
+  if (cmd === "firewall") {
+    const prompt = positionals.slice(1).join(" ").trim();
+    if (!prompt) throw new Error('Usage: aide firewall "<prompt>"');
+    const rep = inspectPromptSecurity(prompt);
+    console.log(JSON.stringify(rep, null, 2));
+    if (!rep.safe) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "review-diff") {
+    const rep = reviewGitDiff({ rootDir: projectDir });
+    console.log(JSON.stringify(rep, null, 2));
+    if (rep.verdict === "REQUEST_CHANGES") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "blast-radius") {
+    const target = positionals[1];
+    if (!target) throw new Error("Usage: aide blast-radius <relPath> [--project <dir>]");
+    console.log(JSON.stringify(analyzeBlastRadius(projectDir, target), null, 2));
+    return;
+  }
+
+  if (cmd === "voice") {
+    const text = positionals.slice(1).join(" ").trim();
+    if (!text) throw new Error('Usage: aide voice "<natural language command>"');
+    console.log(JSON.stringify(parseVoiceCommand(text), null, 2));
+    return;
   }
 
   if (cmd === "studio") {
