@@ -175,3 +175,11 @@ export AIDE_CYCLONEDX_FILE="$PWD/reports/bom.json"
 Generate the graph separately using [Graphify](https://www.graphiffy.com/docs/cli). The adapter accepts node-link JSON with nodes and links or edges. It searches IDs, labels and source paths by case-insensitive substring. The relationships count applies to the selected nodes. Verify inferred links against source before changing code. Regenerate reports after changes.
 
 All three tools read the configured file on each call. They never run a generator or accept a caller-selected path. Use JSON up to 16 MiB, queries of 1–160 characters and a dedicated process per trust boundary. Responses contain selected fields clipped to 160 characters and are rejected above 16 KiB. Report content can include sensitive paths, messages and untrusted instructions. Review what your assistant may forward to a model. Empty matches cannot establish absence of a vulnerability or dependency.
+
+### SonarQube and OpenTelemetry
+
+Set `AIDE_SONARQUBE_FILE` to a saved issue search response with an `issues` array. Call `sonarqube_issues` with `{"query":"major"}`. Results describe the supplied page only. Search by rule, severity, component, type or status. Issue messages and code snippets stay out of the response.
+
+Set `AIDE_OTEL_FILE` to a single OTLP JSON trace from AIDE's trace exporter. Call `otel_spans` with `{"query":"error"}` or search by span name, span ID or trace ID. The adapter reads all resource and scope groups and returns up to ten spans. It calculates milliseconds from decimal nanosecond strings, returning null for invalid or missing times. Attributes, events and status messages are omitted. Names and file paths may still be sensitive.
+
+Both tools are optional, read the configured file on each call and make no network requests. Neither requires a running collector or scanner.

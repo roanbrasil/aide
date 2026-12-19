@@ -92,3 +92,24 @@ test("SARIF and CycloneDX are independently configured and expose selected field
   writeFileSync(path, JSON.stringify({ bomFormat: "CycloneDX", components: [{ name: "example", version: "2" }] }));
   assert.equal(JSON.parse(await components.execute({}, { query: "example" })).components[0].version, "2");
 });
+
+test("local SonarQube and OTLP queries keep attributes, samples and messages out of results", async t => {
+  const { saveOtlpTrace } = await import("../dist/index.js");
+  const base = mkdtempSync(join(tmpdir(), "aide-reports-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const file = join(base, "issues.json");
+  writeFileSync(file, JSON.stringify({ issues: [{ severity: "MAJOR", rule: "ts:S1", message: "sensitive" }] }));
+  const trace = saveOtlpTrace(base, "example", { resourceSpans: [
+    { scopeSpans: [] },
+    { scopeSpans: [{ spans: [{ name: "call", status: { code: 2, message: "sensitive" },
+      attributes: [{ key: "sensitive" }], startTimeUnixNano: "1700000000000000001", endTimeUnixNano: "1700000000001000002" }] }] },
+  ] });
+  const tools = Object.assign({}, ...productPlugins({ AIDE_SONARQUBE_FILE: file, AIDE_OTEL_FILE: trace }).map(p => p.assistantTools));
+  const sonar = await tools.sonarqube_issues.execute({}, { query: "major" });
+  const otel = await tools.otel_spans.execute({}, { query: "ERROR" });
+  assert.equal(JSON.parse(sonar).issues[0].rule, "ts:S1");
+  assert.equal(JSON.parse(otel).spans[0].durationMs, 1.000001);
+  assert.doesNotMatch(sonar + otel, /sensitive/);
+  writeFileSync(file, "{}");
+  await assert.rejects(tools.sonarqube_issues.execute({}, { query: "major" }), /Invalid artifact/);
+});
