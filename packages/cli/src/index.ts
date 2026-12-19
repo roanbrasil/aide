@@ -291,6 +291,9 @@ import {
   captureDistillationExample,
   getDistillationStats,
   probeContainerEngine,
+  listDvrSessions,
+  scrubDvrSession,
+  exportDvrMarkdown,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3513,6 +3516,24 @@ async function main(): Promise<void> {
     });
     console.log(JSON.stringify(spec, null, 2));
     return;
+  }
+
+  if (cmd === "dvr") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(listDvrSessions(projectDir), null, 2));
+      return;
+    }
+    if (sub === "scrub" && positionals[2]) {
+      const at = typeof flags.at === "string" ? Number(flags.at) : undefined;
+      console.log(JSON.stringify(scrubDvrSession(projectDir, positionals[2], at), null, 2));
+      return;
+    }
+    if (sub === "export" && positionals[2]) {
+      console.log(exportDvrMarkdown(projectDir, positionals[2]));
+      return;
+    }
+    throw new Error("Usage: aide dvr <list | scrub <sessionId> [--at <frame>] | export <sessionId>>");
   }
 
   if (cmd === "studio") {

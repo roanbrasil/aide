@@ -264,6 +264,11 @@ import {
   searchBm25,
   listActiveWaivers,
   CollabWorkspaceSession,
+  recordDvrFrame,
+  listDvrSessions,
+  scrubDvrSession,
+  diffDvrFrames,
+  exportDvrMarkdown,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2358,7 +2363,17 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           activeFile: typeof body.activeFile === "string" ? body.activeFile : undefined,
           cursorLine: typeof body.cursorLine === "number" ? body.cursorLine : undefined,
           cursorCol: typeof body.cursorCol === "number" ? body.cursorCol : undefined,
+          selectionEndLine: typeof body.selectionEndLine === "number" ? body.selectionEndLine : undefined,
+          selectionEndCol: typeof body.selectionEndCol === "number" ? body.selectionEndCol : undefined,
         });
+        return sendJson(res, 200, { peer, peers: collab.listPeers() });
+      }
+      if (pathname === "/api/collab/follow" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const peer = collab.setFollowTarget(
+          String(body.peerId ?? ""),
+          typeof body.targetPeerId === "string" ? body.targetPeerId : null
+        );
         return sendJson(res, 200, { peer, peers: collab.listPeers() });
       }
       if (pathname === "/api/collab/edit" && req.method === "POST") {
@@ -2375,6 +2390,52 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/collab/leave" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, { left: collab.leavePeer(String(body.peerId ?? "")) });
+      }
+
+      // --- Time-Travel Session DVR ---
+      if (pathname === "/api/dvr/sessions" && req.method === "GET") {
+        return sendJson(res, 200, {
+          activeSessionId: collab.getDvrSessionId(),
+          sessions: listDvrSessions(projectDir),
+        });
+      }
+      if (pathname === "/api/dvr/attach" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const sid = typeof body.sessionId === "string" && body.sessionId.trim() ? body.sessionId.trim() : null;
+        collab.attachDvr(sid);
+        return sendJson(res, 200, { activeSessionId: collab.getDvrSessionId() });
+      }
+      if (pathname === "/api/dvr/record" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const sid = String(body.sessionId ?? collab.getDvrSessionId() ?? "studio-live");
+        const frame = recordDvrFrame(projectDir, sid, {
+          kind: (body.kind as "edit" | "cursor" | "agent_step" | "checkpoint" | "mission" | "follow") ?? "checkpoint",
+          actor: String(body.actor ?? "user"),
+          relPath: typeof body.relPath === "string" ? body.relPath : undefined,
+          line: typeof body.line === "number" ? body.line : undefined,
+          col: typeof body.col === "number" ? body.col : undefined,
+          content: typeof body.content === "string" ? body.content : undefined,
+          summary: String(body.summary ?? "Recorded DVR checkpoint"),
+          meta: typeof body.meta === "object" && body.meta ? (body.meta as Record<string, unknown>) : undefined,
+        });
+        return sendJson(res, 200, { sessionId: sid, frame });
+      }
+      if (pathname === "/api/dvr/scrub" && req.method === "GET") {
+        const sid = urlObj.searchParams.get("sessionId") ?? "";
+        const atParam = urlObj.searchParams.get("at");
+        const at = atParam !== null ? Number(atParam) : undefined;
+        return sendJson(res, 200, scrubDvrSession(projectDir, sid, at));
+      }
+      if (pathname === "/api/dvr/diff" && req.method === "GET") {
+        const sid = urlObj.searchParams.get("sessionId") ?? "";
+        const from = Number(urlObj.searchParams.get("from") ?? 0);
+        const to = Number(urlObj.searchParams.get("to") ?? 0);
+        const relPath = urlObj.searchParams.get("relPath") ?? "";
+        return sendJson(res, 200, diffDvrFrames(projectDir, sid, from, to, relPath));
+      }
+      if (pathname === "/api/dvr/export" && req.method === "GET") {
+        const sid = urlObj.searchParams.get("sessionId") ?? "";
+        return sendJson(res, 200, { sessionId: sid, markdown: exportDvrMarkdown(projectDir, sid) });
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---
