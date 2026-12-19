@@ -18,7 +18,7 @@ function plugin(id: string, name: string, tool: AssistantToolAdapter): AidePlugi
     assistantTools: { [tool.name]: tool } };
 }
 
-async function boundedText(response: Response): Promise<string> {
+export async function boundedText(response: Response, maxBytes = 16384): Promise<string> {
   if (!response.ok) throw new Error("Service returned HTTP " + response.status);
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -29,12 +29,23 @@ async function boundedText(response: Response): Promise<string> {
       const { done, value } = await reader.read();
       if (done) return Buffer.concat(chunks).toString("utf8");
       size += value.length;
-      if (size > 16384) throw new Error("Service response exceeds 16 KiB");
+      if (size > maxBytes) throw new Error(`Service response exceeds ${Math.round(maxBytes / 1024)} KiB`);
       chunks.push(value);
     }
   } finally {
     await reader.cancel();
   }
+}
+
+/** Accepts only an HTTPS origin or a loopback HTTP origin, without credentials or path. */
+export function trustedOrigin(base: string, variable: string): URL {
+  const url = new URL(base);
+  const local = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
+  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
+      !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
+    throw new Error(variable + " must be an HTTPS origin or loopback HTTP origin");
+  }
+  return url;
 }
 
 export function productPlugins(env = process.env): AidePlugin[] {
@@ -50,12 +61,7 @@ export function productPlugins(env = process.env): AidePlugin[] {
         properties: search ? { query: { type: "string", maxLength: 500 } } : {},
         required: search ? ["query"] : [] },
       async execute(_, args) {
-        const url = new URL(base);
-        const local = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
-        if (url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
-            !(url.protocol === "https:" || (local && url.protocol === "http:"))) {
-          throw new Error(prefix + "_URL must be an HTTPS origin or loopback HTTP origin");
-        }
+        const url = trustedOrigin(base, prefix + "_URL");
         url.pathname = route;
         const headers = new Headers();
         const token = env[prefix + "_TOKEN"];

@@ -154,6 +154,7 @@ import {
   exportStoryboardRenderPlan,
   scaffoldPlugin,
   discoverPlugins,
+  pluginPackStatus,
   installPluginFromSource,
   uninstallPlugin,
   loadWebhooksConfig,
@@ -1704,6 +1705,9 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       // --- Plugin SDK & Extension Loader ---
+      if (pathname === "/api/plugins/pack" && req.method === "GET") {
+        return sendJson(res, 200, { pack: pluginPackStatus(projectDir) });
+      }
       if (pathname === "/api/plugins" && req.method === "GET") {
         return sendJson(res, 200, { plugins: discoverPlugins(projectDir) });
       }

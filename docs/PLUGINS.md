@@ -100,6 +100,62 @@ Set only the variables you need before starting AIDE. Each enabled integration r
 
 For example, start the assistant with `AIDE_CHASKI_URL=http://127.0.0.1:8090` in its environment and invoke `chaski_db_stats` with an empty object. Remove the variable and restart to disable it. The integrations use independent origins and credentials.
 
+## Developer plugin pack
+
+Six more plugins ship with AIDE and stay off until you enable them. Each one is independent. Run `aide plugin doctor` (or `GET /api/plugins/pack` in Studio) to see which are enabled and whether their prerequisite is in place. The doctor makes no network request.
+
+| Plugin | Enable with | Tools | Prerequisite |
+|---|---|---|---|
+| Graphify knowledge graph | `AIDE_GRAPHIFY=1`, or `AIDE_GRAPHIFY_GRAPH=<path to graph.json>` | `graphify_status`, `graphify_query`, `graphify_neighbors`, `graphify_path`, `graphify_impact`, `graphify_report` | A graph built by [Graphify](https://github.com/safishamsi/graphify) in `graphify-out/graph.json` or `.graphify/graph.json` |
+| Gitleaks | `AIDE_GITLEAKS=1` | `gitleaks_scan` | `gitleaks` 8.19+ on `PATH`, or `AIDE_GITLEAKS_BIN` |
+| Semgrep | `AIDE_SEMGREP=1` | `semgrep_scan` | `semgrep` on `PATH`, or `AIDE_SEMGREP_BIN` |
+| Trivy | `AIDE_TRIVY=1` | `trivy_scan` | `trivy` on `PATH`, or `AIDE_TRIVY_BIN` |
+| Qdrant | `AIDE_QDRANT_URL=<origin>` | `qdrant_collections`, `qdrant_collection_info` | A Qdrant server; optional `AIDE_QDRANT_TOKEN` is sent as `api-key` |
+| Chroma | `AIDE_CHROMA_URL=<origin>` | `chroma_collections` | A Chroma server with API v2; optional `AIDE_CHROMA_TOKEN`, `AIDE_CHROMA_TENANT`, `AIDE_CHROMA_DATABASE` |
+
+### Graphify
+
+AIDE reads the graph; it does not build it. Build it once in your coding agent and keep it current with Graphify's git hook:
+
+```bash
+pip install graphifyy && graphify install
+# in Claude Code or another supported agent, inside the project:
+/graphify .
+# optional: rebuild the code part of the graph after every commit (no model call)
+graphify hook install
+```
+
+Then start AIDE with `AIDE_GRAPHIFY=1`. The assistant can search the graph (`graphify_query`), list callers and callees (`graphify_neighbors`), explain how two parts connect (`graphify_path`) and estimate the blast radius of a change (`graphify_impact`) before it greps files. Graphify graphs are usually undirected, so `graphify_impact` then counts every neighbour and over-approximates; the result says which mode was used. Graphs above 64 MiB are refused. A relative `AIDE_GRAPHIFY_GRAPH` must stay inside the project.
+
+Graphify's code extraction runs locally. Its document and image extraction calls a model through your coding agent; that happens when you build the graph, never from AIDE.
+
+### Security scanners
+
+The scanners run the local binary with a fixed argument list, without a shell, from the project root, with a timeout (`AIDE_SCANNER_TIMEOUT_MS`, default 180000). Reports go to a private temporary file that is deleted afterwards. The assistant receives a summary: totals by severity and up to 100 findings, most severe first, with rule, file and line. Secret values are never returned: Gitleaks runs with `--redact` and the `Secret` and `Match` fields are dropped; Trivy secret matches are dropped too. The optional `path` argument must be a relative path inside the project.
+
+- **Semgrep rules:** `.semgrep.yml`, `.semgrep.yaml` or `.semgrep/` in the project root when present; otherwise `AIDE_SEMGREP_CONFIG`; otherwise `p/default`. Registry rule packs are downloaded by Semgrep. Metrics are always off.
+- **Trivy:** scans `vuln,misconfig,secret` by default (`AIDE_TRIVY_SCANNERS` changes this). Trivy downloads its vulnerability database on first use; set `AIDE_TRIVY_OFFLINE=1` to add `--skip-db-update --offline-scan` on air-gapped machines with a pre-loaded database.
+
+The scanner tools have category `exec`. To require human approval before each run, add a project policy rule:
+
+```yaml
+# policies/scanners.yaml
+id: scanner-approval
+name: Approve security scans
+rules:
+  - id: approve-scans
+    description: A person approves each scanner run
+    params:
+      require_approval_for_tools: [gitleaks_scan, semgrep_scan, trivy_scan]
+```
+
+### Vector stores
+
+Qdrant and Chroma use the same origin rules as the product integrations above (HTTPS origin or loopback HTTP origin, no redirects, five-second timeout). Responses are capped at 256 KiB. The tools list collections and read counts and vector configuration only. They never write, delete or return stored payloads or embeddings.
+
+### Output handling
+
+Every pack tool passes its output through AIDE's output runtime guards (PII and secret redaction, prompt-injection detection), caps it at 12,000 characters and wraps it in `<untrusted_plugin_output>`. Graph labels, scanner messages and collection metadata come from files and services that the user may not control, so the assistant treats them as data.
 ## Local engineering reports
 
 Enable any subset before starting AIDE. Point each variable at a trusted regular file in a directory controlled by the operator. Remove a variable and restart to disable that tool.
