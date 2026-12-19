@@ -44,7 +44,7 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | Command | Studio API | Description |
 | :--- | :--- | :--- |
 | `aide expose` / `aide a2ui` | `/api/protocols/*`, `/api/a2ui/*` | OpenAPI 3.1, A2A JSON-RPC, AG-UI SSE & Google A2UI v1.0 |
-| `aide plugin init\|list\|load\|install` | `/api/plugins/*` | VS Code/IntelliJ-style Plugin SDK & marketplace |
+| `aide plugin init\|list\|load\|install\|doctor` | `/api/plugins/*` | VS Code/IntelliJ-style Plugin SDK & marketplace |
 | `aide webhook list\|add\|add-inbound\|trigger` | `/api/webhooks/*` | HMAC-SHA256 signed outbound & inbound webhooks |
 | `aide tunnel tools\|list\|add\|start\|stop` | `/api/tunnels/*` | SSH Bastion, AWS SSM, GCP IAP, Kubernetes & Cloudflare DB tunnels |
 | `aide storyboard list\|create\|plugins\|export` | `/api/storyboard/*` | AI Video Storyboards (ComfyUI, Wan 2.2, VoxCPM2, FFmpeg) |

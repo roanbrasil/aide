@@ -157,6 +157,7 @@ import {
   scaffoldPlugin,
   discoverPlugins,
   discoverAndLoadPlugins,
+  pluginPackStatus,
   installPluginFromDir,
   loadWebhooksConfig,
   registerOutboundWebhook,
@@ -2283,7 +2284,21 @@ async function main(): Promise<void> {
       console.log(asJson ? JSON.stringify(installed, null, 2) : `Installed plugin ${installed.manifest.id} into ${installed.dir}`);
       return;
     }
-    throw new Error("Usage: aide plugin <init|list|load|install>");
+    if (sub === "doctor") {
+      const rows = pluginPackStatus(projectDir);
+      if (asJson) console.log(JSON.stringify(rows, null, 2));
+      else {
+        console.log("AIDE plugin pack (enable with environment variables, then restart AIDE):");
+        for (const r of rows) {
+          const state = r.enabled ? (r.ready ? "ON " : "ON!") : "off";
+          console.log(`  [${state}] ${r.name.padEnd(26)} ${r.detail}`);
+          if (!r.enabled) console.log(`        enable: ${r.enableWith}`);
+          else if (!r.ready) console.log(`        enabled but not ready; tools: ${r.tools.join(", ")}`);
+        }
+      }
+      return;
+    }
+    throw new Error("Usage: aide plugin <init|list|load|install|doctor>");
   }
 
   if (cmd === "webhook") {

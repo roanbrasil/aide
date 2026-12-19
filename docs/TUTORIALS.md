@@ -203,6 +203,10 @@ aide plugin list
 aide plugin load
 aide plugin install ./plugins/sample-tool-plugin
 
+# Developer plugin pack: Graphify, Gitleaks, Semgrep, Trivy, Qdrant, Chroma (see docs/PLUGINS.md)
+aide plugin doctor
+AIDE_GRAPHIFY=1 AIDE_GITLEAKS=1 aide studio --project .
+
 aide webhook add ci-alerts --url https://hooks.internal/aide --events eval.failed,deploy.promoted --secret whsec_123
 aide webhook add-inbound github-push --flow escalate-high-value --secret whsec_456
 aide webhook deliveries
