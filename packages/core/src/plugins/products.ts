@@ -1,3 +1,4 @@
+import { artifacts, artifactTool } from "./artifacts.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AidePlugin, AssistantToolAdapter } from "../types.js";
@@ -86,6 +87,10 @@ export function productPlugins(env = process.env): AidePlugin[] {
         return (await readFile(join(root, "patterns", guide + ".md"), "utf8")).slice(0, 8000);
       },
     }));
+  }
+  for (const [id, name, action, description, search] of artifacts) {
+    const path = env["AIDE_" + id.toUpperCase() + "_FILE"];
+    if (path) plugins.push(plugin(id, name, artifactTool(path, action, description, search)));
   }
   return plugins;
 }

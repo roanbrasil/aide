@@ -53,3 +53,42 @@ test("patterns only reads known guides", async t => {
   assert.equal(await tool.execute({}, { guide: "FAILURE-MAP" }), "guide");
   await assert.rejects(tool.execute({}, { guide: "../../etc/passwd" }), /Unknown guide/);
 });
+
+test("Graphify reads the configured graph, refreshes it and limits context", async t => {
+  const root = mkdtempSync(join(tmpdir(), "graphify-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "graph.json");
+  const [plugin] = productPlugins({ AIDE_GRAPHIFY_FILE: path });
+  const tool = plugin.assistantTools.graphify_search;
+  assert.equal(tool.category, "read");
+  const nodes = Array.from({ length: 20 }, (_, id) => ({ id, label: "Client", raw: "private" }));
+  const links = nodes.map(n => ({ source: 0, target: n.id, relation: "calls", confidence: "EXTRACTED" }));
+  writeFileSync(path, JSON.stringify({ nodes, links }));
+  const result = JSON.parse(await tool.execute({}, { query: "CLIENT", path: "/ignored" }));
+  assert.equal(result.matches, 20);
+  assert.equal(result.nodes.length, 5);
+  assert.equal(result.links.length, 10);
+  assert.equal(result.links[0].confidence, "EXTRACTED");
+  assert.ok(!JSON.stringify(result).includes("private"));
+  writeFileSync(path, JSON.stringify({ nodes: [], edges: [] }));
+  assert.equal(JSON.parse(await tool.execute({}, { query: "client" })).matches, 0);
+  for (const query of [" ", "x".repeat(161), 3]) await assert.rejects(tool.execute({}, { query }));
+  writeFileSync(path, "{");
+  await assert.rejects(tool.execute({}, { query: "client" }), /Invalid JSON/);
+  writeFileSync(path, Buffer.alloc(16 * 1024 * 1024 + 1));
+  await assert.rejects(tool.execute({}, { query: "client" }), /16 MiB/);
+});
+
+test("SARIF and CycloneDX are independently configured and expose selected fields", async t => {
+  const root = mkdtempSync(join(tmpdir(), "artifact-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "report.json");
+  const [sarif] = productPlugins({ AIDE_SARIF_FILE: path });
+  const [bom] = productPlugins({ AIDE_CYCLONEDX_FILE: path });
+  writeFileSync(path, JSON.stringify({ runs: [{ results: [{ ruleId: "X1", level: "error", message: { text: "sample" } }] }] }));
+  assert.equal(JSON.parse(await sarif.assistantTools.sarif_findings.execute({}, { query: "ERROR" })).results[0].rule, "X1");
+  const components = bom.assistantTools.cyclonedx_components;
+  await assert.rejects(components.execute({}, { query: "example" }), /CycloneDX/);
+  writeFileSync(path, JSON.stringify({ bomFormat: "CycloneDX", components: [{ name: "example", version: "2" }] }));
+  assert.equal(JSON.parse(await components.execute({}, { query: "example" })).components[0].version, "2");
+});
