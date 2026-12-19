@@ -367,6 +367,7 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 function readBody(req: http.IncomingMessage): Promise<string> {
+  req.setEncoding("utf8");
   return new Promise((resolve, reject) => {
     let data = "";
     req.on("data", (chunk) => {

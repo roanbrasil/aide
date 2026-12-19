@@ -416,3 +416,15 @@ tbody tr.on { background: var(--accent-soft); }
 .git-confirm pre {max-height:45vh;max-width:65vw;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
 .git-confirm button {margin-right:8px}
 @media(max-width:680px){.git-body{grid-template-columns:100%;grid-template-rows:auto minmax(210px,1fr) minmax(150px,1fr);overflow:auto}}
+.git-graph {font:12px/28px var(--mono);white-space:pre;width:max-content}
+.git-graph code {color:var(--accent-2)}
+.git-graph strong {color:var(--accent)}
+.git-graph b {color:var(--warn)}
+.git-graph small {color:var(--dim)}
+.git-graph .btn {margin-left:10px;padding:2px 6px;font-size:11px}
+.git-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.git-sides pre,.git-right details pre {max-height:185px;overflow:auto;background:var(--panel);padding:10px;white-space:pre;font:12px/1.6 var(--mono)}
+.git-sides .btn {margin-bottom:6px}
+.git-right details {margin-top:10px}
+.git-result {display:block;resize:vertical;width:100%;min-height:185px;margin:8px 0;font:13px/1.5 var(--mono);white-space:pre}
+.git-file.git-error {color:var(--err)}

@@ -35,18 +35,29 @@ export function openGit(refresh, dirty, action) {
   function run(action, params, label) {
     return task(async () => {
       if (dirty()) throw new Error("Save editor changes before running Git actions.");
-      await call(action, params);
+      try { await call(action, params); }
+      catch (err) {
+        if (["merge", "pick", "apply", "rebase", "continue"].includes(action)) {
+          await load();
+          if (snapshot.files.some(f => f.conflict)) {
+            show("Conflicts detected. Select a file under Conflicts.", true);
+            return;
+          }
+        }
+        throw err;
+      }
       if (action === "commit") message.value = "";
       if (action === "create") name.value = "";
       await load();
       show(label + " completed.");
-      if (["switch", "pull", "create", "commit"].includes(action)) await refresh();
+      if (["switch", "pull", "create", "commit", "resolve", "merge", "pick", "stash", "apply", "rebase", "continue"].includes(action)) await refresh();
     });
   }
   async function load() {
     const s = snapshot = await call("status");
-    const staged = s.files.filter(f => ![" ", "?"].includes(f.index));
-    const changes = s.files.filter(f => f.work !== " ");
+    const conflicts = s.files.filter(f => f.conflict);
+    const staged = s.files.filter(f => !f.conflict && ![" ", "?"].includes(f.index));
+    const changes = s.files.filter(f => !f.conflict && f.work !== " ");
     const branch = s.current || "Detached HEAD";
     title.textContent = "Git  /  " + branch;
     summary.textContent = s.head.slice(0, 8);
@@ -74,9 +85,66 @@ export function openGit(refresh, dirty, action) {
         label === "Push" ? "primary" : "", { disabled: !s.remote || s.nested || !s.current, title: details, "data-remote": label }));
     }
     function history() {
-      right.replaceChildren(h("h3", {}, "Recent commits"), ...s.history.map(([hash, author, age, subject]) =>
-        h("div", { class: "git-log" }, h("code", {}, hash), h("div", {}, subject, h("small", {}, author + " · " + age)))));
-      if (!s.history.length) right.append("No commits yet.");
+      right.replaceChildren(h("h3", {}, "Branch history"), h("div", { class: "git-graph" },
+        s.graph.map(([lanes, oid, hash, refs, author, age, subject]) =>
+          h("div", {}, h("code", {}, lanes.replaceAll("*", "●")), oid ?
+            [h("strong", {}, hash), h("b", {}, refs || ""), " " + subject, h("small", {}, "  " + author + " · " + age),
+              !s.nested && button("Cherry-pick", () => confirmAction("Cherry-pick", hash + " " + subject + " → " + branch,
+                () => run("pick", { oid }, "Cherry-pick")), "", { disabled: !!s.files.length })] : ""))));
+      if (!s.graph.length) right.append("No commits yet.");
+    }
+    async function resolve(file) {
+      const data = await call("conflict", { file });
+      const result = h("textarea", { class: "git-result", "aria-label": "Merge result", spellcheck: "false", value: data.result });
+      const source = (label, value) => h("div", {},
+        button("Use " + label, () => { result.value = value; result.focus(); }),
+        h("pre", {}, value));
+      right.replaceChildren(h("h3", {}, "Resolve / " + file),
+        h("div", { class: "git-sides" }, source("ours", data.ours), source("theirs", data.theirs)),
+        data.base !== null && h("details", {}, h("summary", {}, "Common base"), h("pre", {}, data.base)),
+        h("h3", {}, "Merge result"), result,
+        button("Save and stage", () => confirmAction("Save resolution", "Replace and stage " + file + "?",
+          () => run("resolve", { file, version: data.version,
+            result: data.result.includes("\r\n") ? result.value.replaceAll("\n", "\r\n") : result.value }, "Resolution")), "primary"));
+      show("Edit the result or use one complete side. Remove all conflict markers before saving.");
+    }
+    if (!s.nested) {
+      const other = s.refs.filter(ref => ref !== s.current);
+      const merge = h("select", { "aria-label": "Merge branch", disabled: !other.length || !!s.files.length },
+        h("option", { value: "" }, "Merge into current…"), other.map(ref => h("option", { value: ref }, ref)));
+      merge.onchange = () => {
+        const target = merge.value;
+        merge.value = "";
+        if (target) confirmAction("Merge", target + " → " + branch, () => run("merge", { branch: target }, "Merge"));
+      };
+      const rebase = h("select", { "aria-label": "Rebase onto", disabled: !s.current || !other.length || !!s.files.length },
+        h("option", { value: "" }, "Rebase onto…"), other.map(ref => h("option", { value: ref }, ref)));
+      rebase.onchange = () => {
+        const target = rebase.value;
+        rebase.value = "";
+        if (target) confirmAction("Rebase", "Rewrite local commits on " + branch + " onto " + target +
+          ". Fetch first to update remote references. Backup branch: aide/backup-" + s.head.slice(0, 12),
+          () => run("rebase", { branch: target }, "Rebase"));
+      };
+      if (s.rebasing) {
+        menu.append(button("Continue rebase", () => confirmAction("Continue", "Continue with the staged resolution?",
+          () => run("continue", {}, "Rebase")), "primary", { disabled: !!conflicts.length }));
+      }
+      menu.append(merge, rebase, button("Stash", () => confirmAction("Stash", "Save tracked changes and restore the worktree. Untracked files stay in place.",
+        () => run("stash", {}, "Stash")), "", { disabled: !s.files.some(f => f.index !== "?") || !!conflicts.length }),
+        button("Apply stash", () => confirmAction("Apply stash", "Apply latest stash " + s.stash.slice(0, 8) + " to " + branch + " and keep it in the stash list.",
+          () => run("apply", { stash: s.stash }, "Apply stash")), "", { disabled: !s.stash || !!s.files.length }));
+    }
+    const github = s.origin.match(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/github\.com\/)([a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+?)(?:\.git)?$/);
+    if (github && !github[1].endsWith("/..") && !github[1].endsWith("/.")) {
+      const repo = "https://github.com/" + github[1];
+      left.append(h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer", href: repo + "/pulls" }, "Pull requests ↗"));
+      if (s.current) left.append(h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer",
+        href: repo + "/compare/" + encodeURIComponent(s.current) + "?expand=1" }, "Compare ↗"));
+    }
+    if (conflicts.length) {
+      left.append(h("h3", {}, "Conflicts · " + conflicts.length));
+      for (const f of conflicts) left.append(button(f.path, () => task(() => resolve(f.path)), "git-file git-error"));
     }
     left.append(button([icon("branch", 14), "History"], history));
     for (const [label, files, cached] of [["Staged", staged, true], ["Changes", changes, false]]) {
@@ -102,7 +170,7 @@ export function openGit(refresh, dirty, action) {
       if (!message.value.trim()) return show("Enter a commit message.", true);
       confirmAction("Commit", branch + "\n" + staged.map(f => f.path).join("\n") + "\n\n" + message.value,
         () => run("commit", { message: message.value }, "Commit"));
-    }, "primary", { disabled: !staged.length || s.outside });
+    }, "primary", { disabled: s.rebasing || !staged.length || s.outside || !!conflicts.length });
     const column = h("div", { class: "git-column" }, left, message, commit);
     body.replaceChildren(menu, column, right);
     history();
