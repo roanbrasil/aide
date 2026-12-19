@@ -341,6 +341,11 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# Time-Travel Session DVR, Colored Remote Cursors & Follow User Mode
+aide dvr list --project .
+aide dvr scrub <sessionId> --at 0 --project .
+aide dvr export <sessionId> --project .
+
 # Mission Control (Claude Code / Codex / Gemini / AIDE-SLM), Auto-Distillation & Container Sandbox
 aide mission drivers
 aide mission run "Write a FastAPI GET /health endpoint" --driver aide-slm

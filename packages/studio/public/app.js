@@ -1828,6 +1828,7 @@ async function init() {
     getEditor: () => editor,
     getActivePath: () => state.active,
     getOpenFile: (p) => state.files.get(p),
+    openFile: (p) => openFile(p),
     onRemoteFileUpdate: (relPath, content) => {
       const f = state.files.get(relPath);
       if (f?.model && f.model.getValue() !== content) {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { resolveInProject } from "../harness/files.js";
+import { recordDvrFrame } from "./session-dvr.js";
 
 export interface CollabPeer {
   peerId: string;
@@ -10,6 +11,9 @@ export interface CollabPeer {
   activeFile?: string;
   cursorLine?: number;
   cursorCol?: number;
+  selectionEndLine?: number;
+  selectionEndCol?: number;
+  followingPeerId?: string | null;
   joinedAt: string;
   lastSeen: string;
 }
@@ -36,6 +40,7 @@ export type CollabEvent =
   | { type: "peer.joined"; peer: CollabPeer; peers: CollabPeer[] }
   | { type: "peer.left"; peerId: string; peers: CollabPeer[] }
   | { type: "cursor.moved"; peer: CollabPeer; peers: CollabPeer[] }
+  | { type: "peer.following"; peerId: string; targetPeerId: string | null; peers: CollabPeer[] }
   | { type: "doc.updated"; relPath: string; content: string; revision: number; peerId: string; peerName: string; merged: boolean };
 
 const PEER_COLORS = ["#4f8cff", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#06b6d4", "#ef4444", "#84cc16"];
@@ -86,9 +91,21 @@ export class CollabWorkspaceSession {
   private readonly revHistory = new Map<string, Map<number, string>>();
   private readonly listeners = new Set<(event: CollabEvent) => void>();
   private colorCursor = 0;
+  private dvrSessionId: string | null = null;
 
   constructor(rootDir: string) {
     this.rootDir = path.resolve(rootDir);
+  }
+
+  /**
+   * Attaches a Session DVR recording ID so edits, cursors, and follow changes are persisted to `.aide/runs/dvr/`.
+   */
+  attachDvr(sessionId: string | null): void {
+    this.dvrSessionId = sessionId ? sessionId.trim() : null;
+  }
+
+  getDvrSessionId(): string | null {
+    return this.dvrSessionId;
   }
 
   subscribe(listener: (event: CollabEvent) => void): () => void {
@@ -136,6 +153,9 @@ export class CollabWorkspaceSession {
   leavePeer(peerId: string): boolean {
     const existed = this.peers.delete(peerId);
     if (existed) {
+      for (const peer of this.peers.values()) {
+        if (peer.followingPeerId === peerId) peer.followingPeerId = null;
+      }
       this.emit({ type: "peer.left", peerId, peers: this.listPeers() });
     }
     return existed;
@@ -143,16 +163,60 @@ export class CollabWorkspaceSession {
 
   updateCursor(
     peerId: string,
-    cursor: { activeFile?: string; cursorLine?: number; cursorCol?: number }
+    cursor: {
+      activeFile?: string;
+      cursorLine?: number;
+      cursorCol?: number;
+      selectionEndLine?: number;
+      selectionEndCol?: number;
+    }
   ): CollabPeer | undefined {
     const peer = this.peers.get(peerId);
     if (!peer) return undefined;
     peer.activeFile = cursor.activeFile ?? peer.activeFile;
     peer.cursorLine = cursor.cursorLine ?? peer.cursorLine;
     peer.cursorCol = cursor.cursorCol ?? peer.cursorCol;
+    peer.selectionEndLine = cursor.selectionEndLine;
+    peer.selectionEndCol = cursor.selectionEndCol;
     peer.lastSeen = new Date().toISOString();
     this.emit({ type: "cursor.moved", peer, peers: this.listPeers() });
+    if (this.dvrSessionId) {
+      recordDvrFrame(this.rootDir, this.dvrSessionId, {
+        kind: "cursor",
+        actor: peer.name,
+        relPath: peer.activeFile,
+        line: peer.cursorLine,
+        col: peer.cursorCol,
+        summary: `${peer.name} moved cursor to ${peer.activeFile ?? "?"}:${peer.cursorLine ?? 1}:${peer.cursorCol ?? 1}`,
+      });
+    }
     return peer;
+  }
+
+  /**
+   * Enables or disables Follow User mode for `peerId`.
+   */
+  setFollowTarget(peerId: string, targetPeerId: string | null): CollabPeer | undefined {
+    const peer = this.peers.get(peerId);
+    if (!peer) return undefined;
+    const validTarget = targetPeerId && targetPeerId !== peerId && this.peers.has(targetPeerId) ? targetPeerId : null;
+    peer.followingPeerId = validTarget;
+    peer.lastSeen = new Date().toISOString();
+    this.emit({ type: "peer.following", peerId, targetPeerId: validTarget, peers: this.listPeers() });
+    if (this.dvrSessionId) {
+      const targetName = validTarget ? this.peers.get(validTarget)?.name ?? validTarget : "none";
+      recordDvrFrame(this.rootDir, this.dvrSessionId, {
+        kind: "follow",
+        actor: peer.name,
+        summary: validTarget ? `${peer.name} started following ${targetName}` : `${peer.name} stopped following`,
+        meta: { targetPeerId: validTarget },
+      });
+    }
+    return peer;
+  }
+
+  getFollowersOf(targetPeerId: string): CollabPeer[] {
+    return [...this.peers.values()].filter((p) => p.followingPeerId === targetPeerId);
   }
 
   openDocument(relPath: string): CollabDocumentState {
@@ -231,6 +295,17 @@ export class CollabWorkspaceSession {
       peerName,
       merged,
     });
+
+    if (this.dvrSessionId) {
+      recordDvrFrame(this.rootDir, this.dvrSessionId, {
+        kind: "edit",
+        actor: peerName,
+        relPath: input.relPath,
+        content: finalContent,
+        summary: `${peerName} edited ${input.relPath} (rev ${nextRev}${merged ? ", merged" : ""})`,
+        meta: { revision: nextRev, merged, conflictLines },
+      });
+    }
 
     return {
       relPath: input.relPath,
