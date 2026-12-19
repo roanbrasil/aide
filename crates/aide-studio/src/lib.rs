@@ -173,11 +173,7 @@ pub fn run_studio_blocking(config: StudioConfig) -> std::io::Result<()> {
     Ok(())
 }
 
-fn handle_connection(
-    mut stream: TcpStream,
-    cfg: &StudioConfig,
-    started_at: Instant,
-) -> std::io::Result<()> {
+fn handle_connection(mut stream: TcpStream, cfg: &StudioConfig, started_at: Instant) -> std::io::Result<()> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let Some(req) = parse_http_request(&mut stream)? else {
         return Ok(());
@@ -335,7 +331,10 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
         let path = entry.path();
         let name = entry.file_name();
         let name_s = name.to_string_lossy();
-        if matches!(name_s.as_ref(), ".git" | "node_modules" | "target" | "dist" | "__pycache__") {
+        if matches!(
+            name_s.as_ref(),
+            ".git" | "node_modules" | "target" | "dist" | "__pycache__"
+        ) {
             continue;
         }
         if path.is_dir() {
@@ -366,7 +365,7 @@ fn parse_http_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequ
     if n == 0 {
         return Ok(None);
     }
-    let parts: Vec<&str> = request_line.trim_end().split_whitespace().collect();
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return Ok(None);
     }
@@ -454,12 +453,7 @@ fn write_json(stream: &mut TcpStream, status: u16, value: &impl Serialize) -> st
     write_response(stream, status, "application/json; charset=utf-8", &body)
 }
 
-fn write_response(
-    stream: &mut TcpStream,
-    status: u16,
-    content_type: &str,
-    body: &[u8],
-) -> std::io::Result<()> {
+fn write_response(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
         204 => "No Content",
