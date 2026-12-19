@@ -345,6 +345,14 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# Rust Stage 2 — Native Rust Studio HTTP Server (#119)
+cargo run -p aide-cli -- studio --project examples/insurance-claims-agent --port 4312 --public packages/studio/public
+
+# A2UI Generative Canvas Widgets (Safe Declarative Agent UI)
+aide a2ui list --project .
+aide a2ui validate surface.json
+aide a2ui extract transcript.md --save --project .
+
 # Time-Travel Session DVR, Colored Remote Cursors & Follow User Mode
 aide dvr list --project .
 aide dvr scrub <sessionId> --at 0 --project .

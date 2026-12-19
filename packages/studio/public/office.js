@@ -1,15 +1,17 @@
 import { api, h, button, toast, icon } from "./ui.js";
+import { renderA2UISurface, extractA2UIClient } from "./a2ui.js";
 
 /**
  * Renders the interactive 2.5D/3D Isometric Agent Office canvas + Mission Control panel
  * for AIDE-SLM, Claude Code, OpenAI Codex CLI, Gemini CLI, and project Squad members.
  */
 export async function missionOfficePage(ctx) {
-  const [{ drivers }, { missions }, distillStats, sandbox] = await Promise.all([
+  const [{ drivers }, { missions }, distillStats, sandbox, { surfaces: a2uiSurfaces }] = await Promise.all([
     api("/api/missions/drivers").catch(() => ({ drivers: [] })),
     api("/api/missions").catch(() => ({ missions: [] })),
     api("/api/distill/stats").catch(() => ({ totalExamples: 0, byDriver: {} })),
     api("/api/sandbox/container-check").catch(() => ({ available: false, engine: null })),
+    api("/api/a2ui/surfaces").catch(() => ({ surfaces: [] })),
   ]);
 
   const canvas = h("canvas", {
@@ -191,16 +193,25 @@ export async function missionOfficePage(ctx) {
         )
       ),
       m.output ? h("pre", { style: "margin:8px 0 0;white-space:pre-wrap;max-height:140px;overflow:auto;font-size:12px;" }, m.output) : null,
+      ...extractA2UIClient(m.output).map((surf) => renderA2UISurface(surf, { onAction: () => ctx.actions.go("mission") })),
       m.error ? h("p", { class: "err small" }, m.error) : null
     )
   );
+
+  const a2uiSection =
+    a2uiSurfaces.length > 0
+      ? [
+          h("h3", { style: "margin-top:16px;" }, `Generative A2UI Surfaces (${a2uiSurfaces.length})`),
+          ...a2uiSurfaces.slice(0, 6).map((s) => renderA2UISurface(s, { onAction: () => ctx.actions.go("mission") })),
+        ]
+      : [];
 
   return [
     h(
       "div",
       { class: "page-head" },
       h("h2", {}, "Mission Control & Agent Office 3D"),
-      h("span", { class: "dim small" }, `Distilled SFT examples: ${distillStats.totalExamples} · Sandbox: ${sandbox.available ? sandbox.version : "not detected"}`)
+      h("span", { class: "dim small" }, `Distilled SFT examples: ${distillStats.totalExamples} · A2UI surfaces: ${a2uiSurfaces.length} · Sandbox: ${sandbox.available ? sandbox.version : "not detected"}`)
     ),
     h(
       "div",
@@ -208,6 +219,7 @@ export async function missionOfficePage(ctx) {
       canvas,
       h("h3", { style: "margin-top:16px;" }, "Launch Multi-Agent Mission (AIDE-SLM / Claude Code / Codex / Gemini)"),
       h("div", { style: "display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;" }, driverSelect, promptInput, launchBtn),
+      ...a2uiSection,
       h("h3", {}, `Recent Missions (${missions.length})`),
       missionCards.length ? h("div", {}, ...missionCards) : h("p", { class: "dim" }, "No missions run yet. Pick a driver above and launch a real task!")
     ),

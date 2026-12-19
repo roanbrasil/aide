@@ -124,6 +124,7 @@ export * from "./governance/finops.js";
 export * from "./devex/workspace-tools.js";
 export * from "./collab/realtime.js";
 export * from "./collab/session-dvr.js";
+export * from "./ui/a2ui.js";
 export * from "./rag/pipeline.js";
 export * from "./debug/debugger.js";
 export * from "./connectors/accounts.js";

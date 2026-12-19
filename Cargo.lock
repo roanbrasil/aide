@@ -30,6 +30,7 @@ name = "aide-cli"
 version = "0.1.0"
 dependencies = [
  "aide-core",
+ "aide-studio",
  "serde",
  "serde_json",
 ]
@@ -44,6 +45,15 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "thiserror",
+]
+
+[[package]]
+name = "aide-studio"
+version = "0.1.0"
+dependencies = [
+ "aide-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

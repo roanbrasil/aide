@@ -12,5 +12,6 @@ path = "src/main.rs"
 
 [dependencies]
 aide-core = { path = "../aide-core" }
+aide-studio = { path = "../aide-studio" }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde = "1"

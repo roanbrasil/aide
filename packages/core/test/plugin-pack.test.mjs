@@ -58,7 +58,7 @@ const unwrap = (text) => {
 test("pack is off by default and each plugin is enabled independently", () => {
   assert.deepEqual(pluginPackPlugins({}), []);
   const ids = (env) => pluginPackPlugins(env).map((p) => p.id);
-  assert.deepEqual(ids({ AIDE_GRAPHIFY: "1" }), ["@aide-ide/plugin-graphify"]);
+  assert.deepEqual(ids({ AIDE_GRAPHIFY: "1" }), ["@aide-ide/plugin-graphify-explorer"]);
   assert.deepEqual(ids({ AIDE_GRAPHIFY: "0" }), []);
   assert.deepEqual(ids({ AIDE_SEMGREP: "true", AIDE_TRIVY: "yes" }), ["@aide-ide/plugin-semgrep", "@aide-ide/plugin-trivy"]);
   assert.deepEqual(ids({ AIDE_QDRANT_URL: "http://127.0.0.1:6333", AIDE_CHROMA_URL: "http://127.0.0.1:8000" }),
@@ -273,4 +273,19 @@ test("doctor reports enablement and readiness without network", (t) => {
   assert.equal(byId.gitleaks.ready, false);
   assert.match(byId.gitleaks.detail, /Install Gitleaks/);
   assert.equal(byId.qdrant.enabled, false);
+});
+
+test("graph explorer and local report can coexist", () => {
+  const saved = { ...process.env };
+  try {
+    process.env.AIDE_GRAPHIFY = "1";
+    process.env.AIDE_GRAPHIFY_FILE = "graph.json";
+    const registry = createDefaultPluginRegistry();
+    for (const name of ["graphify_search", "graphify_query"]) assert.equal(registry.getAssistantTool(name).category, "read");
+  } finally {
+    for (const key of ["AIDE_GRAPHIFY", "AIDE_GRAPHIFY_FILE"]) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
 });

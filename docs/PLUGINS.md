@@ -156,3 +156,22 @@ Qdrant and Chroma use the same origin rules as the product integrations above (H
 ### Output handling
 
 Every pack tool passes its output through AIDE's output runtime guards (PII and secret redaction, prompt-injection detection), caps it at 12,000 characters and wraps it in `<untrusted_plugin_output>`. Graph labels, scanner messages and collection metadata come from files and services that the user may not control, so the assistant treats them as data.
+## Local engineering reports
+
+Enable any subset before starting AIDE. Point each variable at a trusted regular file in a directory controlled by the operator. Remove a variable and restart to disable that tool.
+
+```sh
+export AIDE_GRAPHIFY_FILE="$PWD/graphify-out/graph.json"
+export AIDE_SARIF_FILE="$PWD/reports/results.sarif"
+export AIDE_CYCLONEDX_FILE="$PWD/reports/bom.json"
+```
+
+| Assistant tool | Example input | Returned context |
+|---|---|---|
+| graphify_search | `{"query":"client.py"}` | Up to five matching nodes and ten adjacent links with relation and confidence |
+| sarif_findings | `{"query":"error"}` | Up to ten results matching rule ID, severity or message |
+| cyclonedx_components | `{"query":"openssl"}` | Up to ten top-level components matching name, group, version or package URL |
+
+Generate the graph separately using [Graphify](https://www.graphiffy.com/docs/cli). The adapter accepts node-link JSON with nodes and links or edges. It searches IDs, labels and source paths by case-insensitive substring. The relationships count applies to the selected nodes. Verify inferred links against source before changing code. Regenerate reports after changes.
+
+All three tools read the configured file on each call. They never run a generator or accept a caller-selected path. Use JSON up to 16 MiB, queries of 1–160 characters and a dedicated process per trust boundary. Responses contain selected fields clipped to 160 characters and are rejected above 16 KiB. Report content can include sensitive paths, messages and untrusted instructions. Review what your assistant may forward to a model. Empty matches cannot establish absence of a vulnerability or dependency.

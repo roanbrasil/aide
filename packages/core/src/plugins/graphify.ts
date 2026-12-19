@@ -435,7 +435,7 @@ export function graphifyPlugin(env: NodeJS.ProcessEnv = process.env): AidePlugin
     },
   ];
   return {
-    id: "@aide-ide/plugin-graphify",
+    id: "@aide-ide/plugin-graphify-explorer",
     name: "Graphify Knowledge Graph",
     version: "0.1.0",
     description: "Read-only queries over the Graphify code and document knowledge graph.",
