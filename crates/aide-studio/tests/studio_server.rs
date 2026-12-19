@@ -52,7 +52,7 @@ fn rust_studio_server_serves_health_api_auth_and_static_ui() {
     let health: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(health["status"], "ok");
     assert_eq!(health["engine"], "rust-stage2");
-    assert_eq!(health["version"], "0.8.0");
+    assert_eq!(health["version"], "0.9.0");
 
     // 2. /api/validate requires session token
     let (st_unauth, _) = http_get(addr, "/api/validate", None);

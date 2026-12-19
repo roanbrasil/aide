@@ -191,7 +191,7 @@ fn handle_connection(
         let body = serde_json::to_vec(&HealthResponse {
             status: "ok",
             engine: "rust-stage2",
-            version: "0.8.0",
+            version: "0.9.0",
             uptime_ms: started_at.elapsed().as_millis(),
         })
         .unwrap_or_default();

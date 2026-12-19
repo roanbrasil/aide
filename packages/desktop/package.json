@@ -1,6 +1,6 @@
 {
   "name": "aide-desktop",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "AIDE \u2014 Native Electron Desktop IDE for Forward Deployed Engineers (Community Edition)",
   "homepage": "https://github.com/roanbrasil/aide",
   "author": "Roan Brasil Monteiro <roanbrasil@gmail.com>",

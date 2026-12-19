@@ -118,6 +118,8 @@ export * from "./devex/workspace-tools.js";
 export * from "./collab/realtime.js";
 export * from "./collab/session-dvr.js";
 export * from "./ui/a2ui.js";
+export * from "./ops/swarm-arena.js";
+export * from "./devex/mobile-voice-git.js";
 export * from "./rag/pipeline.js";
 export * from "./debug/debugger.js";
 export * from "./connectors/accounts.js";
