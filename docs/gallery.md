@@ -61,32 +61,80 @@ flowchart LR
 
 ---
 
-## 2. Live AIDE Studio & Desktop Gallery
+## Studio walkthrough
 
-### Build Workspace — Visual Agent Graph & Code Sync
-![AIDE Build Workspace](assets/screenshot-build.png)
+Run `npm run studio` after building the repository. This walkthrough uses the bundled insurance claims project. The screenshots show Studio on the development branch. Older desktop releases may have different controls.
 
-### Board Workspace — Git-First Kanban & Agent Squads
-![AIDE Board Workspace](assets/screenshot-board.png)
+### 1. Check the project on Home
 
-### AI Studio — Video Storyboards & Media Tool Plugins (ComfyUI, Wan 2.2, VoxCPM2)
-![AIDE AI Studio Workspace](assets/screenshot-aistudio.png)
+Select **Home** on the left. Check that the project name is **insurance-claims-agent** and that it lists one agent and two evaluation suites. Choose **Go to Build**.
 
-### Plugins, Webhooks & Cloud Database Tunnels
-![AIDE Plugins Workspace](assets/screenshot-plugins.png)
+![Home showing the sample project and available checks](assets/screenshot-welcome.png)
 
-### Evals, Guardrails, Flows & Code Editor
-<div class="grid" markdown>
+### 2. Follow a claim through Build
 
-![AIDE Evals](assets/screenshot-evaluate.png)
+Select **claims-agent**, then **Run agent**. Enter this initial state and choose **Run**.
 
-![AIDE Validate](assets/screenshot-validate.png)
+```json
+{"policy_id":"POL-20001","claim_type":"auto","amount":12500}
+```
 
-![AIDE Automation Flow](assets/screenshot-flow.png)
+Select **triage**, **lookup_policy**, and **respond** in order. The bottom pane shows the state before and after each step. If the final response looks wrong, find the first step whose output differs from what you expected.
 
-![AIDE Code Editor](assets/screenshot-code.png)
+![Three agent steps with input and output in the Run pane](assets/screenshot-build.png)
 
-</div>
+### 3. Read the handler
 
-### Native Desktop Welcome Screen
-![AIDE Desktop Welcome](assets/screenshot-welcome.png)
+In the Project panel, expand **agents**, select **claims_agent.py**, and choose **Code**. Find the policy lookup handler. Switch to **Split** to see its position in the graph while reading the implementation.
+
+![Python handler in the project editor](assets/screenshot-code.png)
+
+### 4. Test an exception in Evals
+
+Choose **Evals**, select **claims-edge**, and run **Run evals**. Inspect the input and the two assertions. The expected behavior is to withhold approval and keep personal information out of the result. Select **Failed only** to isolate regressions. Return to **All cases** to see passing examples.
+
+![One edge case with both assertions passing](assets/screenshot-evaluate.png)
+
+### 5. Run an escalation flow
+
+Return to **Build**. Under **Canvases**, select **Eval Regression Escalation Flow** and switch to **Visual**. Click **Run flow**. Select a step in the bottom pane to see which condition determined the branch. The flow can also be run with `npm run demo:flow`.
+
+![Escalation flow and its conditional paths](assets/screenshot-flow.png)
+
+### 6. Check policy coverage in Guard
+
+Open **Guard** and choose **Validate all**. Read the status of each check. A skipped check has no result. Use **Check policies** after editing a policy to run that subset again.
+
+![Validation results and individual policy checks](assets/screenshot-validate.png)
+
+### 7. Plan work on Board
+
+Open **Board** and inspect **TASK-002**. Its dependency is **TASK-001**. Claim the first task before starting the dependent audit. Review changes to `.aide/board.yaml` in Git before sharing them.
+
+![Board with two sample tasks and an explicit dependency](assets/screenshot-board.png)
+
+### 8. Plan a short video in AI Studio
+
+Choose **AI Studio** and inspect the media plugin status. Select **+ New Storyboard** and give it a name such as “Claims review”. Add a scene describing a reviewer opening a claim. Review the duration and model choices before exporting the plan. Rendering requires the corresponding tools and models.
+
+![Storyboard controls and media plugin availability](assets/screenshot-aistudio.png)
+
+### 9. Find a plugin
+
+Open **Plugins** and search for `postgres`. Choose **MCP connector** in the category list. Review the description, author, license, and version. **Install** writes files to the active project. Use a disposable project for your first installation and inspect the Git diff before running the connector.
+
+![Marketplace with search, category filters and install controls](assets/screenshot-plugins.png)
+
+For a local extension, choose **+ Create Plugin**, enter `claims-tools`, select the `tool` template and supply a description. Look under **Installed** for project plugins. A catalog entry that adds a policy or a template may only appear in the project files.
+
+### 10. Inspect integrations
+
+Select **Tunnels & webhooks**. Check the detected command-line tools before adding a tunnel. For a local exercise, inspect the empty configuration and leave it unchanged. Registering a webhook requires a real destination or a local test receiver.
+
+![Separate tunnel and webhook settings](assets/screenshot-integrations.png)
+
+### 11. Review the release target
+
+Select **Ship**. Confirm the target and namespace. For this sample, the target is **Meridian Mutual Air-Gapped VPC**. Choose **Pack release** to build the bundle. If a gate fails, review the related evaluation or policy before retrying. Packaging alone does not deploy the agent.
+
+![Ship view with the configured VPC target](assets/screenshot-ship.png)

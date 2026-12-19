@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { ApprovalQueue, type ApprovalRequest } from "../approvals/queue.js";
 import type {
   FlowNode,
   FlowRunResult,
@@ -38,32 +39,120 @@ function evalCondition(expression: string | undefined, context: Record<string, u
   }
 }
 
-/**
- * Executes an n8n-style automation flow step-by-step with full input/output inspection.
- * Supports triggers, actions, conditionals, loops, agent invocations, human approvals, and error handlers.
- */
+export interface FlowRuntime {
+  execute?: (node: FlowNode, input: Record<string, unknown>) => Record<string, unknown>;
+  approve?: (node: FlowNode, input: Record<string, unknown>) => { approved: boolean; approver: string };
+  simulate?: boolean;
+  queueApprovals?: boolean;
+  approvalTimeoutMs?: number;
+}
+
+type PendingNode = { nodeId: string; data: Record<string, unknown> };
+interface Checkpoint {
+  run: FlowRunResult;
+  fingerprint: string;
+  queue: PendingNode[];
+  simulate: boolean;
+  approvalTimeoutMs?: number;
+}
+
+function fingerprint(value: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+// Store the digest separately from the resumable file, in the review record.
+function reviewDigest(project: LoadedAideProject, flow: FlowSpec, runId: string,
+  queue: PendingNode[], steps: FlowStepTrace[], simulate: boolean, timeoutMs?: number): string {
+  return fingerprint({
+    version: 1, flow, runId, queue, steps, simulate, timeoutMs,
+    manifest: project.manifest, policies: project.policies, contracts: project.contracts,
+    hooks: project.hooks, graphs: project.graphs,
+  });
+}
+
+function save(file: string, value: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = file + "." + crypto.randomUUID();
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), { flag: "wx", mode: 0o600 });
+  fs.renameSync(temp, file);
+}
+
 export function runFlow(
   project: LoadedAideProject,
   flowId: string,
-  initialPayload: Record<string, unknown> = {}
+  initialPayload: Record<string, unknown> = {},
+  runtime: FlowRuntime = {}
 ): FlowRunResult {
-  const flow: FlowSpec | undefined = project.flows.find((f) => f.id === flowId);
-  if (!flow) {
-    throw new Error(`Flow "${flowId}" not found in flows/`);
+  if (runtime.approvalTimeoutMs !== undefined &&
+      (!Number.isSafeInteger(runtime.approvalTimeoutMs) || runtime.approvalTimeoutMs <= 0 ||
+       !Number.isFinite(new Date(Date.now() + runtime.approvalTimeoutMs).getTime()))) {
+    throw new Error("Invalid approval timeout");
   }
+  const flow = project.flows.find((f) => f.id === flowId);
+  if (!flow) throw new Error(`Flow "${flowId}" not found in flows/`);
+  const runId = `flow_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+  return executeFlow(project, flow, runId, initialPayload, runtime);
+}
 
-  const runId = `flow_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+/** Resume only the reviewed checkpoint. A new gate always gets its own decision. */
+export function resumeFlow(
+  project: LoadedAideProject,
+  approvalId: string,
+  execute?: FlowRuntime["execute"]
+): FlowRunResult {
+  if (typeof approvalId !== "string" || !/^apr_\d+_[a-f0-9]+$/.test(approvalId)) {
+    throw new Error("Invalid approval ID");
+  }
+  const decision = new ApprovalQueue(project.rootDir).getApproval(approvalId);
+  if (!decision || decision.status === "pending") throw new Error("Approval missing or pending");
+  const file = path.join(project.rootDir, ".aide", "flow-checkpoints", approvalId + ".json");
+  if (!fs.existsSync(file)) throw new Error("Checkpoint missing or already resumed");
+  const checkpoint: Checkpoint = JSON.parse(fs.readFileSync(file, "utf8"));
+  const { run, queue } = checkpoint;
+  const flow = project.flows.find(f => f.id === run.flowId);
+  if (!flow || fingerprint(flow) !== checkpoint.fingerprint) throw new Error("Flow changed since review");
+  if (run.approvalId !== approvalId || run.runId !== decision.runId ||
+      !/^flow_\d+_[a-f0-9]+$/.test(run.runId) || decision.agentId !== flow.id ||
+      decision.nodeId !== queue[0]?.nodeId || run.status !== "waiting_approval" ||
+      !flow.nodes.some(n => n.id === decision.nodeId && n.type === "human_approval")) {
+    throw new Error("Approval does not match checkpoint");
+  }
+  const proposal = decision.proposedOutput as { digest?: string } | null;
+  if (proposal?.digest !== reviewDigest(project, flow, run.runId, queue, run.steps,
+      checkpoint.simulate, checkpoint.approvalTimeoutMs) ||
+      fingerprint(decision.input) !== fingerprint(queue[0].data)) {
+    throw new Error("Review context changed or missing. Request a new approval");
+  }
+  if (decision.expiresAt !== undefined && !(Date.parse(decision.expiresAt) > Date.now())) {
+    throw new Error("Approval expired");
+  }
+  // Atomic claim before side effects. Preserve interrupted claims for manual reconciliation.
+  const claimed = file + ".running";
+  fs.renameSync(file, claimed);
+  const result = executeFlow(project, flow, run.runId, {}, {
+    simulate: checkpoint.simulate, queueApprovals: true, execute, approvalTimeoutMs: checkpoint.approvalTimeoutMs,
+  }, checkpoint, decision);
+  fs.unlinkSync(claimed);
+  return result;
+}
+
+function executeFlow(
+  project: LoadedAideProject, flow: FlowSpec, runId: string,
+  initialPayload: Record<string, unknown>, runtime: FlowRuntime,
+  checkpoint?: Checkpoint, decision?: ApprovalRequest
+): FlowRunResult {
+  const trace = path.join(project.rootDir, ".aide", "runs", runId + ".json");
   const nodeMap = new Map<string, FlowNode>(flow.nodes.map((n) => [n.id, n]));
   const startNode =
     flow.nodes.find((n) => n.type === "trigger") ?? flow.nodes[0];
 
-  const steps: FlowStepTrace[] = [];
-  const queue: Array<{ nodeId: string; data: Record<string, unknown> }> = startNode
+  const steps: FlowStepTrace[] = checkpoint?.run.steps ?? [];
+  const queue: PendingNode[] = checkpoint?.queue ?? (startNode
     ? [{ nodeId: startNode.id, data: { ...initialPayload } }]
-    : [];
-  const visited = new Set<string>();
-  let stepCounter = 0;
-  let failed = false;
+    : []);
+  const visited = new Set(steps.map(step => step.nodeId));
+  let stepCounter = steps.length;
+  let failed = steps.some(step => step.status === "error");
 
   while (queue.length > 0 && stepCounter < 50) {
     const current = queue.shift()!;
@@ -72,6 +161,27 @@ export function runFlow(
 
     const node = nodeMap.get(current.nodeId);
     if (!node) continue;
+
+    if (node.type === "human_approval" && runtime.queueApprovals && !decision) {
+      const pending = [current, ...queue];
+      const digest = reviewDigest(project, flow, runId, pending, steps, !!runtime.simulate, runtime.approvalTimeoutMs);
+      const request = new ApprovalQueue(project.rootDir).requestApproval({
+        runId, nodeId: node.id, agentId: flow.id, reason: node.label,
+        input: current.data, proposedOutput: { flowId: flow.id, simulate: !!runtime.simulate, digest },
+        timeoutMs: runtime.approvalTimeoutMs,
+      });
+      const run: FlowRunResult = {
+        runId, flowId: flow.id, flowName: flow.name, timestamp: new Date().toISOString(),
+        status: "waiting_approval", approvalId: request.id, steps,
+      };
+      const state: Checkpoint = {
+        run, fingerprint: fingerprint(flow), queue: pending, simulate: !!runtime.simulate,
+        approvalTimeoutMs: runtime.approvalTimeoutMs,
+      };
+      save(path.join(project.rootDir, ".aide", "flow-checkpoints", request.id + ".json"), state);
+      save(trace, run);
+      return run;
+    }
 
     stepCounter++;
     const started = Date.now();
@@ -94,24 +204,33 @@ export function runFlow(
       } else if (node.type === "loop") {
         const items = Array.isArray(input[node.itemsPath ?? "items"])
           ? (input[node.itemsPath ?? "items"] as unknown[])
-          : ["case-01", "case-02", "case-03"];
+          : [];
         output = {
           ...input,
           loopCount: items.length,
           processedItems: items,
         };
       } else if (node.type === "action" || node.type === "agent") {
-        output = {
-          ...input,
-          actionExecuted: node.action ?? node.label,
-          result: "ok",
-        };
+        if (runtime.simulate) {
+          output = { ...input, simulatedAction: node.action ?? node.label, result: "simulated" };
+        } else if (!runtime.execute && node.type === "action" && node.action === "log") {
+          // Persist the log in the run trace without forwarding input to stdout.
+          output = { ...input, log: { label: node.label, timestamp: new Date().toISOString() } };
+        } else {
+          if (!runtime.execute) throw new Error("No action executor configured");
+          const result = runtime.execute(node, input);
+          if (!result || typeof result.then === "function") throw new Error("Expected synchronous action output");
+          output = { ...input, ...result };
+        }
       } else if (node.type === "human_approval") {
-        output = {
-          ...input,
-          approvalStatus: "approved_auto_mvp",
-          approver: "fde-lead",
-        };
+        const review = decision
+          ? { approved: decision.status === "approved", approver: decision.reviewer }
+          : runtime.approve?.(node, input);
+        if (review?.approved !== true || !review.approver?.trim()) {
+          throw new Error(decision ? `Approval ${decision.status}` : "Explicit human approval required");
+        }
+        output = { ...input, approvalStatus: "approved", approver: review.approver.trim() };
+        decision = undefined;
       } else if (node.type === "error_handler") {
         output = { ...input, handledError: true };
       }
@@ -121,7 +240,7 @@ export function runFlow(
       failed = true;
     }
 
-    const durationMs = Math.max(1, Date.now() - started + 12);
+    const durationMs = Math.max(1, Date.now() - started);
     steps.push({
       step: stepCounter,
       nodeId: node.id,
@@ -134,6 +253,7 @@ export function runFlow(
       error: errorMsg,
     });
 
+    if (status === "error" && node.type === "human_approval") break;
     const outgoing = flow.edges.filter((e) => e.from === node.id);
     for (const edge of outgoing) {
       if (status === "error") {
@@ -157,17 +277,10 @@ export function runFlow(
     flowId: flow.id,
     flowName: flow.name,
     timestamp: new Date().toISOString(),
-    status: failed ? "failed" : "completed",
+    status: failed || queue.length > 0 ? "failed" : "completed",
     steps,
   };
 
-  const runsDir = path.join(project.rootDir, ".aide", "runs");
-  fs.mkdirSync(runsDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(runsDir, `${runId}.json`),
-    JSON.stringify(result, null, 2),
-    "utf8"
-  );
-
+  save(trace, result);
   return result;
 }
