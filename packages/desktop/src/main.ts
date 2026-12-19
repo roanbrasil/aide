@@ -215,6 +215,16 @@ function buildAppMenu(): void {
       ],
     },
     {
+      label: "Git",
+      submenu: ["Changes and history", "Commit…", "Create branch…", "Switch branch…", "Fetch", "Pull", "Push"].map(label => ({
+        label,
+        click: () => {
+          const win = focusedWindow();
+          if (win && windows.get(win.id)?.dir) win.webContents.send("aide:git-menu", label);
+        },
+      })),
+    },
+    {
       label: "Help",
       submenu: [
         {

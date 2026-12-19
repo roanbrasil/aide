@@ -81,6 +81,14 @@ try {
   assert.equal(await evaluate(studio, "document.querySelector('.tree-row.root .name').textContent"), "insurance-claims-agent");
 
   await waitFor(async () => evaluate(studio, "document.querySelectorAll('#build-bar button').length > 2").catch(() => false), "the Build bar");
+  assert.equal(await evaluate(studio, "typeof window.aideDesktop.onGitMenu"), "function");
+  await evaluate(studio, "[...document.querySelectorAll('#menubar button')].find(b => b.textContent === 'Git').click()");
+  assert.equal(await evaluate(studio, "Array.from(document.querySelectorAll('[role=menuitem]'), b => b.textContent).join('|')"),
+    "Changes and history|Commit…|Create branch…|Switch branch…|Fetch|Pull|Push");
+  await evaluate(studio, "document.querySelector('[role=menuitem]').click()");
+  await waitFor(async () => evaluate(studio, "!!document.querySelector('.git-panel[open]')"), "Git tool window");
+  await evaluate(studio, "document.querySelector('.git-panel').close()");
+
   // 3. Every view keeps the logo and the project tree; files open without errors.
   for (const view of ["Split", "Code", "Visual"]) {
     await evaluate(studio, `[...document.querySelectorAll('#build-bar button')].find((b) => b.textContent.trim() === '${view}').click()`);
