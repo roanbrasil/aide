@@ -62,7 +62,46 @@ function dependencies(data: Row, query: string) {
   return { matches: components.length, components: components.slice(0, 10) };
 }
 
+function sonarIssues(data: Row, query: string) {
+  const issues = rows(data.issues);
+  const results = issues.filter(i => [i.rule, i.severity, i.component, i.status, i.type]
+    .some(v => searchable(v).toLowerCase().includes(query)));
+  return { loaded: issues.length, matches: results.length, issues: results.slice(0, 10).map(i => ({
+    rule: field(i.rule), severity: field(i.severity), component: field(i.component),
+    line: field(i.line), status: field(i.status), type: field(i.type),
+  })) };
+}
+
+function spanDuration(start: unknown, end: unknown) {
+  if (typeof start !== "string" || typeof end !== "string" ||
+      !/^\d{1,20}$/.test(start) || !/^\d{1,20}$/.test(end)) return null;
+  const nanos = BigInt(end) - BigInt(start);
+  return nanos < 0n ? null : Number(nanos) / 1e6;
+}
+
+function traceSpans(data: Row, query: string) {
+  const results: Row[] = [];
+  let matches = 0;
+  for (const resource of rows(data.resourceSpans)) {
+    for (const scope of rows(resource.scopeSpans ?? [])) {
+      for (const span of rows(scope.spans ?? [])) {
+        const code = (span.status as Row)?.code;
+        const status = code === 2 ? "error" : code === 1 ? "ok" : "unset";
+        if (![span.name, span.traceId, span.spanId, status].some(v => searchable(v).toLowerCase().includes(query))) continue;
+        matches++;
+        if (results.length < 10) results.push({
+          traceId: field(span.traceId), spanId: field(span.spanId), name: field(span.name),
+          status, durationMs: spanDuration(span.startTimeUnixNano, span.endTimeUnixNano),
+        });
+      }
+    }
+  }
+  return { matches, spans: results };
+}
+
 export const artifacts = [
+  ["sonarqube", "SonarQube", "sonarqube_issues", "Search a local SonarQube issue page by rule, severity, component, type or status", sonarIssues],
+  ["otel", "OpenTelemetry", "otel_spans", "Search saved OTLP JSON by span name, trace ID, span ID or status", traceSpans],
   ["graphify", "Graphify", "graphify_search", "Search graph symbols, paths and adjacent relationships", graph],
   ["sarif", "SARIF", "sarif_findings", "Find static analysis results by rule, severity or message", findings],
   ["cyclonedx", "CycloneDX", "cyclonedx_components", "Find top-level SBOM components by package, version or group", dependencies],
