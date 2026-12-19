@@ -99,3 +99,23 @@ Set only the variables you need before starting AIDE. Each enabled integration r
 | AIDE_AGENTIC_DESIGN_PATTERNS_DIR | agentic_design_patterns_guide | Trusted repository root. Reads the first 8,000 characters of a selected local guide such as FAILURE-MAP. |
 
 For example, start the assistant with `AIDE_CHASKI_URL=http://127.0.0.1:8090` in its environment and invoke `chaski_db_stats` with an empty object. Remove the variable and restart to disable it. The integrations use independent origins and credentials.
+
+## Local engineering reports
+
+Enable any subset before starting AIDE. Point each variable at a trusted regular file in a directory controlled by the operator. Remove a variable and restart to disable that tool.
+
+```sh
+export AIDE_GRAPHIFY_FILE="$PWD/graphify-out/graph.json"
+export AIDE_SARIF_FILE="$PWD/reports/results.sarif"
+export AIDE_CYCLONEDX_FILE="$PWD/reports/bom.json"
+```
+
+| Assistant tool | Example input | Returned context |
+|---|---|---|
+| graphify_search | `{"query":"client.py"}` | Up to five matching nodes and ten adjacent links with relation and confidence |
+| sarif_findings | `{"query":"error"}` | Up to ten results matching rule ID, severity or message |
+| cyclonedx_components | `{"query":"openssl"}` | Up to ten top-level components matching name, group, version or package URL |
+
+Generate the graph separately using [Graphify](https://www.graphiffy.com/docs/cli). The adapter accepts node-link JSON with nodes and links or edges. It searches IDs, labels and source paths by case-insensitive substring. The relationships count applies to the selected nodes. Verify inferred links against source before changing code. Regenerate reports after changes.
+
+All three tools read the configured file on each call. They never run a generator or accept a caller-selected path. Use JSON up to 16 MiB, queries of 1–160 characters and a dedicated process per trust boundary. Responses contain selected fields clipped to 160 characters and are rejected above 16 KiB. Report content can include sensitive paths, messages and untrusted instructions. Review what your assistant may forward to a model. Empty matches cannot establish absence of a vulnerability or dependency.

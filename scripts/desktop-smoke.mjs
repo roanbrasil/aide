@@ -69,7 +69,7 @@ try {
   const welcome = await waitFor(async () => (await pages()).find((p) => p.url.startsWith("file:")), "the welcome window");
   await waitFor(async () => evaluate(welcome, "document.querySelector('h1')?.textContent").catch(() => null), "the welcome page to render");
   assert.equal(await evaluate(welcome, "document.querySelector('h1').textContent"), "AIDE");
-  assert.ok(await evaluate(welcome, "document.querySelectorAll('.card').length >= 5"), "templates are listed");
+  await waitFor(() => evaluate(welcome, "document.querySelectorAll('.card').length >= 5"), "at least five template cards");
   assert.equal(await evaluate(welcome, "!!document.querySelector('#toolbar')"), false, "no Build/Evals/Guard/Ship before a project is open");
   await waitFor(async () => (await evaluate(welcome, "document.querySelectorAll('.recent').length")) === 1, "the recent project list");
 
