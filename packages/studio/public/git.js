@@ -54,11 +54,12 @@ export function openGit(refresh, dirty) {
     const menu = h("div", { class: "git-actions" });
     const branches = h("select", { "aria-label": "Local branches", disabled: s.nested },
       h("option", { value: "" }, "Switch branch…"),
-      s.refs.filter(ref => ref !== s.current).map(ref => h("option", { value: ref }, ref)));
+      s.refs.filter(ref => ref !== s.current).map(ref => h("option", { value: ref }, ref)),
+      s.tracking.map(ref => h("option", { value: ref }, "origin/" + ref)));
     branches.onchange = () => {
       const target = branches.value;
       branches.value = "";
-      if (target) confirmAction("Switch", branch + " → " + target, () => run("switch", { branch: target }, "Switch"));
+      if (target) confirmAction("Switch", branch + " → " + (s.tracking.includes(target) ? "origin/" : "") + target, () => run("switch", { branch: target }, "Switch"));
     };
     menu.append(branches, name, button("Create branch", () => {
       const target = name.value.trim();

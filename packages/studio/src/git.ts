@@ -33,18 +33,20 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
     const files = entries.filter(f => f.path.startsWith(prefix)).map(f => ({ ...f, path: f.path.slice(prefix.length) }));
     const outside = entries.some(f => !f.path.startsWith(prefix) && f.index !== " " && f.index !== "?");
     const current = (await git("branch", "--show-current")).trim();
-    const refs = (await git("for-each-ref", "--format=%(refname:short)", "refs/heads")).trim().split("\n").filter(Boolean);
+    const refs = (await git("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")).trim().split("\n").filter(Boolean);
+    const tracking = (await git("for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin"))
+      .split("\n").filter(name => name && name !== "HEAD" && !refs.includes(name));
     const head = (await git("rev-parse", "--verify", "HEAD").catch(() => "")).trim();
     const remote = (await git("remote")).split("\n").includes("origin");
     const origin = remote ? await git("remote", "get-url", "--all", "origin") : "";
     const push = remote ? await git("remote", "get-url", "--push", "--all", "origin") : "";
     const staged = await git("ls-files", "--stage", "-z");
-    const revision = createHash("sha256").update(JSON.stringify([head,current,raw,staged,origin,push])).digest("hex");
+    const revision = createHash("sha256").update(JSON.stringify([head,current,raw,staged,origin,push,refs,tracking])).digest("hex");
     const target = (value: string) => value.trim().replace(/(https?:\/\/|ssh:\/\/)[^/\s]*@/gi, "$1").split(/[?#]/)[0];
     if (action === "status") {
       const history = head ? (await git("log", "-40", "--no-color", "--format=%h%x00%an%x00%ar%x00%s", "--", "."))
         .trimEnd().split("\n").map(line => line.split("\0")) : [];
-      return { current, refs, files, outside, revision, history, remote, nested: !!prefix, head,
+      return { current, refs, tracking, files, outside, revision, history, remote, nested: !!prefix, head,
         origin: target(origin), push: target(push) };
     }
     if (request.revision !== revision) throw new Error("Repository changed. Refresh Git before continuing.");
@@ -69,8 +71,10 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
       await git("check-ref-format", "refs/heads/" + branch);
       if (action === "create") await git("switch", "-c", branch);
       else {
-        if (!refs.includes(branch) || raw) throw new Error("Choose a local branch with a clean worktree");
-        await git("switch", "--no-guess", branch);
+        if (raw) throw new Error("Switch requires a clean worktree");
+        if (tracking.includes(branch)) await git("switch", "--track", "-c", branch, "refs/remotes/origin/" + branch);
+        else if (!refs.includes(branch)) throw new Error("Unknown branch");
+        else await git("switch", "--no-guess", branch);
       }
     } else if (action === "fetch" || action === "pull" || action === "push") {
       if (!remote || prefix || !current) throw new Error("Open a branch at the repository root with an origin remote");
