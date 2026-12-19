@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { conflictFile } from "./git-conflict.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
@@ -28,7 +30,7 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
     const prefix = (await git("rev-parse", "--show-prefix")).replace(/\n$/, "");
     const raw = await git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all");
     const entries = raw.split("\0").filter(Boolean).map(line => ({
-      index: line[0], work: line[1], path: line.slice(3),
+      conflict: /^(DD|AU|UD|UA|DU|AA|UU) /.test(line), index: line[0], work: line[1], path: line.slice(3),
     }));
     const files = entries.filter(f => f.path.startsWith(prefix)).map(f => ({ ...f, path: f.path.slice(prefix.length) }));
     const outside = entries.some(f => !f.path.startsWith(prefix) && f.index !== " " && f.index !== "?");
@@ -41,16 +43,76 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
     const origin = remote ? await git("remote", "get-url", "--all", "origin") : "";
     const push = remote ? await git("remote", "get-url", "--push", "--all", "origin") : "";
     const staged = await git("ls-files", "--stage", "-z");
-    const revision = createHash("sha256").update(JSON.stringify([head,current,raw,staged,origin,push,refs,tracking])).digest("hex");
+    const gitDir = (await git("rev-parse", "--absolute-git-dir")).trimEnd();
+    const rebasing = existsSync(path.join(gitDir, "rebase-merge")) || existsSync(path.join(gitDir, "rebase-apply", "rebasing"));
+    const stash = (await git("rev-parse", "--verify", "refs/stash").catch(() => "")).trim();
+    const refState = await git("for-each-ref", "--format=%(objectname)", "refs/heads", "refs/remotes");
+    const revision = createHash("sha256").update(JSON.stringify([head,current,raw,staged,origin,push,refs,tracking,refState,stash,rebasing])).digest("hex");
     const target = (value: string) => value.trim().replace(/(https?:\/\/|ssh:\/\/)[^/\s]*@/gi, "$1").split(/[?#]/)[0];
     if (action === "status") {
       const history = head ? (await git("log", "-40", "--no-color", "--format=%h%x00%an%x00%ar%x00%s", "--", "."))
         .trimEnd().split("\n").map(line => line.split("\0")) : [];
-      return { current, refs, tracking, files, outside, revision, history, remote, nested: !!prefix, head,
+      const graph = head ? (await git("log", "--branches", "--remotes", "HEAD", "--graph", "--decorate=short",
+        "--no-color", "-40", "--format=%x00%H%x00%h%x00%d%x00%an%x00%ar%x00%s", "--", "."))
+        .trimEnd().split("\n").map(line => line.split("\0")) : [];
+      return { graph, rebasing, stash, current, refs, tracking, files, outside, revision, history, remote, nested: !!prefix, head,
         origin: target(origin), push: target(push) };
     }
     if (request.revision !== revision) throw new Error("Repository changed. Refresh Git before continuing.");
     const entry = files.find(f => f.path === file);
+    if (action === "conflict" || action === "resolve") {
+      if (!entry?.conflict || typeof file !== "string" || file.includes("\uFFFD")) throw new Error("Choose a conflicted file");
+      return conflictFile(cwd, file, request, git);
+    }
+    if (entry?.conflict && action !== "diff") throw new Error("Resolve the conflict before staging.");
+    if (action === "rebase" || action === "continue") {
+      if (prefix || !head || entries.some(e => e.conflict)) throw new Error("Resolve conflicts at the repository root first.");
+      if (action === "continue") {
+        if (!rebasing) throw new Error("No rebase in progress.");
+        await git("-c", "core.editor=true", "rebase", "--continue");
+      } else {
+        if (!current || raw || rebasing || typeof branch !== "string" || !refs.includes(branch) || branch === current) {
+          throw new Error("Choose another local branch and start with a clean worktree.");
+        }
+        const base = "refs/heads/" + branch;
+        const range = base + "..HEAD";
+        const [all, local, merges] = await Promise.all([
+          git("rev-list", "--count", range), git("rev-list", "--count", range, "--not", "--remotes"),
+          git("rev-list", "--count", "--merges", range),
+        ]);
+        if (all !== local || merges.trim() !== "0") throw new Error("Rebase only linear commits absent from remote-tracking branches.");
+        const backup = "aide/backup-" + head.slice(0, 12);
+        const existing = (await git("rev-parse", "--verify", "refs/heads/" + backup).catch(() => "")).trim();
+        if (!existing) await git("branch", backup, head);
+        else if (existing !== head) throw new Error("Backup branch already points to a different commit.");
+        await git("rebase", "--no-autostash", "--no-update-refs", base);
+      }
+      return { ok: true };
+    }
+    if (action === "stash" || action === "apply" || action === "merge" || action === "pick") {
+      if (prefix || !current || !head || entries.some(e => e.conflict)) throw new Error("Open a local branch without conflicts at the repository root.");
+      if (action === "stash") {
+        if (!entries.some(e => e.index !== "?")) throw new Error("No tracked changes to stash.");
+        await git("stash", "push", "-m", "AIDE " + current);
+      } else {
+        if (raw) throw new Error("Start with a clean worktree.");
+        if (action === "apply") {
+          if (!stash || stash !== request.stash) throw new Error("Refresh the stash list.");
+          await git("stash", "apply", stash);
+        } else if (action === "merge") {
+          if (typeof branch !== "string" || !refs.includes(branch) || branch === current) throw new Error("Choose another local branch.");
+          await git("merge", "--no-edit", "--no-autostash", "refs/heads/" + branch);
+        } else {
+          const oid = request.oid;
+          if (typeof oid !== "string" || !/^[a-f0-9]{40,64}$/.test(oid) ||
+              !(await git("log", "--branches", "--remotes", "-40", "--format=%H")).split("\n").includes(oid)) {
+            throw new Error("Choose a recent commit.");
+          }
+          await git("cherry-pick", oid);
+        }
+      }
+      return { ok: true };
+    }
     if (action === "diff" || action === "stage" || action === "unstage") {
       if (!entry || typeof file !== "string" || !file || file.includes("\uFFFD")) throw new Error("Choose a changed file");
       if (action === "diff") {
@@ -62,6 +124,8 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
       else if (head) await git("restore", "--staged", "--", file);
       else await git("rm", "--cached", "--", file);
     } else if (action === "commit") {
+      if (rebasing) throw new Error("Use Continue rebase after resolving conflicts.");
+      if (entries.some(e => e.conflict)) throw new Error("Resolve all conflicts before committing.");
       if (outside || !files.some(f => ![" ", "?"].includes(f.index))) throw new Error("Review staged files in the repository root");
       if (typeof message !== "string" || !message.trim() || message.length > 4000) throw new Error("Enter a commit message");
       await git("commit", "-m", message.trim());
