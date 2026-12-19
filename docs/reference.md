@@ -78,7 +78,7 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 
 ### Git in Studio and Desktop
 
-Open a trusted Git project and select **Git** from the toolbar. The panel shows the current branch, recent commits and saved changes. Select a file for a unified diff, use **+** to stage a whole file and **−** to unstage it. Stage new files before reviewing their contents. Review the full staged list, enter a message and confirm **Commit staged**. Commits stay local until **Push**.
+Open a trusted Git project and select **Git** in the menu bar or toolbar. The panel shows the current branch, recent commits and saved changes. Select a file for a unified diff, use **+** to stage a whole file and **−** to unstage it. Stage new files before reviewing their contents. Review the full staged list, enter a message and confirm **Commit staged**. Commits stay local until **Push**.
 
 Use **Create branch** to create and switch, or choose another branch from the selector. **Fetch** updates the remote references. Selecting an origin-only branch creates a local tracking branch. **Pull** accepts only fast-forward updates. **Push** publishes the current branch to its same-named branch on origin and sets upstream. The confirmation shows the destination. No force operations are exposed.
 

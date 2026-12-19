@@ -1586,6 +1586,12 @@ const newProjectDialog = guard(async () => {
   }));
 });
 
+const gitActions = ["Changes and history", "Commit…", "Create branch…", "Switch branch…", "Fetch", "Pull", "Push"];
+function showGit(action) {
+  if (gitActions.includes(action)) openGit(refresh, () => [...state.files.keys()].some(dirty), action);
+}
+window.aideDesktop?.onGitMenu?.(showGit);
+
 const MENUS = {
   File: () => [
     ["New project…", newProjectDialog],
@@ -1602,6 +1608,7 @@ const MENUS = {
   Edit: () => [["Undo", edit("undo"), "Ctrl+Z"], ["Redo", edit("redo"), "Ctrl+Y"], "-", ["Find", edit("actions.find"), "Ctrl+F"], ["Replace", edit("editor.action.startFindReplaceAction"), "Ctrl+H"], ["Format file", formatCurrent, "Shift+Alt+F"], ["New from algorithm…", () => newFromAlgorithm()]],
   View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ...themeItems()],
   Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
+  Git: () => gitActions.map(label => [label, () => showGit(label)]),
   Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
   Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("div", {}, h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment."), h("p", {}, "Daath.ai · Roan Brasil Monteiro · 2026/2027"), h("p", { class: "dim small" }, "Apache-2.0 · github.com/roanbrasil/aide")), actions: button("Close", () => done(true), "primary") }))]],
 };
@@ -1633,7 +1640,7 @@ function renderToolbar() {
       tool("play", "Run (Shift+F10)", runSelected, { class: "tool run", disabled: state.busy })),
     h("span", { class: "spacer" }),
     h("span", { class: "dim small", title: "Network policy from aide.yaml" }, `network: ${mode}`),
-    button([icon("branch", 15), "Git"], () => openGit(refresh, () => [...state.files.keys()].some(dirty)), "", { title: "Git changes, history and branches" }),
+    button([icon("branch", 15), "Git"], () => showGit(gitActions[0]), "", { title: "Git changes, history and branches" }),
     tool("search", "Search commands and files (Ctrl+K)", palette),
     tool("refresh", "Reload from disk", guard(refresh)),
     tool("theme", "Change theme (Ink, Black, White)", toggleTheme)

@@ -1,6 +1,7 @@
 import { h, button, icon, api } from "./ui.js";
 
-export function openGit(refresh, dirty) {
+export function openGit(refresh, dirty, action) {
+  if (document.querySelector(".git-panel[open]")) return;
   const panel = h("dialog", { class: "git-panel", "aria-label": "Git" });
   const notice = h("div", { class: "git-note", role: "status" });
   const body = h("div", { class: "git-body" });
@@ -70,7 +71,7 @@ export function openGit(refresh, dirty) {
       const details = label === "Push" ? branch + " → origin/" + branch + "\n" + s.push :
         label === "Pull" ? "origin/" + branch + " → " + branch + " (fast-forward only)\n" + s.origin : s.origin;
       menu.append(button(label, () => confirmAction(label, details, () => run(label.toLowerCase(), {}, label)),
-        label === "Push" ? "primary" : "", { disabled: !s.remote || s.nested || !s.current, title: details }));
+        label === "Push" ? "primary" : "", { disabled: !s.remote || s.nested || !s.current, title: details, "data-remote": label }));
     }
     function history() {
       right.replaceChildren(h("h3", {}, "Recent commits"), ...s.history.map(([hash, author, age, subject]) =>
@@ -114,5 +115,13 @@ export function openGit(refresh, dirty) {
   panel.onclose = () => panel.remove();
   document.body.append(panel);
   panel.showModal();
-  task(load);
+  task(load).then(() => {
+    if (!snapshot || !panel.open) return;
+    if (action === "Commit…") message.focus();
+    if (action === "Create branch…") name.focus();
+    if (action === "Switch branch…") body.querySelector("select")?.focus();
+    for (const control of body.querySelectorAll("[data-remote]")) {
+      if (control.dataset.remote === action) control.click();
+    }
+  });
 }
