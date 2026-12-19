@@ -269,6 +269,11 @@ import {
   scrubDvrSession,
   diffDvrFrames,
   exportDvrMarkdown,
+  validateA2UISurface,
+  extractA2UIFromText,
+  saveA2UISurface,
+  listA2UISurfaces,
+  submitA2UIAction,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2436,6 +2441,34 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/dvr/export" && req.method === "GET") {
         const sid = urlObj.searchParams.get("sessionId") ?? "";
         return sendJson(res, 200, { sessionId: sid, markdown: exportDvrMarkdown(projectDir, sid) });
+      }
+
+      // --- A2UI Generative Canvas Widgets ---
+      if (pathname === "/api/a2ui/surfaces" && req.method === "GET") {
+        return sendJson(res, 200, { surfaces: listA2UISurfaces(projectDir) });
+      }
+      if (pathname === "/api/a2ui/surfaces" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const check = validateA2UISurface(body);
+        if (!check.valid) return sendJson(res, 400, check);
+        const saved = saveA2UISurface(projectDir, body);
+        return sendJson(res, 200, { surface: saved });
+      }
+      if (pathname === "/api/a2ui/extract" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const extracted = extractA2UIFromText(String(body.text ?? ""));
+        const saved = extracted.surfaces.map((s) => saveA2UISurface(projectDir, s));
+        return sendJson(res, 200, { surfaces: saved, errors: extracted.errors });
+      }
+      if (pathname === "/api/a2ui/action" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const resAction = submitA2UIAction(projectDir, {
+          surfaceId: String(body.surfaceId ?? ""),
+          actionId: String(body.actionId ?? "submit"),
+          actor: typeof body.actor === "string" ? body.actor : undefined,
+          values: typeof body.values === "object" && body.values ? (body.values as Record<string, unknown>) : {},
+        });
+        return sendJson(res, 200, resAction);
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---

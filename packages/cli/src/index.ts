@@ -294,6 +294,10 @@ import {
   listDvrSessions,
   scrubDvrSession,
   exportDvrMarkdown,
+  validateA2UISurface,
+  extractA2UIFromText,
+  saveA2UISurface,
+  listA2UISurfaces,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3534,6 +3538,29 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error("Usage: aide dvr <list | scrub <sessionId> [--at <frame>] | export <sessionId>>");
+  }
+
+  if (cmd === "a2ui") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(listA2UISurfaces(projectDir), null, 2));
+      return;
+    }
+    if (sub === "validate" && positionals[2]) {
+      const raw = JSON.parse(fs.readFileSync(path.resolve(positionals[2]), "utf8"));
+      const res = validateA2UISurface(raw);
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.valid) process.exitCode = 1;
+      return;
+    }
+    if (sub === "extract" && positionals[2]) {
+      const text = fs.readFileSync(path.resolve(positionals[2]), "utf8");
+      const res = extractA2UIFromText(text);
+      const saved = flags.save ? res.surfaces.map((s) => saveA2UISurface(projectDir, s)) : res.surfaces;
+      console.log(JSON.stringify({ surfaces: saved, errors: res.errors }, null, 2));
+      return;
+    }
+    throw new Error("Usage: aide a2ui <list | validate <surface.json> | extract <transcript.md> [--save]>");
   }
 
   if (cmd === "studio") {
