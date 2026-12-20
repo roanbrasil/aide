@@ -1181,6 +1181,42 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         }
       }
 
+      if (pathname === "/api/process/model" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req));
+        if (!body || typeof body.prompt !== "string" || !body.prompt.trim() ||
+            body.prompt.length > 4096 || !body.state || typeof body.state !== "object" ||
+            Array.isArray(body.state) || typeof body.modelId !== "string") {
+          return sendJson(res, 400, { error: "Expected a model ID, prompt and state object" });
+        }
+        const project = loadAideProject(projectDir);
+        const matches = (project.manifest.models ?? []).filter(m => m.id === body.modelId);
+        const model = matches[0];
+        // Pin the reviewed destination. Never fall back to the first project model.
+        if (matches.length !== 1 || !model || model.provider !== body.provider ||
+            model.model !== body.model || (model.endpoint ?? "") !== body.endpoint ||
+            (model.capabilities?.length && !model.capabilities.includes("chat"))) {
+          return sendJson(res, 409, { error: "Model missing, changed or unavailable for chat. Reopen the diagram." });
+        }
+        const state = JSON.stringify(body.state);
+        if (Buffer.byteLength(state) > 128_000) return sendJson(res, 413, { error: "Model input exceeds 128 KB" });
+        try {
+          const result = await chat(project, model, [
+            { role: "system", content: body.prompt },
+            { role: "user", content: state },
+          ]);
+          if (typeof result.content !== "string" || !result.content.trim() || result.toolCalls.length) {
+            return sendJson(res, 502, { error: "Expected a nonempty text response without tool calls" });
+          }
+          return sendJson(res, 200, {
+            modelId: model.id, model: model.model, provider: model.provider,
+            content: result.content, latencyMs: result.latencyMs,
+            inputTokens: result.inputTokens || null, outputTokens: result.outputTokens || null,
+          });
+        } catch {
+          return sendJson(res, 502, { error: "Model call failed. Check provider availability, credentials and network policy." });
+        }
+      }
+
       if (pathname === "/api/agent/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
           agentId?: string;

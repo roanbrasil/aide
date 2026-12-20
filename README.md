@@ -11,6 +11,7 @@ AIDE is a development environment for building and testing AI agents. Open a pro
 [Architecture diagrams and integration boundaries](AGENT_ARCHITECTURE.md)
 
 Model and [test local agent processes](AGENT_ARCHITECTURE.md#interactive-bpmn-test-runs) with the [BPMN process editor](AGENT_ARCHITECTURE.md#bpmn-process-editor) in **File → BPMN process…**.
+Compare [chat model responses](AGENT_ARCHITECTURE.md#compare-chat-models-inside-a-bpmn-test) on the same process state before choosing which output to pass on.
 
 ## Run your first claim
 

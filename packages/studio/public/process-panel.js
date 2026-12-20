@@ -1,7 +1,7 @@
 import { $, api, h } from "./ui.js";
 import { prepareRun, runProcess } from "./process-run.js";
 
-export function installRunner(modeler, agents, status, lock) {
+export function installRunner(modeler, agents, models, status, lock) {
   const canvas = modeler.get("canvas");
   const panel = $("run-panel");
   const trace = $("trace");
@@ -9,6 +9,13 @@ export function installRunner(modeler, agents, status, lock) {
   const show = (text) => {
     $("run-status").textContent = text;
   };
+  const comparisons = $("comparisons");
+  const options = $("model-options");
+  const available = models.filter(
+    (m) =>
+      !["google", "bedrock"].includes(m.provider) &&
+      (!m.capabilities?.length || m.capabilities.includes("chat")),
+  );
   let active;
   function clearMarker() {
     if (active) canvas.removeMarker(active, "process-active");
@@ -33,12 +40,43 @@ export function installRunner(modeler, agents, status, lock) {
       $("run-state").textContent = JSON.stringify(value, null, 2);
       show(title);
     }
-    row.scrollIntoView({ block: "nearest" });
+    if (node.prompt && phase === "Active") {
+      comparisons.replaceChildren(h("h2", {}, "Model responses"));
+      comparisons.hidden = true;
+      panel.scrollTop = 0;
+    } else if (phase === "Model failed" || phase === "Model response") {
+      comparisons.hidden = false;
+      comparisons.append(
+        h(
+          "article",
+          {},
+          h("strong", {}, value.modelId),
+          value.error
+            ? h("p", {}, value.error)
+            : [
+                h("p", {}, value.model + " · " + value.latencyMs + " ms"),
+                h(
+                  "small",
+                  {},
+                  "Tokens · " +
+                    (value.inputTokens ?? "—") +
+                    " in / " +
+                    (value.outputTokens ?? "—") +
+                    " out",
+                ),
+                h("pre", {}, value.content),
+              ],
+        ),
+      );
+      panel.scrollTop = 0;
+    } else row.scrollIntoView({ block: "nearest" });
   }
   function back() {
     clearMarker();
     trace.replaceChildren();
     $("run-state").textContent = "";
+    comparisons.replaceChildren();
+    comparisons.hidden = true;
     panel.hidden = true;
     $("properties").hidden = false;
     lock(false);
@@ -59,8 +97,40 @@ export function installRunner(modeler, agents, status, lock) {
     panel.hidden = false;
     canvas.resized();
     $("setup").hidden = false;
+    panel.scrollTop = 0;
+    const hasModels = plan.tasks.some((n) => n.prompt);
+    options.hidden = !hasModels;
+    options.replaceChildren();
+    if (hasModels) {
+      options.append(
+        h(
+          "strong",
+          {},
+          available.length
+            ? "Select 1–4 chat models"
+            : "Add a supported chat model in Models first.",
+        ),
+      );
+      for (const model of available) {
+        options.append(
+          h(
+            "label",
+            {},
+            h("input", { type: "checkbox", value: model.id }),
+            model.id + " · " + model.model,
+            h(
+              "small",
+              {},
+              model.provider + " · " + (model.endpoint || "provider default"),
+            ),
+          ),
+        );
+      }
+    }
     $("bindings").replaceChildren(
-      ...plan.tasks.map((node) => h("li", {}, node.label + " → " + node.agent)),
+      ...plan.tasks.map((node) =>
+        h("li", {}, node.label + " → " + (node.agent || node.prompt)),
+      ),
     );
     trace.replaceChildren();
     $("run-state").textContent = "";
@@ -79,6 +149,13 @@ export function installRunner(modeler, agents, status, lock) {
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         show("Enter a JSON object.");
+        return;
+      }
+      const selected = [...options.querySelectorAll("input:checked")].map(
+        (box) => available.find((m) => m.id === box.value),
+      );
+      if (hasModels && (!selected.length || selected.length > 4)) {
+        show("Select one to four chat models.");
         return;
       }
       $("setup").hidden = true;
@@ -120,6 +197,18 @@ export function installRunner(modeler, agents, status, lock) {
         });
       try {
         const outcome = await runProcess(plan, input, {
+          models: selected,
+          infer: ({ id, provider, model, endpoint }, prompt, state) => {
+            show("Waiting for " + id + "…");
+            return api("/api/process/model", {
+              modelId: id,
+              provider,
+              model,
+              endpoint: endpoint ?? "",
+              prompt,
+              state,
+            });
+          },
           invoke: (agentId, input) => api("/api/agent/run", { agentId, input }),
           report,
           choose,

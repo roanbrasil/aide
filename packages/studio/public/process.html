@@ -33,6 +33,16 @@
               <option value="">Unassigned</option>
             </select></label
           >
+          <label id="prompt-field" hidden
+            >Or compare model responses<input
+              id="prompt"
+              maxlength="4096"
+              placeholder="Enter a task prompt"
+            /><small
+              >Entering a prompt replaces the agent binding. Select models at
+              test time.</small
+            ></label
+          >
           <button id="convert" hidden>Convert to agent task</button>
         </section>
         <section>
@@ -62,6 +72,7 @@
               page loses the run.
             </p>
             <ul id="bindings"></ul>
+            <div id="model-options" hidden></div>
             <label
               >Initial state (JSON)<textarea
                 id="run-input"
@@ -78,6 +89,7 @@
           </div>
           <div id="run-actions"></div>
         </section>
+        <section id="comparisons" hidden></section>
         <section>
           <h2>Current state</h2>
           <pre id="run-state"></pre>

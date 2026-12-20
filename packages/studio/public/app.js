@@ -1610,7 +1610,7 @@ const editProcess = guard(async (path) => {
   };
   frame.onload = () => {
     if (!frame.contentWindow.loadProcess) { close(); toast("Process editor failed to load", "err"); return; }
-    frame.contentWindow.loadProcess(path, project().manifest.agents.map(a => a.id), close);
+    frame.contentWindow.loadProcess(path, project().manifest.agents.map(a => a.id), close, project().manifest.models ?? []);
   };
   document.body.append(modal);
   modal.showModal();

@@ -28,10 +28,15 @@ export function checkProcess(definitions, agents) {
       );
     if (
       type === "ServiceTask" &&
-      !agents.includes(element.get("aide:agentRef"))
+      (element.get("aide:prompt")?.trim()
+        ? !!element.get("aide:agentRef") ||
+          element.get("aide:prompt").length > 4096
+        : !agents.includes(element.get("aide:agentRef")))
     )
       throw Error(
-        "Choose a project agent for " + (element.name || element.id) + ".",
+        "Choose a project agent or a single model prompt for " +
+          (element.name || element.id) +
+          ".",
       );
     nodes.set(element.id, { element, type, incoming: 0, next: [] });
   }
@@ -59,7 +64,7 @@ export function checkProcess(definitions, agents) {
     const label = element.name || type;
     steps.push(
       type === "ServiceTask"
-        ? label + " → " + element.get("aide:agentRef")
+        ? label + " → " + (element.get("aide:agentRef") || "model comparison")
         : label,
     );
     for (const node of next) if (--node.incoming === 0) queue.push(node);
