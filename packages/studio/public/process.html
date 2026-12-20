@@ -18,11 +18,12 @@
       <strong>Process studio</strong><span id="file"></span>
       <button id="fit">Fit</button><button id="undo">Undo</button
       ><button id="redo">Redo</button> <button id="preview">Check paths</button
+      ><button id="run-process" disabled>Test process</button
       ><button id="save">Save BPMN</button><button id="close">Close</button>
     </header>
     <main>
       <div id="canvas"></div>
-      <aside>
+      <aside id="properties">
         <section>
           <h2>Properties</h2>
           <p id="selection">Select a task to edit it.</p>
@@ -48,6 +49,42 @@
             task. Use the arrow on a selected shape to connect it to the next
             step.
           </p>
+        </section>
+      </aside>
+      <aside id="run-panel" hidden>
+        <section>
+          <h2>Local test</h2>
+          <p id="run-status" role="status"></p>
+          <div id="setup">
+            <p>
+              Only run trusted projects. Agent code can call external services,
+              incur costs or change files. Use synthetic input. Closing this
+              page loses the run.
+            </p>
+            <ul id="bindings"></ul>
+            <label
+              >Initial state (JSON)<textarea
+                id="run-input"
+                rows="6"
+                spellcheck="false"
+              >
+{}</textarea
+              >
+            </label>
+            <label
+              ><input id="step-mode" type="checkbox" /> Pause before each
+              agent</label
+            >
+          </div>
+          <div id="run-actions"></div>
+        </section>
+        <section>
+          <h2>Current state</h2>
+          <pre id="run-state"></pre>
+        </section>
+        <section>
+          <h2>Task trace</h2>
+          <div id="trace"></div>
         </section>
       </aside>
     </main>
