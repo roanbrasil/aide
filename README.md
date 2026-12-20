@@ -8,6 +8,8 @@ AIDE is a development environment for building and testing AI agents. Open a pro
 
 ![AIDE Studio showing a three-step insurance claim run](assets/screenshot-build.png)
 
+[Architecture diagrams and integration boundaries](AGENT_ARCHITECTURE.md)
+
 ## Run your first claim
 
 Use Node.js 20 or later, npm 10 or later, Git, and Python 3 for the sample handlers. Run these commands in a terminal.
