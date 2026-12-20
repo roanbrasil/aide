@@ -10,6 +10,8 @@ AIDE is a development environment for building and testing AI agents. Open a pro
 
 [Architecture diagrams and integration boundaries](AGENT_ARCHITECTURE.md)
 
+Model agent tasks with the [BPMN process editor](AGENT_ARCHITECTURE.md#bpmn-process-editor) in **File → BPMN process…**.
+
 ## Run your first claim
 
 Use Node.js 20 or later, npm 10 or later, Git, and Python 3 for the sample handlers. Run these commands in a terminal.

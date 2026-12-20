@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>BPMN process editor</title>
+    <link rel="stylesheet" href="/bpmn/assets/diagram-js.css" />
+    <link rel="stylesheet" href="/bpmn/assets/bpmn-js.css" />
+    <link
+      rel="stylesheet"
+      href="/bpmn/assets/bpmn-font/css/bpmn-embedded.css"
+    />
+    <link rel="stylesheet" href="/process.css" />
+    <script src="/bpmn/bpmn-modeler.production.min.js"></script>
+    <script type="module" src="/process.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong>Process studio</strong><span id="file"></span>
+      <button id="fit">Fit</button><button id="undo">Undo</button
+      ><button id="redo">Redo</button> <button id="preview">Check paths</button
+      ><button id="save">Save BPMN</button><button id="close">Close</button>
+    </header>
+    <main>
+      <div id="canvas"></div>
+      <aside>
+        <section>
+          <h2>Properties</h2>
+          <p id="selection">Select a task to edit it.</p>
+          <label>Name<input id="name" disabled /></label>
+          <label
+            >Project agent<select id="agent" disabled>
+              <option value="">Unassigned</option>
+            </select></label
+          >
+          <button id="convert" hidden>Convert to agent task</button>
+        </section>
+        <section>
+          <h2>Process check</h2>
+          <p id="result">
+            Check connections and agent bindings without running agents.
+          </p>
+          <ol id="steps"></ol>
+        </section>
+        <section>
+          <h2>Modeling</h2>
+          <p>
+            Drag a task from the palette, select it and convert it to an agent
+            task. Use the arrow on a selected shape to connect it to the next
+            step.
+          </p>
+        </section>
+      </aside>
+    </main>
+    <footer id="status" role="status">Loading diagram…</footer>
+  </body>
+</html>

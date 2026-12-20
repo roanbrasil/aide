@@ -366,6 +366,11 @@ const MONACO_DIR = path.join(
   "min"
 );
 
+const BPMN_DIR = path.join(
+  path.dirname(createRequire(import.meta.url).resolve("bpmn-js/package.json")),
+  "dist"
+);
+
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -562,8 +567,20 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       if (pathname === "/api/file" && req.method === "PUT") {
-        const payload = JSON.parse(await readBody(req)) as { path: string; content: string };
+        const payload = JSON.parse(await readBody(req)) as { path: string; content: string; expected?: string | null };
         const abs = resolveInProject(projectDir, payload.path);
+        if (payload.expected !== undefined) {
+          const exists = fs.existsSync(abs);
+          if (Buffer.byteLength(payload.content) > 2_000_000) return sendJson(res, 413, { error: "Diagram exceeds the editor size limit" });
+          if ((exists ? fs.readFileSync(abs, "utf8") : null) !== payload.expected) {
+            return sendJson(res, 409, { error: "File changed on disk. Reopen the diagram before saving." });
+          }
+          if (!exists) {
+            fs.mkdirSync(path.dirname(abs), { recursive: true });
+            fs.writeFileSync(abs, payload.content, { encoding: "utf8", flag: "wx" });
+            return sendJson(res, 200, { ok: true });
+          }
+        }
         if (fs.existsSync(abs)) snapshotFile(projectDir, payload.path, "before-save");
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, payload.content, "utf8");
@@ -2630,8 +2647,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       // --- Static UI Assets ---
-      if (pathname.startsWith("/monaco/")) {
-        const file = safeResolve(MONACO_DIR, pathname.slice("/monaco/".length));
+      if (pathname.startsWith("/monaco/") || pathname.startsWith("/bpmn/")) {
+        const file = pathname.startsWith("/bpmn/")
+          ? safeResolve(BPMN_DIR, pathname.slice("/bpmn/".length))
+          : safeResolve(MONACO_DIR, pathname.slice("/monaco/".length));
         if (fs.existsSync(file) && fs.statSync(file).isFile()) {
           res.writeHead(200, { "Content-Type": MIME_TYPES[path.extname(file)] ?? "application/octet-stream" });
           fs.createReadStream(file).pipe(res);
