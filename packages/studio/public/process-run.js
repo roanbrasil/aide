@@ -52,6 +52,7 @@ export function prepareRun(definitions, agents) {
   }
   return {
     start,
+    nodes,
     tasks: [...nodes.values()].filter((n) => n.agent || n.prompt),
   };
 }
@@ -59,7 +60,17 @@ export function prepareRun(definitions, agents) {
 export async function runProcess(
   plan,
   input,
-  { invoke, choose, report, step, stopped, models = [], infer },
+  {
+    invoke,
+    choose,
+    report,
+    step,
+    stopped,
+    models = [],
+    infer,
+    resumeId,
+    checkpoint,
+  },
 ) {
   requireState(input);
   if (
@@ -71,8 +82,11 @@ export async function runProcess(
   )
     throw Error("Choose one to four distinct chat models.");
   let state = input;
-  let node = plan.start;
+  let node = resumeId ? plan.nodes.get(resumeId) : plan.start;
+  if (!node) throw Error("Saved step missing from diagram.");
   while (node) {
+    if (stopped()) return "Stopped";
+    if (checkpoint) await checkpoint(node.id, state, "ready");
     if (stopped()) return "Stopped";
     report(node, "Active", state);
     let branch = 0;
@@ -87,6 +101,7 @@ export async function runProcess(
         )) !== 0
       )
         return "Stopped";
+      if (checkpoint) await checkpoint(node.id, state, "dispatching");
       const successes = [];
       for (const model of models) {
         if (stopped()) return "Stopped";
@@ -125,6 +140,8 @@ export async function runProcess(
     } else if (node.agent) {
       if (step && (await choose("Run " + node.agent + "?", ["Run task"])) !== 0)
         return "Stopped";
+      if (stopped()) return "Stopped";
+      if (checkpoint) await checkpoint(node.id, state, "dispatching");
       if (stopped()) return "Stopped";
       const result = await invoke(node.agent, state);
       report(node, result.status, result);

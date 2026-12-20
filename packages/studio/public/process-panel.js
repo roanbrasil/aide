@@ -1,7 +1,15 @@
 import { $, api, h } from "./ui.js";
 import { prepareRun, runProcess } from "./process-run.js";
 
-export function installRunner(modeler, agents, models, status, lock) {
+export function installRunner(
+  modeler,
+  agents,
+  models,
+  status,
+  lock,
+  path,
+  savedXml,
+) {
   const canvas = modeler.get("canvas");
   const panel = $("run-panel");
   const trace = $("trace");
@@ -77,6 +85,7 @@ export function installRunner(modeler, agents, models, status, lock) {
     $("run-state").textContent = "";
     comparisons.replaceChildren();
     comparisons.hidden = true;
+    if ($("run-input").readOnly) $("run-input").value = "{}";
     panel.hidden = true;
     $("properties").hidden = false;
     lock(false);
@@ -84,7 +93,7 @@ export function installRunner(modeler, agents, models, status, lock) {
     canvas.resized();
   }
   $("run-process").disabled = false;
-  $("run-process").onclick = () => {
+  $("run-process").onclick = async () => {
     let plan;
     try {
       plan = prepareRun(modeler.getDefinitions(), agents);
@@ -138,7 +147,84 @@ export function installRunner(modeler, agents, models, status, lock) {
     status("Local test · Uses the current diagram and saved project code.");
     const start = h("button", { id: "start-run" }, "Start run");
     const exit = h("button", { onclick: back }, "Back to editor");
-    controls.replaceChildren(start, exit);
+    const persist = $("persist-run");
+    persist.checked = false;
+    persist.disabled = !savedXml();
+    $("run-input").readOnly = false;
+    const request = (action, fields = {}) =>
+      api("/api/process/checkpoint", { action, path, ...fields });
+    let saved;
+    controls.replaceChildren();
+    try {
+      saved = (await request("read")).checkpoint;
+    } catch (error) {
+      show(error.message);
+      controls.replaceChildren(exit);
+      return;
+    }
+    let revision = saved?.revision ?? null;
+    let phase = saved?.phase;
+    let owner;
+    if (saved) {
+      const uncertain = phase === "dispatching";
+
+      show(
+        uncertain
+          ? "Outcome unknown at " +
+              saved.nodeId +
+              ". Check external effects. Automatic replay is blocked."
+          : "Resume at " +
+              saved.nodeId +
+              " · " +
+              new Date(saved.updated).toLocaleString(),
+      );
+      start.textContent = "Resume run";
+      start.disabled =
+        uncertain || !savedXml() || !plan.nodes.has(saved.nodeId);
+      persist.checked = true;
+      persist.disabled = true;
+      $("run-input").value = JSON.stringify(saved.state, null, 2);
+      $("run-input").readOnly = true;
+      for (const box of options.querySelectorAll("input")) {
+        box.checked = saved.models.includes(box.value);
+        box.disabled = true;
+      }
+      const discard = h("button", {}, "Discard checkpoint");
+      discard.onclick = () => {
+        controls.replaceChildren(
+          h(
+            "button",
+            {
+              onclick: async () => {
+                try {
+                  await request("clear", { revision });
+                  back();
+                } catch (error) {
+                  show(error.message);
+                  controls.replaceChildren(exit);
+                }
+              },
+            },
+            "Confirm discard",
+          ),
+          exit,
+        );
+      };
+      controls.replaceChildren(start, discard, exit);
+    } else controls.replaceChildren(start, exit);
+    const checkpoint = async (nodeId, state, nextPhase) => {
+      const response = await request("write", {
+        xml: savedXml(),
+        revision,
+        owner,
+        checkpoint: { nodeId, state, phase: nextPhase, models: chosenIds },
+      });
+      owner = response.owner;
+      revision = response.checkpoint.revision;
+      phase = nextPhase;
+    };
+    let chosenIds = [];
+
     start.onclick = async () => {
       let input;
       try {
@@ -154,12 +240,18 @@ export function installRunner(modeler, agents, models, status, lock) {
       const selected = [...options.querySelectorAll("input:checked")].map(
         (box) => available.find((m) => m.id === box.value),
       );
+      chosenIds = selected.map((m) => m.id);
+      if (saved && JSON.stringify(chosenIds) !== JSON.stringify(saved.models)) {
+        show("Restore the original models before resuming.");
+        return;
+      }
       if (hasModels && (!selected.length || selected.length > 4)) {
         show("Select one to four chat models.");
         return;
       }
       $("setup").hidden = true;
       let stop = false;
+      let paused = false;
       let pending;
       const cancel = h(
         "button",
@@ -192,12 +284,27 @@ export function installRunner(modeler, agents, models, status, lock) {
                 text,
               ),
             ),
+            persist.checked && phase === "ready"
+              ? h(
+                  "button",
+                  {
+                    onclick: () => {
+                      paused = true;
+                      stop = true;
+                      pending?.(-1);
+                    },
+                  },
+                  "Pause and save",
+                )
+              : null,
             cancel,
           );
         });
       try {
         const outcome = await runProcess(plan, input, {
           models: selected,
+          checkpoint: persist.checked ? checkpoint : undefined,
+          resumeId: saved?.nodeId,
           infer: ({ id, provider, model, endpoint }, prompt, state) => {
             show("Waiting for " + id + "…");
             return api("/api/process/model", {
@@ -215,8 +322,12 @@ export function installRunner(modeler, agents, models, status, lock) {
           step: $("step-mode").checked,
           stopped: () => stop,
         });
-        show(outcome);
-        status(outcome + " · Local test");
+        if (!paused && revision) await request("clear", { revision });
+        const message = paused
+          ? "Paused · Reopen Test process to resume"
+          : outcome;
+        show(message);
+        status(message + " · Local test");
       } catch (error) {
         show("Failed · " + error.message);
         status("Stopped on error. Check effects before retrying.");

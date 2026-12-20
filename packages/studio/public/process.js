@@ -146,14 +146,22 @@ window.loadProcess = async (path, agents, close, models) => {
       ...($("agent").value ? { "aide:prompt": undefined } : {}),
     });
   $("preview").disabled = false;
-  installRunner(modeler, agents, models, status, (locked) => {
-    if (locked && busy) return false;
-    busy = locked;
-    $("canvas").inert = locked;
-    document.querySelector("header").inert = locked;
-    document.querySelector("main").classList.toggle("testing", locked);
-    return true;
-  });
+  installRunner(
+    modeler,
+    agents,
+    models,
+    status,
+    (locked) => {
+      if (locked && busy) return false;
+      busy = locked;
+      $("canvas").inert = locked;
+      document.querySelector("header").inert = locked;
+      document.querySelector("main").classList.toggle("testing", locked);
+      return true;
+    },
+    path,
+    () => (changed ? null : original),
+  );
   $("preview").onclick = () => {
     $("steps").replaceChildren();
     try {

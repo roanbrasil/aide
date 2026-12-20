@@ -1,3 +1,4 @@
+import { processCheckpoint } from "./process-checkpoint.js";
 import { gitPanel } from "./git.js";
 import http from "node:http";
 import crypto from "node:crypto";
@@ -1178,6 +1179,14 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           return sendJson(res, 200, await runHarness(loadAideProject(projectDir), body.messages, body));
         } catch (err) {
           return sendJson(res, 502, { error: describeError(err) });
+        }
+      }
+
+      if (pathname === "/api/process/checkpoint" && req.method === "POST") {
+        try {
+          return sendJson(res, 200, processCheckpoint(projectDir, JSON.parse(await readBody(req))));
+        } catch (error) {
+          return sendJson(res, 409, { error: describeError(error) });
         }
       }
 
