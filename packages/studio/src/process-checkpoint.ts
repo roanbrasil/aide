@@ -11,6 +11,7 @@ type RecordData = {
   nodeId: string;
   state: Record<string, unknown>;
   models: string[];
+  sandbox?: boolean;
   phase: "ready" | "dispatching";
   updated: string;
 };
@@ -41,7 +42,10 @@ export function processCheckpoint(
     path: string;
     revision?: string | null;
     owner?: string;
-    checkpoint?: Pick<RecordData, "state" | "models" | "phase" | "nodeId">;
+    checkpoint?: Pick<
+      RecordData,
+      "state" | "models" | "phase" | "nodeId" | "sandbox"
+    >;
     xml?: string;
   },
 ) {
@@ -91,6 +95,8 @@ export function processCheckpoint(
       typeof c.nodeId !== "string" ||
       !c.nodeId ||
       !["ready", "dispatching"].includes(c.phase) ||
+      (c.sandbox !== undefined && typeof c.sandbox !== "boolean") ||
+      (previous && !!previous.sandbox !== !!c.sandbox) ||
       !Array.isArray(c.models) ||
       c.models.length > 4 ||
       !c.models.every((m) => typeof m === "string") ||
@@ -118,6 +124,7 @@ export function processCheckpoint(
       phase: c.phase,
       state: c.state,
       models: c.models,
+      sandbox: !!c.sandbox,
       updated: new Date().toISOString(),
     };
     const text = JSON.stringify(checkpoint);

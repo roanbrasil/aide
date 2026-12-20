@@ -139,6 +139,8 @@ sequenceDiagram
             end
             Editor->>API: POST /api/agent/run with agent ID and state
             API->>Agent: Run saved handlers
+            Agent-->>API: stderr chunks
+            API-->>Editor: Live log frames
             Agent-->>API: Graph result and logs
             API-->>Editor: State or failure
         else Human task
@@ -160,7 +162,7 @@ sequenceDiagram
   The operator chooses even when an outgoing edge is marked as the default.
   Service tasks pass the entire returned JSON object to the next step.
 - The [panel](packages/studio/public/process-panel.js) highlights the current
-  task before dispatch. Agent graph logs arrive when the task returns. Use
+  task before dispatch. Agent logs stream during the task. Graph steps arrive at completion. Use
   synthetic data because trace details can include sensitive input or output.
   Returning to the editor clears the visible trace.
 - A failed request halts the run. Stop waits for any active call. Neither
@@ -281,3 +283,50 @@ If a crash leaves a matching `.json.lock` directory, stop all Studio
 sessions, reconcile external effects and inspect the JSON and pending
 write before removing only the stale lock directory. Reopen the panel
 to check the last committed step.
+
+## Agentic Sandbox and live logs
+
+In **Test process**, select **Agentic Sandbox · Docker** before starting.
+The choice applies to agent tasks for this run and survives checkpoint
+recovery. Host execution remains the default. Use trusted projects only.
+Model comparisons still use Studio's configured providers outside Docker.
+
+```mermaid
+flowchart LR
+    Panel[BPMN test] --> API[Authenticated agent run]
+    API --> Mode{Sandbox enabled?}
+    Mode -->|Yes| Stage[Copy runner and entry file]
+    Stage --> Docker[Offline Docker container]
+    Mode -->|No| Host[Host process]
+    Docker --> Stream[Logs and final result]
+    Host --> Stream
+    Stream -->|NDJSON| Panel
+```
+
+Use a trusted local Linux Docker daemon and preinstall the matching image.
+The runner never pulls an image or retries a Docker failure on the host.
+
+```sh
+docker pull python:3.12-slim
+docker pull node:22.12.0-bookworm-slim
+npm run build
+node scripts/agent-sandbox-test.mjs
+```
+
+Each invocation receives JSON on stdin and a read-only copy of the entry
+file and runner. Sibling imports and project dependencies are unavailable.
+TypeScript uses the runner's limited fallback syntax support. The temporary
+workspace is removed when the client exits normally. Check for leftover
+aide-agent- containers and staging directories after a Studio crash.
+
+The container runs as UID 65534 with all capabilities dropped. The image's
+setpriv enables no-new-privileges before launching the interpreter. Network
+mode is none. Limits are one CPU, 512 MiB, 64 processes, 32 MiB temporary
+storage and a 30 second client timeout with best-effort container removal.
+This mode shares the Docker host kernel. Keep secrets out of input and logs.
+
+POST /api/agent/run accepts boolean sandbox and stream flags. Streaming sends
+the first 20,000 characters of stderr as log frames and one result or error
+frame. The final result retains the last 20,000 characters. Output above
+four million UTF-16 code units stops the runner. A disconnect does not
+cancel work. Check effects before retrying.

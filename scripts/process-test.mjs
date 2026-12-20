@@ -348,6 +348,11 @@ try {
   await exchange("write", { ...create, xml: "stale" }, 409);
   const saved = await exchange("write", create);
   const revision = saved.checkpoint.revision;
+  await exchange(
+    "write",
+    { ...create, revision, checkpoint: { ...checkpoint, sandbox: true } },
+    409,
+  );
   await exchange("write", create, 409);
   const entry = join(root, "agents/claims_agent.py");
   const code = readFileSync(entry, "utf8");
@@ -497,6 +502,37 @@ try {
     assert.equal(response.status, 200);
     return response.json();
   }
+  const streamRequest = (sandbox) =>
+    fetch(origin + "/api/agent/run", {
+      method: "POST",
+      headers: {
+        "X-Aide-Token": hash.slice(7),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ stream: true, sandbox, input: { amount: 1 } }),
+    });
+  assert.equal((await streamRequest("false")).status, 400);
+  writeFileSync(
+    entry,
+    code.replace(
+      "    claim_type =",
+      '    print("triage ready")\n    claim_type =',
+    ),
+  );
+  const streamResponse = await streamRequest(false);
+  const frames = (await streamResponse.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.equal(frames.at(-1).result.status, "completed");
+  assert.match(
+    frames
+      .slice(0, -1)
+      .map((frame) => frame.log)
+      .join(""),
+    /triage ready/,
+  );
+  writeFileSync(entry, code);
   let result;
   const live = {
     ...hooks,
