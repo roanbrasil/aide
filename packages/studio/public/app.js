@@ -856,6 +856,7 @@ function treeRows(nodes, depth) {
         onclick: guard(async () => {
           state.selected = node;
           if (node.type === "dir") state.expanded[open ? "delete" : "add"](node.path);
+          else if (node.path.endsWith(".bpmn")) await editProcess(node.path);
           else await openFile(node.path);
           renderLeft();
         }),
@@ -1592,9 +1593,33 @@ function showGit(action) {
 }
 window.aideDesktop?.onGitMenu?.(showGit);
 
+const editProcess = guard(async (path) => {
+  if (!path) {
+    path = await ask("New BPMN process", "Project file", "processes/review.bpmn");
+    if (!path) return;
+    if (!path.endsWith(".bpmn")) path += ".bpmn";
+  }
+  if (dirty(path)) throw new Error("Save the XML tab before opening the process editor.");
+  const frame = h("iframe", { title: "BPMN process editor", src: "/process.html", style: "width:100%;height:100%;border:0" });
+  const modal = h("dialog", { id: "process-editor", style: "margin:auto;width:96vw;height:94vh;max-width:none;max-height:none;padding:0;border:0;border-radius:12px" }, frame);
+  modal.oncancel = (event) => event.preventDefault();
+  const close = () => {
+    modal.close();
+    modal.remove();
+    guard(refresh)();
+  };
+  frame.onload = () => {
+    if (!frame.contentWindow.loadProcess) { close(); toast("Process editor failed to load", "err"); return; }
+    frame.contentWindow.loadProcess(path, project().manifest.agents.map(a => a.id), close);
+  };
+  document.body.append(modal);
+  modal.showModal();
+});
+
 const MENUS = {
   File: () => [
     ["New project…", newProjectDialog],
+    ["BPMN process…", () => editProcess()],
     ...(window.aideDesktop ? [["Open project…", () => window.aideDesktop.openProject(), "Ctrl+O"], "-"] : []),
     ["New file…", () => newEntry("newFile")],
     ["New folder…", () => newEntry("newFolder")],
@@ -1724,6 +1749,7 @@ function palette() {
     ["Toolchain (Python and Rust)", "Tools", showToolchain],
     ...Object.entries(WORKSPACES).map(([id, [, label]]) => [`Go to ${label}`, "View", () => go(id)]),
     ["Open agent graph", "View", () => openView(GRAPH)],
+    ["Open or create BPMN process", "View", () => editProcess()],
     ["Open flow canvas", "View", () => openView(FLOW)],
     ["Add model", "Tools", () => editModel()],
     ["Check connections", "Tools", () => { state.right = "connections"; renderRail(); return checkConnections(); }],

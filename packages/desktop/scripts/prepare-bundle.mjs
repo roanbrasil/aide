@@ -40,4 +40,10 @@ const monaco = path.join(repoRoot, "node_modules/monaco-editor");
 fs.cpSync(path.join(monaco, "min"), path.join(vendorDir, "node_modules/monaco-editor/min"), { recursive: true });
 fs.copyFileSync(path.join(monaco, "package.json"), path.join(vendorDir, "node_modules/monaco-editor/package.json"));
 
+const bpmn = path.join(repoRoot, "node_modules/bpmn-js");
+const modeler = path.join(vendorDir, "node_modules/bpmn-js");
+for (const asset of ["dist/assets", "dist/bpmn-modeler.production.min.js", "package.json", "LICENSE"]) {
+  fs.cpSync(path.join(bpmn, asset), path.join(modeler, asset), { recursive: true });
+}
+
 console.log("Prepared self-contained desktop vendor bundle at", vendorDir);
