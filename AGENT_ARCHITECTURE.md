@@ -44,7 +44,7 @@ sequenceDiagram
     end
 ```
 
-See the [Git panel](packages/studio/public/git.js), [operation guards](packages/studio/src/git.ts) and [conflict handler](packages/studio/src/git-conflict.ts). Resolve unsupported binary and deletion conflicts with external Git. BPMN execution and live remote breakpoints remain design proposals.
+See the [Git panel](packages/studio/public/git.js), [operation guards](packages/studio/src/git.ts) and [conflict handler](packages/studio/src/git-conflict.ts). Resolve unsupported binary and deletion conflicts with external Git. Local BPMN tests are described below. Live remote breakpoints remain a design proposal.
 
 ## Proposed interoperability
 
@@ -106,3 +106,67 @@ This check does not evaluate conditions, simulate human approvals, call
 models or deploy agents. Existing automation runs use the separate YAML flow
 engine. The editor uses the locally packaged [bpmn-js](https://bpmn.io/toolkit/bpmn-js/)
 modeler and retains its watermark and license.
+
+## Interactive BPMN test runs
+
+Open **File → BPMN process…** in the insurance project. Accept
+`processes/review.bpmn` and click **Test process**. Review the project agent
+IDs and enter this synthetic initial state.
+
+```json
+{"policy_id":"POL-20001","claim_type":"auto","amount":12500}
+```
+
+Enable **Pause before each agent**, click **Start run**, then **Run task**.
+The Python example computes a high priority and returns
+`approved_for_review` without a hosted model. Inspect **Current state** and
+expand **Task trace** for graph steps and captured logs. Choose **Approve**
+to continue, **Reject** to terminate or **Stop run** to stop scheduling work.
+The approval is a local test decision by the operator of this Studio session.
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Editor as BPMN test panel
+    participant API as Studio session
+    participant Agent as Local agent graph
+    Operator->>Editor: Review task bindings and start with JSON
+    loop Until end, rejection, error or stop
+        alt Bound service task
+            opt Step mode
+                Editor->>Operator: Pause before dispatch
+                Operator->>Editor: Run task
+            end
+            Editor->>API: POST /api/agent/run with agent ID and state
+            API->>Agent: Run saved handlers
+            Agent-->>API: Graph result and logs
+            API-->>Editor: State or failure
+        else Human task
+            Operator->>Editor: Approve or reject
+        else Exclusive split
+            Operator->>Editor: Choose one outgoing path
+        end
+    end
+    Editor-->>Operator: Terminal status and trace
+```
+
+- [Preparation](packages/studio/public/process-run.js) checks all branches and
+  snapshots the current drawing, including unsaved edits. The browser holds
+  execution state. The Studio server loads saved project code at each call.
+  Use a trusted, stable working tree. The local runner can have real external
+  effects and incur charges. The diagram's deployment flag does not isolate code.
+- One token follows one path. Exclusive splits require an explicit selection.
+  Conditional expressions, loops and parallel execution are unsupported.
+  The operator chooses even when an outgoing edge is marked as the default.
+  Service tasks pass the entire returned JSON object to the next step.
+- The [panel](packages/studio/public/process-panel.js) highlights the current
+  task before dispatch. Agent graph logs arrive when the task returns. Use
+  synthetic data because trace details can include sensitive input or output.
+  Returning to the editor clears the visible trace.
+- A failed request halts the run. Stop waits for any active call. Neither
+  action reverses earlier effects. Reloading loses progress and can leave a
+  running agent on the server. Check external effects before starting over.
+  There is no automatic retry, durable workflow or remote deployment.
+- Run `npm run build && node scripts/process-test.mjs` to exercise structural
+  checks, branch choice, state handoff, rejection, stop, guarded file writes
+  and the local Python agent success and failure paths.

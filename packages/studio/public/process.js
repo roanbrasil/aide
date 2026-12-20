@@ -1,3 +1,4 @@
+import { installRunner } from "./process-panel.js";
 import { $, api, h } from "./ui.js";
 import { checkProcess } from "./process-check.js";
 
@@ -55,7 +56,7 @@ window.loadProcess = async (path, agents, close) => {
   };
   $("close").onclick = discard;
   window.addEventListener("beforeunload", (event) => {
-    if (changed) event.preventDefault();
+    if (changed || busy) event.preventDefault();
   });
   $("save").disabled = true;
   $("preview").disabled = true;
@@ -130,6 +131,14 @@ window.loadProcess = async (path, agents, close) => {
       "aide:agentRef": $("agent").value || undefined,
     });
   $("preview").disabled = false;
+  installRunner(modeler, agents, status, (locked) => {
+    if (locked && busy) return false;
+    busy = locked;
+    $("canvas").inert = locked;
+    document.querySelector("header").inert = locked;
+    document.querySelector("main").classList.toggle("testing", locked);
+    return true;
+  });
   $("preview").onclick = () => {
     $("steps").replaceChildren();
     try {

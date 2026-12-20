@@ -105,3 +105,62 @@ footer {
   max-height: 110px;
   overflow: auto;
 }
+main.testing {
+  grid-template-columns: minmax(0, 1fr) min(48vw, 410px);
+}
+#run-panel textarea,
+#run-panel pre {
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #10151e;
+  border: 1px solid #354158;
+  padding: 10px;
+  color: #cce2fa;
+  border-radius: 7px;
+  width: 100%;
+  max-height: 220px;
+  overflow: auto;
+}
+#run-panel textarea {
+  display: block;
+  resize: vertical;
+}
+#step-mode {
+  display: inline;
+  width: auto;
+  accent-color: #2dd4bf;
+}
+#run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#run-actions button:first-child,
+#run-process {
+  background: #2dd4bf;
+  color: #06201c;
+  font-weight: bold;
+}
+#run-status {
+  font-weight: 600;
+  color: #fff;
+}
+#trace summary {
+  cursor: pointer;
+  margin-top: 10px;
+}
+#run-panel section:first-child {
+  position: sticky;
+  top: 0;
+  background: #171b23;
+  max-height: 70vh;
+  overflow: auto;
+}
+.process-active .djs-visual > :first-child {
+  stroke: #6847d8 !important;
+  stroke-width: 4px !important;
+  fill: #e7e1ff !important;
+}
