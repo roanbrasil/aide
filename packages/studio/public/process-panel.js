@@ -162,6 +162,9 @@ export function installRunner(
       controls.replaceChildren(exit);
       return;
     }
+    const sandbox = $("agent-sandbox");
+    sandbox.checked = saved?.sandbox ?? false;
+    sandbox.disabled = !!saved;
     let revision = saved?.revision ?? null;
     let phase = saved?.phase;
     let owner;
@@ -217,7 +220,13 @@ export function installRunner(
         xml: savedXml(),
         revision,
         owner,
-        checkpoint: { nodeId, state, phase: nextPhase, models: chosenIds },
+        checkpoint: {
+          nodeId,
+          state,
+          phase: nextPhase,
+          models: chosenIds,
+          sandbox: sandbox.checked,
+        },
       });
       owner = response.owner;
       revision = response.checkpoint.revision;
@@ -316,7 +325,8 @@ export function installRunner(
               state,
             });
           },
-          invoke: (agentId, input) => api("/api/agent/run", { agentId, input }),
+          invoke: (agentId, input) =>
+            streamAgent(trace, agentId, input, sandbox.checked),
           report,
           choose,
           step: $("step-mode").checked,
@@ -336,4 +346,47 @@ export function installRunner(
       }
     };
   };
+}
+
+async function streamAgent(trace, agentId, input, sandbox) {
+  const response = await fetch("/api/agent/run", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Aide-Token": sessionStorage.getItem("aide.token") ?? "",
+    },
+    body: JSON.stringify({ agentId, input, sandbox, stream: true }),
+  });
+  if (!response.ok)
+    throw Error((await response.json()).error || "Agent request failed");
+  const lines = h("pre", {});
+  trace.append(
+    h(
+      "details",
+      { open: true },
+      h(
+        "summary",
+        {},
+        agentId + (sandbox ? " · Docker" : " · Host") + " · Live logs",
+      ),
+      lines,
+    ),
+  );
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done)
+      throw Error(
+        "Agent stream ended without a result. Check external effects.",
+      );
+    const frames = (pending + value).split("\n");
+    pending = frames.pop();
+    for (const line of frames) {
+      const frame = JSON.parse(line);
+      if (frame.error) throw Error(frame.error);
+      if (frame.result) return frame.result;
+      lines.textContent += frame.log;
+    }
+  }
 }

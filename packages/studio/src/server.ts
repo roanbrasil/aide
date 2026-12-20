@@ -1230,8 +1230,27 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const body = JSON.parse((await readBody(req)) || "{}") as {
           agentId?: string;
           input?: Record<string, unknown>;
+          sandbox?: boolean;
+          stream?: boolean;
         };
-        return sendJson(res, 200, await runAgentGraph(loadAideProject(projectDir), body.agentId, body.input ?? {}));
+        if (body.sandbox !== undefined && typeof body.sandbox !== "boolean")
+          return sendJson(res, 400, { error: "Invalid sandbox option" });
+        const project = loadAideProject(projectDir);
+        const send = (frame: unknown) => {
+          if (!res.destroyed) res.write(JSON.stringify(frame) + "\n");
+        };
+        const run = runAgentGraph(project, body.agentId, body.input ?? {}, 30_000, {
+          sandbox: body.sandbox,
+          onLog: body.stream ? (log) => send({ log }) : undefined,
+        });
+        if (!body.stream) return sendJson(res, 200, await run);
+        res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+        try {
+          send({ result: await run });
+        } catch (err) {
+          send({ error: String(err) });
+        }
+        return res.end();
       }
 
       if (pathname === "/api/graph" && req.method === "PUT") {
