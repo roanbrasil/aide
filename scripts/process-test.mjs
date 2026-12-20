@@ -320,6 +320,104 @@ const { server, url } = await startStudioServer({
 });
 try {
   const { origin, hash } = new URL(url);
+  const diagram = "processes/review.bpmn";
+  const xml = readFileSync(join(root, diagram), "utf8");
+  const checkpoint = {
+    nodeId: "Review",
+    phase: "ready",
+    models: [],
+    state: { count: 1 },
+  };
+  async function exchange(
+    action,
+    fields = {},
+    expected = 200,
+    token = hash.slice(7),
+  ) {
+    const response = await fetch(origin + "/api/process/checkpoint", {
+      method: "POST",
+      headers: { "X-Aide-Token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, path: diagram, ...fields }),
+    });
+    if (expected !== null) assert.equal(response.status, expected);
+    return { status: response.status, ...(await response.json()) };
+  }
+  await exchange("read", {}, 401, "");
+  await exchange("read", { path: "../outside.bpmn" }, 409);
+  const create = { revision: null, checkpoint, xml };
+  await exchange("write", { ...create, xml: "stale" }, 409);
+  const saved = await exchange("write", create);
+  const revision = saved.checkpoint.revision;
+  await exchange("write", create, 409);
+  const entry = join(root, "agents/claims_agent.py");
+  const code = readFileSync(entry, "utf8");
+  writeFileSync(entry, code + "\n# changed\n");
+  await exchange("write", { ...create, revision }, 409);
+  writeFileSync(entry, code);
+  const race = await Promise.all(
+    [0, 1].map(() =>
+      exchange(
+        "write",
+        {
+          ...create,
+          revision,
+          checkpoint: { ...checkpoint, phase: "dispatching" },
+        },
+        null,
+      ),
+    ),
+  );
+  assert.deepEqual(race.map((x) => x.status).sort(), [200, 409]);
+  const winner = race.find((x) => x.status === 200);
+  const snapshot = await exchange("read");
+  assert.equal(snapshot.owner, undefined);
+  assert.equal(snapshot.checkpoint.phase, "dispatching");
+  const update = { ...create, revision: winner.checkpoint.revision };
+  await exchange("write", update, 409);
+  const ready = await exchange("write", { ...update, owner: winner.owner });
+  await exchange("clear", { revision }, 409);
+  const resumePlan = prepareRun(
+    graph(
+      start,
+      service,
+      node("Review", "UserTask"),
+      end,
+      flow(start, service),
+      flow(service, node("Review", "UserTask")),
+      flow(node("Review", "UserTask"), end),
+    ),
+    agents,
+  );
+  const progress = [];
+  const resumeResult = await runProcess(resumePlan, ready.checkpoint.state, {
+    ...hooks,
+    choose: () => 0,
+    resumeId: ready.checkpoint.nodeId,
+    checkpoint: (id, state, phase) => progress.push([id, state.count, phase]),
+  });
+  assert.equal(resumeResult, "Completed");
+  assert.deepEqual(progress, [
+    ["Review", 1, "ready"],
+    ["end", 1, "ready"],
+  ]);
+  await exchange("clear", { revision: ready.checkpoint.revision });
+  assert.equal((await exchange("read")).checkpoint, null);
+  const phases = [];
+  await assert.rejects(
+    runProcess(
+      sequential,
+      {},
+      {
+        ...hooks,
+        checkpoint: (id, state, phase) => phases.push(phase),
+        invoke: () => {
+          throw Error("connection lost");
+        },
+      },
+    ),
+    /connection lost/,
+  );
+  assert.equal(phases.at(-1), "dispatching");
   const received = [];
   const provider = createServer(async (req, res) => {
     let body = "";

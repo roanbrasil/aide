@@ -68,9 +68,17 @@
           <div id="setup">
             <p>
               Only run trusted projects. Agent code can call external services,
-              incur costs or change files. Use synthetic input. Closing this
-              page loses the run.
+              incur costs or change files. Use synthetic input. Progress is
+              temporary unless checkpoints are enabled.
             </p>
+            <label
+              ><input type="checkbox" id="persist-run" /> Keep local
+              checkpoints</label
+            >
+            <small
+              >For saved diagrams. Stores process state as plain JSON outside
+              the project. Use synthetic data only.</small
+            >
             <ul id="bindings"></ul>
             <div id="model-options" hidden></div>
             <label

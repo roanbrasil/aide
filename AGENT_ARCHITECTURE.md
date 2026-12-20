@@ -164,7 +164,7 @@ sequenceDiagram
   synthetic data because trace details can include sensitive input or output.
   Returning to the editor clears the visible trace.
 - A failed request halts the run. Stop waits for any active call. Neither
-  action reverses earlier effects. Reloading loses progress and can leave a
+  action reverses earlier effects. By default, reloading loses progress and can leave a
   running agent on the server. Check external effects before starting over.
   There is no automatic retry, durable workflow or remote deployment.
 - Run `npm run build && node scripts/process-test.mjs` to exercise structural
@@ -242,3 +242,42 @@ to provider, model name or endpoint since the editor opened. The existing
 network policy applies. Prompts are limited to 4096 characters and serialized
 input to 128000 bytes. Each request uses the project chat client and its
 configured output token limit. No automatic provider fallback or retries.
+
+## Recover a local BPMN test
+
+Save the diagram, open **Test process**, enable **Keep local checkpoints**
+and start the run. At a human review or branch, choose **Pause and save**.
+Reopen the same file and choose **Test process → Resume run**. The panel
+restores the JSON state, current node and selected model IDs. Choose the
+pending action again. The trace belongs to the current session.
+
+```mermaid
+flowchart LR
+    R[Ready] -->|Pause| P[Saved locally]
+    P -->|Resume| R
+    R -->|Before external call| D[Dispatching]
+    D -->|Caller saves next step| R
+    D -->|Interrupted| U[Outcome unknown]
+    U -->|Check effects manually| C[Confirm discard]
+    R -->|Finish| F[Clear checkpoint]
+```
+
+A revision check rejects competing writes. Only the caller that recorded
+dispatch can advance that pending call. If its outcome is unknown, check
+the agent, provider and downstream systems before discarding. Discarding
+cannot undo an action. Starting over can repeat effects. Use idempotent
+operations where possible. This local test runner offers no exactly-once
+guarantee.
+
+Changes to the diagram, aide.yaml or declared agent entry files block
+advancement. Restore those versions to continue. Check dependencies,
+environment variables and external model changes separately.
+
+Each project and diagram has one slot under
+`$XDG_DATA_HOME/aide/process-runs` (default `~/.local/share/aide/process-runs`).
+State can include model answers. Files contain plaintext JSON limited to
+2 MB with mode 0600. Use synthetic data and keep this directory private.
+If a crash leaves a matching `.json.lock` directory, stop all Studio
+sessions, reconcile external effects and inspect the JSON and pending
+write before removing only the stale lock directory. Reopen the panel
+to check the last committed step.
