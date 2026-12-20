@@ -121,7 +121,7 @@ export async function chat(
     }
     const data = await request(project, model, "/messages", {
       model: model.model,
-      max_tokens: 2048,
+      max_tokens: model.maxTokens ?? 2048,
       ...(model.temperature !== undefined ? { temperature: model.temperature } : {}),
       ...(system ? { system } : {}),
       messages: converted,
@@ -142,6 +142,7 @@ export async function chat(
   }
 
   const data = await request(project, model, "/chat/completions", {
+    ...(model.maxTokens !== undefined ? { max_tokens: model.maxTokens } : {}),
     model: model.model,
     ...(model.temperature !== undefined ? { temperature: model.temperature } : {}),
     messages: messages.map((m) => ({

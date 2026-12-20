@@ -164,3 +164,32 @@ main.testing {
   stroke-width: 4px !important;
   fill: #e7e1ff !important;
 }
+#model-options input {
+  display: inline;
+  width: auto;
+  accent-color: #2dd4bf;
+}
+#model-options small,
+#prompt-field small {
+  display: block;
+  color: #bcc7dc;
+  font-weight: 400;
+}
+#comparisons article {
+  margin-top: 14px;
+  padding: 12px;
+  background: #212734;
+  border: 1px solid #354158;
+  border-radius: 8px;
+}
+#comparisons p {
+  margin: 4px 0;
+}
+#comparisons pre {
+  margin: 8px 0 0;
+}
+#run-status {
+  white-space: pre-wrap;
+  max-height: 110px;
+  overflow: auto;
+}

@@ -170,3 +170,75 @@ sequenceDiagram
 - Run `npm run build && node scripts/process-test.mjs` to exercise structural
   checks, branch choice, state handoff, rejection, stop, guarded file writes
   and the local Python agent success and failure paths.
+
+## Compare chat models inside a BPMN test
+
+A service task can bind **either** a project agent or a comparison prompt.
+A prompt task runs text inference without tools. A regular agent task still
+executes its saved code once on the selected path. This separates model
+evaluation from potentially irreversible actions.
+
+1. Add chat models to the project's existing `models` list before opening
+   the editor. These example names require a local Ollama server with both
+   models already available. Substitute your own model names as needed.
+
+   ```yaml
+   models:
+     - id: local-a
+       provider: local
+       model: aide-slm:latest
+       temperature: 0
+       maxTokens: 40
+     - id: local-b
+       provider: local
+       model: qwen2.5-coder:0.5b
+       temperature: 0
+       maxTokens: 40
+   ```
+
+2. Select a service task in a test copy of the diagram. Enter
+   `Return only the value of priority from this JSON.` under **Or compare
+   model responses**. This replaces the agent binding. Saving the diagram
+   records the instruction in `aide:prompt`. Keep secrets out of XML.
+3. Choose **Test process**, select one to four models, provide
+   `{"priority":"urgent"}` and click **Start run**. The same selected models
+   apply to every comparison task reached during this run.
+4. Review the destinations, prompt and current state. **Send to models**
+   sends the entire current state, including earlier agent outputs, to
+   each selected provider. Use only synthetic or approved data. Provider
+   charges may apply. **Stop run** prevents subsequent calls after the
+   current request returns.
+5. Inspect each response, latency and reported input/output token counts.
+   A dash means a count was zero or unavailable. Timing includes provider
+   startup and transport. A single run cannot establish comparative quality
+   or throughput. Choose **Use** for one successful response. Only its text
+   and model ID enter `state.modelResults[taskId]`. All replies remain
+   visible in the local trace until leaving the test.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Panel as BPMN panel
+    participant Studio as Studio API
+    participant Provider as Configured provider
+    User->>Panel: Confirm prompt and current JSON state
+    loop One request per selected model
+        Panel->>Studio: POST /api/process/model
+        Studio->>Studio: Check session, model identity, endpoint and policy
+        Studio->>Provider: Send same prompt and state without tools
+        Provider-->>Studio: Text and optional usage
+        Studio-->>Panel: Response and latency or failure
+    end
+    alt At least one response
+        User->>Panel: Choose one result
+        Panel->>Panel: Continue the process once
+    else All calls failed
+        Panel->>Panel: Halt without running the next task
+    end
+```
+
+The server rejects model IDs that are missing or duplicated and detects changes
+to provider, model name or endpoint since the editor opened. The existing
+network policy applies. Prompts are limited to 4096 characters and serialized
+input to 128000 bytes. Each request uses the project chat client and its
+configured output token limit. No automatic provider fallback or retries.

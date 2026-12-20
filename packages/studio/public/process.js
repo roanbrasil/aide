@@ -10,12 +10,15 @@ const extension = {
     {
       name: "AgentBinding",
       extends: ["bpmn:ServiceTask"],
-      properties: [{ name: "agentRef", type: "String", isAttr: true }],
+      properties: [
+        { name: "prompt", type: "String", isAttr: true },
+        { name: "agentRef", type: "String", isAttr: true },
+      ],
     },
   ],
 };
 
-window.loadProcess = async (path, agents, close) => {
+window.loadProcess = async (path, agents, close, models) => {
   let original = null;
   let changed = false;
   let busy = false;
@@ -101,6 +104,10 @@ window.loadProcess = async (path, agents, close) => {
     $("name").value = selected?.businessObject.name ?? "";
     $("convert").hidden = type !== "bpmn:Task";
     $("agent").disabled = type !== "bpmn:ServiceTask";
+    $("prompt-field").hidden = $("agent").disabled;
+    $("prompt").value = $("agent").disabled
+      ? ""
+      : (selected.businessObject.get("aide:prompt") ?? "");
     $("agent").value = $("agent").disabled
       ? ""
       : (selected.businessObject.get("aide:agentRef") ?? "");
@@ -126,12 +133,20 @@ window.loadProcess = async (path, agents, close) => {
       .replaceElement(selected, { type: "bpmn:ServiceTask" });
     modeler.get("selection").select(task);
   };
+  $("prompt").onchange = () => {
+    const prompt = $("prompt").value.trim();
+    modeling.updateProperties(selected, {
+      "aide:prompt": prompt || undefined,
+      ...(prompt ? { "aide:agentRef": undefined } : {}),
+    });
+  };
   $("agent").onchange = () =>
     modeling.updateProperties(selected, {
       "aide:agentRef": $("agent").value || undefined,
+      ...($("agent").value ? { "aide:prompt": undefined } : {}),
     });
   $("preview").disabled = false;
-  installRunner(modeler, agents, status, (locked) => {
+  installRunner(modeler, agents, models, status, (locked) => {
     if (locked && busy) return false;
     busy = locked;
     $("canvas").inert = locked;

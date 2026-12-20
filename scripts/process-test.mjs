@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
 import {
   prepareRun,
   runProcess,
@@ -173,6 +175,140 @@ assert.equal(
   "Stopped",
 );
 process.env.XDG_DATA_HOME = join(root, "history");
+const comparison = {
+  ...node("classify", "ServiceTask"),
+  get: (key) => (key === "aide:prompt" ? "Classify" : undefined),
+};
+const modelPlan = prepareRun(
+  graph(
+    start,
+    comparison,
+    service,
+    end,
+    flow(start, comparison),
+    flow(comparison, service),
+    flow(service, end),
+  ),
+  agents,
+);
+const modelHooks = {
+  ...hooks,
+  models: [{ id: "a" }, { id: "b" }],
+  choose: () => 0,
+  infer: async (model, prompt, state) => {
+    assert.equal(prompt, "Classify");
+    assert.deepEqual(state, { value: 42 });
+    return { modelId: model.id, content: "answer " + model.id };
+  },
+};
+let dispatchCount = 0;
+const useB = (agentId, state) => {
+  assert.deepEqual(state, {
+    value: 42,
+    modelResults: { classify: { modelId: "b", content: "answer b" } },
+  });
+  dispatchCount++;
+  return { status: "completed", agentId, state };
+};
+assert.equal(
+  await runProcess(
+    modelPlan,
+    { value: 42 },
+    { ...modelHooks, invoke: useB, choose: (_, choices) => choices.length - 1 },
+  ),
+  "Completed",
+);
+assert.equal(dispatchCount, 1);
+assert.equal(
+  await runProcess(
+    modelPlan,
+    { value: 42 },
+    {
+      ...modelHooks,
+      invoke: useB,
+      infer: (model, ...args) => {
+        if (model.id === "a") throw Error("unavailable");
+        return modelHooks.infer(model, ...args);
+      },
+    },
+  ),
+  "Completed",
+);
+assert.equal(dispatchCount, 2);
+await assert.rejects(
+  runProcess(modelPlan, {}, { ...modelHooks, models: [] }),
+  /distinct chat models/,
+);
+await assert.rejects(
+  runProcess(
+    modelPlan,
+    {},
+    { ...modelHooks, models: [{ id: "a" }, { id: "a" }] },
+  ),
+  /distinct chat models/,
+);
+await assert.rejects(
+  runProcess(
+    modelPlan,
+    {},
+    {
+      ...modelHooks,
+      infer: () => {
+        throw Error("offline");
+      },
+    },
+  ),
+  /No model returned/,
+);
+let sent = 0;
+assert.equal(
+  await runProcess(
+    modelPlan,
+    {},
+    {
+      ...modelHooks,
+      choose: () => -1,
+      infer: () => {
+        sent++;
+      },
+    },
+  ),
+  "Stopped",
+);
+assert.equal(sent, 0);
+assert.equal(
+  await runProcess(
+    modelPlan,
+    {},
+    {
+      ...modelHooks,
+      infer: (model) => {
+        sent++;
+        return { modelId: model.id, content: "reply" };
+      },
+      stopped: () => sent > 0,
+    },
+  ),
+  "Stopped",
+);
+assert.equal(sent, 1);
+assert.throws(
+  () =>
+    prepareRun(
+      graph(
+        start,
+        {
+          ...comparison,
+          get: (k) => (k === "aide:agentRef" ? "claims-agent" : "Classify"),
+        },
+        end,
+        flow(start, comparison),
+        flow(comparison, end),
+      ),
+      agents,
+    ),
+  /Choose a project agent/,
+);
 cpSync("examples/insurance-claims-agent", root, {
   recursive: true,
   filter: (p) => !p.endsWith(".aide"),
@@ -184,6 +320,73 @@ const { server, url } = await startStudioServer({
 });
 try {
   const { origin, hash } = new URL(url);
+  const received = [];
+  const provider = createServer(async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    received.push(JSON.parse(body));
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: "urgent" } }],
+        usage: { prompt_tokens: 8, completion_tokens: 2 },
+      }),
+    );
+  });
+  await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
+  try {
+    const endpoint = "http://127.0.0.1:" + provider.address().port + "/v1";
+    const file = join(root, "aide.yaml");
+    const manifest = readFileSync(file, "utf8");
+    writeFileSync(
+      file,
+      manifest.replace(
+        "models:\n",
+        "models:\n  - id: probe\n    provider: local\n    model: probe-model\n    endpoint: " +
+          endpoint +
+          "\n    maxTokens: 31\n",
+      ),
+    );
+    const request = (changes = {}, token = hash.slice(7)) =>
+      fetch(origin + "/api/process/model", {
+        method: "POST",
+        headers: { "X-Aide-Token": token, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modelId: "probe",
+          provider: "local",
+          model: "probe-model",
+          endpoint,
+          prompt: "Classify",
+          state: { priority: "urgent" },
+          ...changes,
+        }),
+      });
+    assert.equal((await request({}, "")).status, 401);
+    assert.equal((await request({ modelId: "other" })).status, 409);
+    assert.equal(
+      (await request({ endpoint: "http://localhost:1234" })).status,
+      409,
+    );
+    assert.equal((await request({ prompt: " " })).status, 400);
+    assert.equal(
+      (await request({ state: { large: "x".repeat(128001) } })).status,
+      413,
+    );
+    assert.equal(received.length, 0);
+    const result = await (await request()).json();
+    assert.equal(result.content, "urgent");
+    assert.equal(result.inputTokens, 8);
+    assert.equal(result.outputTokens, 2);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].max_tokens, 31);
+    assert.equal(received[0].tools, undefined);
+    assert.deepEqual(received[0].messages, [
+      { role: "system", content: "Classify" },
+      { role: "user", content: '{"priority":"urgent"}' },
+    ]);
+    writeFileSync(file, manifest);
+  } finally {
+    provider.close();
+  }
   async function dispatch(agentId, input) {
     const response = await fetch(origin + "/api/agent/run", {
       method: "POST",
