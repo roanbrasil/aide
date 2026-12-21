@@ -345,6 +345,10 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# v0.9.0 Wave 2 — VRAM Estimator, .env Drift & Arena Lab UI
+aide vram 7 --quant Q4_K_M --gpu 10
+aide env-drift --project .
+
 # v0.9.0 — Model Arena, Smart Router, Prompt Firewall, Diff Review, Blast Radius & Voice Commands
 aide arena run "Write a 1-line Python factorial" --models aide-slm:latest,qwen2.5-coder:7b
 aide arena leaderboard
