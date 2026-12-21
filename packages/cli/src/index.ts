@@ -306,6 +306,8 @@ import {
   parseVoiceCommand,
   reviewGitDiff,
   analyzeBlastRadius,
+  checkEnvDrift,
+  estimateModelVram,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3645,6 +3647,22 @@ async function main(): Promise<void> {
     const text = positionals.slice(1).join(" ").trim();
     if (!text) throw new Error('Usage: aide voice "<natural language command>"');
     console.log(JSON.stringify(parseVoiceCommand(text), null, 2));
+    return;
+  }
+
+  if (cmd === "vram") {
+    const paramsBillions = Number(positionals[1] ?? 7);
+    const quant = (typeof flags.quant === "string" ? flags.quant : "Q4_K_M") as "FP16" | "Q8_0" | "Q4_K_M" | "Q4_0";
+    const gpuVramGb = typeof flags.gpu === "string" ? Number(flags.gpu) : 10;
+    const contextLength = typeof flags.ctx === "string" ? Number(flags.ctx) : 8192;
+    console.log(JSON.stringify(estimateModelVram({ paramsBillions, quantization: quant, gpuVramGb, contextLength }), null, 2));
+    return;
+  }
+
+  if (cmd === "env-drift") {
+    const rep = checkEnvDrift(projectDir);
+    console.log(JSON.stringify(rep, null, 2));
+    if (!rep.inSync) process.exitCode = 1;
     return;
   }
 
