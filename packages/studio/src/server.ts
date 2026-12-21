@@ -286,6 +286,14 @@ import {
   reviewGitDiff,
   analyzeBlastRadius,
   createMobilePairingToken,
+  evaluateAgentQuorum,
+  PiiPseudonymizer,
+  buildTraceFlamegraph,
+  collectLiveTelemetrySnapshot,
+  saveEvalRubric,
+  listEvalRubrics,
+  scoreWithRubric,
+  inspectLiveEvents,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2632,6 +2640,55 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           200,
           createMobilePairingToken({ studioUrl, secret: token })
         );
+      }
+
+      // --- v0.9.0 Wave 3: Live Telemetry, Rubrics, Quorum, PII Vault, Flamegraph & Event Inspector ---
+      if (pathname === "/api/telemetry/live" && req.method === "GET") {
+        return sendJson(res, 200, collectLiveTelemetrySnapshot(projectDir));
+      }
+      if (pathname === "/api/rubrics" && req.method === "GET") {
+        return sendJson(res, 200, { rubrics: listEvalRubrics(projectDir) });
+      }
+      if (pathname === "/api/rubrics" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          saveEvalRubric(projectDir, {
+            id: String(body.id ?? `rubric_${Date.now()}`),
+            name: String(body.name ?? "Custom Rubric"),
+            passScorePct: Number(body.passScorePct ?? 80),
+            criteria: Array.isArray(body.criteria) ? (body.criteria as never[]) : [],
+          })
+        );
+      }
+      if (pathname === "/api/rubrics/score" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const rubrics = listEvalRubrics(projectDir);
+        const rubric = rubrics.find((r) => r.id === String(body.rubricId ?? ""));
+        if (!rubric) return sendJson(res, 404, { error: "Rubric not found" });
+        return sendJson(res, 200, scoreWithRubric(String(body.output ?? ""), rubric));
+      }
+      if (pathname === "/api/quorum/evaluate" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const votes = Array.isArray(body.votes) ? (body.votes as Array<{ agentId: string; answer: string; weight?: number }>) : [];
+        return sendJson(res, 200, evaluateAgentQuorum(votes, Number(body.thresholdPct ?? 60)));
+      }
+      if (pathname === "/api/pii/anonymize" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const vault = new PiiPseudonymizer();
+        const resMask = vault.anonymize(String(body.text ?? ""));
+        return sendJson(res, 200, { masked: resMask.text, replacements: resMask.replacements, restored: vault.restore(resMask.text) });
+      }
+      if (pathname === "/api/flamegraph/build" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const spans = Array.isArray(body.spans) ? (body.spans as Array<{ name: string; parent?: string; durationMs: number }>) : [];
+        return sendJson(res, 200, buildTraceFlamegraph(spans));
+      }
+      if (pathname === "/api/events/inspect" && req.method === "GET") {
+        const query = urlObj.searchParams.get("query") ?? "";
+        const limit = Number(urlObj.searchParams.get("limit") ?? 50);
+        return sendJson(res, 200, { events: inspectLiveEvents(projectDir, { query, limit }) });
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---

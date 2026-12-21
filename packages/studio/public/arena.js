@@ -9,9 +9,11 @@ import { api, h, button, toast } from "./ui.js";
  *  - Bilingual Voice Command Bar (EN/PT) & Mobile Companion Pairing
  */
 export async function arenaLabPage(ctx) {
-  const [{ leaderboard }, diffReview] = await Promise.all([
+  const [{ leaderboard }, diffReview, telemetry, { events: liveEvents }] = await Promise.all([
     api("/api/arena/leaderboard").catch(() => ({ leaderboard: [] })),
     api("/api/git/review-diff").catch(() => ({ verdict: "UNAVAILABLE", filesReviewed: 0, addedLines: 0, comments: [] })),
+    api("/api/telemetry/live").catch(() => ({ missionsTotal: 0, avgMissionLatencyMs: 0, dvrSessions: 0, a2uiSurfaces: 0, sla: { observedAvailabilityPct: 100, status: "healthy", burnRate: 0 } })),
+    api("/api/events/inspect?limit=15").catch(() => ({ events: [] })),
   ]);
 
   // --- 1. Multi-Model Arena ---
@@ -154,6 +156,24 @@ export async function arenaLabPage(ctx) {
       { class: "page-body", style: "display:flex;flex-direction:column;gap:14px;" },
       h(
         "div",
+        { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;" },
+        ...[
+          ["SLA Availability", `${telemetry.sla?.observedAvailabilityPct ?? 100}%`, telemetry.sla?.status === "healthy" ? "#10b981" : "#f59e0b"],
+          ["Missions Run", String(telemetry.missionsTotal ?? 0), "#4f8cff"],
+          ["Avg Latency", `${telemetry.avgMissionLatencyMs ?? 0}ms`, "#8b5cf6"],
+          ["DVR Sessions", String(telemetry.dvrSessions ?? 0), "#06b6d4"],
+          ["A2UI Surfaces", String(telemetry.a2uiSurfaces ?? 0), "#ec4899"],
+        ].map(([label, val, color]) =>
+          h(
+            "div",
+            { class: "card", style: `padding:10px 12px;border-left:3px solid ${color};` },
+            h("div", { class: "dim small" }, label),
+            h("div", { style: "font-size:18px;font-weight:700;margin-top:2px;" }, val)
+          )
+        )
+      ),
+      h(
+        "div",
         { class: "card", style: "padding:12px;" },
         h("h3", { style: "margin-top:0;" }, "⚔ Multi-Model Arena & ELO Leaderboard"),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;" }, modelsInput, arenaPrompt, runArenaBtn),
@@ -175,6 +195,18 @@ export async function arenaLabPage(ctx) {
         blastOut,
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;" }, voiceInput, voiceBtn, pairBtn),
         pairOut
+      ),
+      h(
+        "div",
+        { class: "card", style: "padding:12px;" },
+        h("h3", { style: "margin-top:0;" }, `📡 Live Event Inspector (${liveEvents.length} recent events)`),
+        liveEvents.length
+          ? h(
+              "pre",
+              { style: "margin:0;white-space:pre-wrap;max-height:160px;overflow:auto;font-size:11px;" },
+              liveEvents.slice(0, 10).map((e) => `[${e.source}] ${e.timestamp || ""} ${JSON.stringify(e.payload)}`).join("\n")
+            )
+          : h("p", { class: "dim small" }, "No JSONL events recorded yet in .aide/events/, .aide/runs/dvr/, or .aide/runs/a2ui/.")
       )
     ),
   ];

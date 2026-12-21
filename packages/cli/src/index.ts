@@ -308,6 +308,9 @@ import {
   analyzeBlastRadius,
   checkEnvDrift,
   estimateModelVram,
+  collectLiveTelemetrySnapshot,
+  listEvalRubrics,
+  inspectLiveEvents,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3664,6 +3667,22 @@ async function main(): Promise<void> {
     const rep = checkEnvDrift(projectDir);
     console.log(JSON.stringify(rep, null, 2));
     if (!rep.inSync) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "telemetry") {
+    console.log(JSON.stringify(collectLiveTelemetrySnapshot(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "rubrics") {
+    console.log(JSON.stringify(listEvalRubrics(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "events-inspect") {
+    const query = typeof flags.query === "string" ? flags.query : "";
+    console.log(JSON.stringify(inspectLiveEvents(projectDir, { query }), null, 2));
     return;
   }
 
