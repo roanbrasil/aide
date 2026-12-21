@@ -93,3 +93,9 @@ Save editor changes first. Switching and pulling require a clean worktree. Open 
 - **Rebase onto** requires a clean local branch. Fetch first to refresh remote references. The panel rejects merge commits and commits reachable from known remote-tracking branches in the range being rewritten. It saves the old tip under `aide/backup-<short-hash>`. This check cannot detect publication on unknown remotes.
 - Select a file under **Conflicts**. Compare both sides and the common base, then edit the result or replace it with one complete side. During a rebase, **ours** is the updated base and **theirs** is the replayed change. **Save and stage** checks for external edits and unresolved markers. Finish with **Commit staged** or **Continue rebase**. Use Git externally to abort, handle delete conflicts, resolve links, or merge binary or large files. The built-in editor accepts regular UTF-8 files up to 512 KiB with both sides present.
 - For GitHub.com origins, **Pull requests** and **Compare** open GitHub for review and PR creation. The panel never submits a pull request automatically.
+
+### Local Git review outcomes
+
+`aide review-diff` checks staged and unstaged tracked additions separately. A staged finding remains visible if a working-tree edit undoes it. Counts cover both diffs, not unique lines. Untracked files, binary contents and committed history are outside the scan. External diff and text conversion helpers are disabled.
+
+An unavailable Git diff (including timeout or output overflow) returns `UNAVAILABLE` and CLI exit 2. A failed Studio request also shows `UNAVAILABLE`. No scanned additions returns `NO_ADDITIONS`. Blocking findings return `REQUEST_CHANGES` and exit 1. Other outcomes exit 0. Automated approval must explicitly require `APPROVE` and independent project checks.

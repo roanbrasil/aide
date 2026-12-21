@@ -11,7 +11,7 @@ import { api, h, button, toast } from "./ui.js";
 export async function arenaLabPage(ctx) {
   const [{ leaderboard }, diffReview] = await Promise.all([
     api("/api/arena/leaderboard").catch(() => ({ leaderboard: [] })),
-    api("/api/git/review-diff").catch(() => ({ verdict: "APPROVE", filesReviewed: 0, addedLines: 0, comments: [] })),
+    api("/api/git/review-diff").catch(() => ({ verdict: "UNAVAILABLE", filesReviewed: 0, addedLines: 0, comments: [] })),
   ]);
 
   // --- 1. Multi-Model Arena ---

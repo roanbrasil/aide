@@ -71,7 +71,7 @@ export interface DiffReviewComment {
 }
 
 export interface GitDiffReviewReport {
-  verdict: "APPROVE" | "COMMENT" | "REQUEST_CHANGES";
+  verdict: "UNAVAILABLE" | "NO_ADDITIONS" | "APPROVE" | "COMMENT" | "REQUEST_CHANGES";
   filesReviewed: number;
   addedLines: number;
   comments: DiffReviewComment[];
@@ -112,14 +112,21 @@ export function reviewGitDiff(input: { diffText?: string; rootDir?: string }): G
   let diffText = input.diffText;
   if (diffText === undefined && input.rootDir) {
     try {
-      diffText = execFileSync("git", ["diff", "--unified=0"], {
-        cwd: path.resolve(input.rootDir),
-        encoding: "utf8",
-        timeout: 10_000,
-      });
+      const read = (flags: string[]) =>
+        execFileSync("git", ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=0", ...flags, "--"], {
+          cwd: path.resolve(input.rootDir!),
+          encoding: "utf8",
+          timeout: 10_000,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      // A working-tree edit may undo a staged change. Evaluate both independently.
+      diffText = [read(["--cached"]), read([])].join("\n");
     } catch {
-      diffText = "";
+      // Never treat a failed or truncated read as a clean diff.
     }
+  }
+  if (diffText === undefined) {
+    return { verdict: "UNAVAILABLE", filesReviewed: 0, addedLines: 0, comments: [] };
   }
 
   const comments: DiffReviewComment[] = [];
@@ -161,7 +168,7 @@ export function reviewGitDiff(input: { diffText?: string; rootDir?: string }): G
 
   const hasError = comments.some((c) => c.severity === "error");
   const hasWarn = comments.some((c) => c.severity === "warning");
-  const verdict = hasError ? "REQUEST_CHANGES" : hasWarn ? "COMMENT" : "APPROVE";
+  const verdict = !addedLines ? "NO_ADDITIONS" : hasError ? "REQUEST_CHANGES" : hasWarn ? "COMMENT" : "APPROVE";
 
   return {
     verdict,
