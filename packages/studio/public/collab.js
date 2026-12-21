@@ -26,7 +26,7 @@ export function initRealtimeCollab({ getEditor, getActivePath, getOpenFile, open
 
   const bar = h("div", {
     id: "collab-bar",
-    style: "display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding-right:8px;",
+    style: "display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding-right:8px;max-width:32vw;overflow-x:auto;",
   });
 
   function safeCssId(id) {
@@ -358,9 +358,13 @@ export function initRealtimeCollab({ getEditor, getActivePath, getOpenFile, open
         class: "btn",
         title: "Copy Studio URL to collaborate in another browser tab or machine",
         style: "font-size:11px;padding:3px 7px;",
-        onclick: () => {
-          navigator.clipboard?.writeText(location.href).catch(() => {});
-          toast("Live collaboration link copied! Open in another tab to edit together.");
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(location.origin + location.pathname);
+            toast("Studio address copied. Collaborators need their own access.");
+          } catch {
+            toast("Clipboard unavailable. Share the Studio address without the session token.");
+          }
         },
       },
       "Share"

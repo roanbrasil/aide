@@ -1669,7 +1669,8 @@ function renderToolbar() {
     button([icon("branch", 15), "Git"], () => showGit(gitActions[0]), "", { title: "Git changes, history and branches" }),
     tool("search", "Search commands and files (Ctrl+K)", palette),
     tool("refresh", "Reload from disk", guard(refresh)),
-    tool("theme", "Change theme (Ink, Black, White)", toggleTheme)
+    tool("theme", "Change theme (Ink, Black, White)", toggleTheme),
+    ...($("collab-bar") ? [$("collab-bar")] : [])
   );
 }
 
@@ -1733,7 +1734,7 @@ function renderStatus() {
     state.evalRun ? h("span", {}, `Evals: ${state.evalRun.passed}/${state.evalRun.total}`) : null,
     h("span", {}, `Model: ${state.modelId ?? "none"}`),
     position ? h("span", {}, `Ln ${position.lineNumber}, Col ${position.column}`) : null,
-    h("span", {}, "AIDE CE 0.1.0"),
+    h("span", {}, "AIDE CE"),
   ];
   $("statusbar").replaceChildren(...parts.filter(Boolean));
 }
