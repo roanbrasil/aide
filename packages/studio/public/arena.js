@@ -11,7 +11,7 @@ import { api, h, button, toast } from "./ui.js";
 export async function arenaLabPage(ctx) {
   const [{ leaderboard }, diffReview, telemetry, { events: liveEvents }] = await Promise.all([
     api("/api/arena/leaderboard").catch(() => ({ leaderboard: [] })),
-    api("/api/git/review-diff").catch(() => ({ verdict: "APPROVE", filesReviewed: 0, addedLines: 0, comments: [] })),
+    api("/api/git/review-diff").catch(() => ({ verdict: "UNAVAILABLE", filesReviewed: 0, addedLines: 0, comments: [] })),
     api("/api/telemetry/live").catch(() => ({ missionsTotal: 0, avgMissionLatencyMs: 0, dvrSessions: 0, a2uiSurfaces: 0, sla: { observedAvailabilityPct: 100, status: "healthy", burnRate: 0 } })),
     api("/api/events/inspect?limit=15").catch(() => ({ events: [] })),
   ]);

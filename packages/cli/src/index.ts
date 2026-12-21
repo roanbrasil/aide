@@ -3635,7 +3635,8 @@ async function main(): Promise<void> {
   if (cmd === "review-diff") {
     const rep = reviewGitDiff({ rootDir: projectDir });
     console.log(JSON.stringify(rep, null, 2));
-    if (rep.verdict === "REQUEST_CHANGES") process.exitCode = 1;
+    if (rep.verdict === "UNAVAILABLE") process.exitCode = 2;
+    else if (rep.verdict === "REQUEST_CHANGES") process.exitCode = 1;
     return;
   }
 
