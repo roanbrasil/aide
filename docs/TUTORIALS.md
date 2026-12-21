@@ -345,6 +345,11 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# v0.9.0 Wave 3 — Live Telemetry, Custom Rubrics & Event Inspector (#263)
+aide telemetry --project .
+aide rubrics --project .
+aide events-inspect --query "checkpoint" --project .
+
 # v0.9.0 Wave 2 — VRAM Estimator, .env Drift & Arena Lab UI
 aide vram 7 --quant Q4_K_M --gpu 10
 aide env-drift --project .
