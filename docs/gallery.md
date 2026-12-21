@@ -12,7 +12,7 @@ Explore AIDE's interactive **Mermaid architecture diagrams** and live **Studio &
 flowchart TB
   subgraph Surfaces["Developer Surfaces (100% Parity)"]
     CLI["Headless CLI\n(aide)"]
-    WEB["AIDE Studio Web\n(8 Workspaces)"]
+    WEB["AIDE Studio Web\n(10 Workspaces)"]
     DESK["Native Desktop IDE\n(Electron)"]
     VSC["VS Code Extension"]
     HEADLESS["Production Headless Server\n(/healthz, /metrics, /v1/jobs)"]
@@ -138,3 +138,27 @@ Select **Tunnels & webhooks**. Check the detected command-line tools before addi
 Select **Ship**. Confirm the target and namespace. For this sample, the target is **Meridian Mutual Air-Gapped VPC**. Choose **Pack release** to build the bundle. If a gate fails, review the related evaluation or policy before retrying. Packaging alone does not deploy the agent.
 
 ![Ship view with the configured VPC target](assets/screenshot-ship.png)
+
+### 12. Inspect the agent office
+
+Select **Mission 3D** to view the configured agents and drivers. A station on the canvas does not prove that its model is installed. Check availability before launching a mission.
+
+![Mission Control and agent stations in the sample project](assets/screenshot-mission-3d.png)
+
+### 13. Compare models
+
+Select **Arena Lab** and enter the names of installed models. Review the prompt before running it against each model. The Git review status in the upper right refers to local changes. An unavailable repository has no approval.
+
+![Arena model selectors, prompt field and routing controls](assets/screenshot-arena-lab.png)
+
+### 14. Design a process
+
+Press **Ctrl+K**, choose **Open or create BPMN process** and accept the sample path. Select a task, assign a project agent and check the process before testing it. Close the editor to return to Studio.
+
+![BPMN editor showing connected tasks and the agent assignment panel](assets/screenshot-bpmn-process.png)
+
+### 15. Inspect a session
+
+Select **DVR** in the toolbar. Choose a recorded session and use the timeline to inspect frames. The example shows a new session without recorded frames. Treat recordings and exported Markdown as project data.
+
+![Session DVR with the playback controls and empty timeline](assets/screenshot-session-dvr.png)

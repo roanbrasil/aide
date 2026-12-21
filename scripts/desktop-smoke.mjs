@@ -89,6 +89,11 @@ try {
   await waitFor(async () => evaluate(studio, "!!document.querySelector('.git-panel[open]')"), "Git tool window");
   await evaluate(studio, "document.querySelector('.git-panel').close()");
 
+  await waitFor(() => evaluate(studio, "document.querySelectorAll('#toolbar #collab-bar').length === 1"), "collaboration controls after toolbar redraw");
+  await evaluate(studio, "document.querySelector('#collab-bar button[title*=DVR]').click()");
+  await waitFor(() => evaluate(studio, "!!document.getElementById('aide-dvr-modal')"), "Session DVR dialog");
+  await evaluate(studio, "[...document.querySelectorAll('#aide-dvr-modal button')].find(b => b.textContent.includes('Close')).click()");
+
   // 3. Every view keeps the logo and the project tree; files open without errors.
   for (const view of ["Split", "Code", "Visual"]) {
     await evaluate(studio, `[...document.querySelectorAll('#build-bar button')].find((b) => b.textContent.trim() === '${view}').click()`);
