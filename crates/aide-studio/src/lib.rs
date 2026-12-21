@@ -202,7 +202,12 @@ fn handle_connection(mut stream: TcpStream, cfg: &StudioConfig, started_at: Inst
             started_at.elapsed().as_millis(),
             files.len()
         );
-        return write_response(&mut stream, 200, "text/plain; version=0.0.4; charset=utf-8", metrics.as_bytes());
+        return write_response(
+            &mut stream,
+            200,
+            "text/plain; version=0.0.4; charset=utf-8",
+            metrics.as_bytes(),
+        );
     }
 
     if req.path.starts_with("/api/") {
@@ -253,7 +258,10 @@ fn route_api(stream: &mut TcpStream, req: &HttpRequest, cfg: &StudioConfig) -> s
                 "valid": val.valid,
                 "checkedFiles": val.checked_files
             });
-            let frame = format!("event: snapshot\ndata: {}\n\n", serde_json::to_string(&event).unwrap_or_default());
+            let frame = format!(
+                "event: snapshot\ndata: {}\n\n",
+                serde_json::to_string(&event).unwrap_or_default()
+            );
             write_response(stream, 200, "text/event-stream; charset=utf-8", frame.as_bytes())
         }
         ("GET", "/api/files") => {
