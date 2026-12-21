@@ -81,3 +81,22 @@ test("v0.9.0 Wave 3 (#263): Live Telemetry, Custom Eval Rubrics, Auto-Fix Loop &
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("Telemetry counts terminal outcomes and only recorded durations", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aide-outcomes-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, ".aide", "runs", "missions");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "running.json"), '{"status":"running","durationMs":999}');
+  fs.writeFileSync(path.join(dir, "broken.json"), "{");
+  const empty = collectLiveTelemetrySnapshot(root);
+  assert.equal(empty.sla.status, "no_data");
+  assert.equal(empty.sla.observedAvailabilityPct, null);
+  assert.equal(empty.avgMissionLatencyMs, null);
+  fs.writeFileSync(path.join(dir, "ok.json"), '{"status":"completed","durationMs":120}');
+  fs.writeFileSync(path.join(dir, "fail.json"), '{"status":"failed"}');
+  const sample = collectLiveTelemetrySnapshot(root);
+  assert.equal(sample.sla.observedAvailabilityPct, 50);
+  assert.equal(sample.avgMissionLatencyMs, 120);
+  assert.equal(sample.missionsTotal, 2);
+});

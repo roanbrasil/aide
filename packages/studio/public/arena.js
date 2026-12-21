@@ -12,9 +12,12 @@ export async function arenaLabPage(ctx) {
   const [{ leaderboard }, diffReview, telemetry, { events: liveEvents }] = await Promise.all([
     api("/api/arena/leaderboard").catch(() => ({ leaderboard: [] })),
     api("/api/git/review-diff").catch(() => ({ verdict: "UNAVAILABLE", filesReviewed: 0, addedLines: 0, comments: [] })),
-    api("/api/telemetry/live").catch(() => ({ missionsTotal: 0, avgMissionLatencyMs: 0, dvrSessions: 0, a2uiSurfaces: 0, sla: { observedAvailabilityPct: 100, status: "healthy", burnRate: 0 } })),
+    api("/api/telemetry/live").catch(() => null),
     api("/api/events/inspect?limit=15").catch(() => ({ events: [] })),
   ]);
+
+  const metric = (value, unit = "") =>
+    !telemetry ? "Unavailable" : Number.isFinite(value) ? value + unit : "No data";
 
   // --- 1. Multi-Model Arena ---
   const modelsInput = h("input", {
@@ -158,11 +161,11 @@ export async function arenaLabPage(ctx) {
         "div",
         { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;" },
         ...[
-          ["SLA Availability", `${telemetry.sla?.observedAvailabilityPct ?? 100}%`, telemetry.sla?.status === "healthy" ? "#10b981" : "#f59e0b"],
-          ["Missions Run", String(telemetry.missionsTotal ?? 0), "#4f8cff"],
-          ["Avg Latency", `${telemetry.avgMissionLatencyMs ?? 0}ms`, "#8b5cf6"],
-          ["DVR Sessions", String(telemetry.dvrSessions ?? 0), "#06b6d4"],
-          ["A2UI Surfaces", String(telemetry.a2uiSurfaces ?? 0), "#ec4899"],
+          ["Mission success", metric(telemetry?.sla?.observedAvailabilityPct, "%"), telemetry?.sla?.status === "healthy" ? "#10b981" : "#f59e0b"],
+          ["Finished missions", metric(telemetry?.missionsTotal), "#4f8cff"],
+          ["Avg Latency", metric(telemetry?.avgMissionLatencyMs, "ms"), "#8b5cf6"],
+          ["DVR Sessions", metric(telemetry?.dvrSessions), "#06b6d4"],
+          ["A2UI Surfaces", metric(telemetry?.a2uiSurfaces), "#ec4899"],
         ].map(([label, val, color]) =>
           h(
             "div",

@@ -101,3 +101,12 @@ Save editor changes first. Switching and pulling require a clean worktree. Open 
 `aide review-diff` checks staged and unstaged tracked additions separately. A staged finding remains visible if a working-tree edit undoes it. Counts cover both diffs, not unique lines. Untracked files, binary contents and committed history are outside the scan. External diff and text conversion helpers are disabled.
 
 An unavailable Git diff (including timeout or output overflow) returns `UNAVAILABLE` and CLI exit 2. A failed Studio request also shows `UNAVAILABLE`. No scanned additions returns `NO_ADDITIONS`. Blocking findings return `REQUEST_CHANGES` and exit 1. Other outcomes exit 0. Automated approval must explicitly require `APPROVE` and independent project checks.
+
+### Interpreting Arena telemetry
+
+Mission success is the share of completed missions among completed and failed
+mission records. Running missions are excluded. With no terminal outcomes,
+`/api/telemetry/live` reports `sla.status = "no_data"` and null availability,
+burn rate and remaining budget. Only finite nonnegative durations count toward
+average latency. If the API fails, Studio shows **Unavailable**. This project
+metric does not measure infrastructure uptime.
