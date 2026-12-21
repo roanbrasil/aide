@@ -194,6 +194,17 @@ fn handle_connection(mut stream: TcpStream, cfg: &StudioConfig, started_at: Inst
         return write_response(&mut stream, 200, "application/json; charset=utf-8", &body);
     }
 
+    if req.path == "/metrics" && req.method == "GET" {
+        let mut files = Vec::new();
+        collect_files(&cfg.project_dir, &cfg.project_dir, &mut files);
+        let metrics = format!(
+            "# HELP aide_studio_uptime_ms Rust Stage 2 Studio uptime in milliseconds\n# TYPE aide_studio_uptime_ms gauge\naide_studio_uptime_ms {}\n# HELP aide_studio_project_files Tracked files in active project\n# TYPE aide_studio_project_files gauge\naide_studio_project_files {}\n",
+            started_at.elapsed().as_millis(),
+            files.len()
+        );
+        return write_response(&mut stream, 200, "text/plain; version=0.0.4; charset=utf-8", metrics.as_bytes());
+    }
+
     if req.path.starts_with("/api/") {
         if let Some(expected) = &cfg.auth_token {
             let hdr = req.headers.get("x-aide-token").map(String::as_str);
@@ -234,6 +245,17 @@ fn route_api(stream: &mut TcpStream, req: &HttpRequest, cfg: &StudioConfig) -> s
             Ok(proj) => write_json(stream, 200, &json!({ "graphs": proj.graphs })),
             Err(err) => write_json(stream, 400, &json!({ "error": err.to_string() })),
         },
+        ("GET", "/api/stream") => {
+            let val = validate_project(&*project_str);
+            let event = json!({
+                "type": "studio.snapshot",
+                "engine": "rust-stage2",
+                "valid": val.valid,
+                "checkedFiles": val.checked_files
+            });
+            let frame = format!("event: snapshot\ndata: {}\n\n", serde_json::to_string(&event).unwrap_or_default());
+            write_response(stream, 200, "text/event-stream; charset=utf-8", frame.as_bytes())
+        }
         ("GET", "/api/files") => {
             let mut files = Vec::new();
             collect_files(&cfg.project_dir, &cfg.project_dir, &mut files);

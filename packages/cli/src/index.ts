@@ -311,6 +311,12 @@ import {
   collectLiveTelemetrySnapshot,
   listEvalRubrics,
   inspectLiveEvents,
+  exportAirgapBundle,
+  importAirgapBundle,
+  registerFederatedRepo,
+  listFederatedRepos,
+  searchFederatedWorkspaces,
+  runRegressionWatchdog,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3683,6 +3689,46 @@ async function main(): Promise<void> {
   if (cmd === "events-inspect") {
     const query = typeof flags.query === "string" ? flags.query : "";
     console.log(JSON.stringify(inspectLiveEvents(projectDir, { query }), null, 2));
+    return;
+  }
+
+  if (cmd === "bundle") {
+    const sub = positionals[1];
+    if (sub === "export" && positionals[2]) {
+      console.log(JSON.stringify(exportAirgapBundle(projectDir, positionals[2]), null, 2));
+      return;
+    }
+    if (sub === "import" && positionals[2]) {
+      const res = importAirgapBundle(positionals[2], projectDir);
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.verified) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide bundle <export <out.json> | import <bundle.json>> [--project <dir>]");
+  }
+
+  if (cmd === "federate") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(listFederatedRepos(projectDir), null, 2));
+      return;
+    }
+    if (sub === "add" && positionals[2]) {
+      console.log(JSON.stringify(registerFederatedRepo(projectDir, positionals[2], typeof flags.name === "string" ? flags.name : undefined), null, 2));
+      return;
+    }
+    if (sub === "search") {
+      const q = positionals.slice(2).join(" ").trim();
+      console.log(JSON.stringify(searchFederatedWorkspaces(projectDir, q), null, 2));
+      return;
+    }
+    throw new Error('Usage: aide federate <list | add <repoDir> | search "<query>">');
+  }
+
+  if (cmd === "watchdog") {
+    const rep = runRegressionWatchdog(projectDir);
+    console.log(JSON.stringify(rep, null, 2));
+    if (!rep.healthy) process.exitCode = 1;
     return;
   }
 

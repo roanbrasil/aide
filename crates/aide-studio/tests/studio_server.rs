@@ -89,5 +89,15 @@ fn rust_studio_server_serves_health_api_auth_and_static_ui() {
     assert_eq!(st_idx, 200);
     assert!(body_idx.contains("<!doctype html>") || body_idx.contains("<!DOCTYPE html>") || body_idx.contains("<html"));
 
+    // 8. Prometheus /metrics & SSE /api/stream
+    let (st_m, body_m) = http_get(addr, "/metrics", None);
+    assert_eq!(st_m, 200);
+    assert!(body_m.contains("aide_studio_project_files"));
+
+    let (st_sse, body_sse) = http_get(addr, "/api/stream", Some(&token));
+    assert_eq!(st_sse, 200);
+    assert!(body_sse.contains("event: snapshot"));
+    assert!(body_sse.contains("rust-stage2"));
+
     handle.shutdown();
 }

@@ -128,6 +128,7 @@ export * from "./ui/a2ui.js";
 export * from "./ops/swarm-arena.js";
 export * from "./ops/v090-wave2.js";
 export * from "./ops/v090-wave3.js";
+export * from "./ops/v090-wave4.js";
 export * from "./devex/mobile-voice-git.js";
 export * from "./rag/pipeline.js";
 export * from "./debug/debugger.js";
