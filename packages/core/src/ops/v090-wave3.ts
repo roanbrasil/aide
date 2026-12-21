@@ -14,11 +14,17 @@ export interface LiveTelemetrySnapshot {
   generatedAt: string;
   missionsTotal: number;
   missionsFailed: number;
-  avgMissionLatencyMs: number;
+  avgMissionLatencyMs: number | null;
   dvrSessions: number;
   a2uiSurfaces: number;
   arenaModelsRanked: number;
-  sla: SlaBurnRateReport;
+  sla: SlaBurnRateReport | {
+    status: "no_data";
+    sloTargetPct: number;
+    observedAvailabilityPct: null;
+    errorBudgetRemainingPct: null;
+    burnRate: null;
+  };
 }
 
 export function collectLiveTelemetrySnapshot(rootDir: string): LiveTelemetrySnapshot {
@@ -27,6 +33,7 @@ export function collectLiveTelemetrySnapshot(rootDir: string): LiveTelemetrySnap
   let missionsTotal = 0;
   let missionsFailed = 0;
   let latencySum = 0;
+  let latencySamples = 0;
 
   if (fs.existsSync(missionsDir)) {
     for (const f of fs.readdirSync(missionsDir).filter((x) => x.endsWith(".json"))) {
@@ -35,18 +42,28 @@ export function collectLiveTelemetrySnapshot(rootDir: string): LiveTelemetrySnap
           status?: string;
           durationMs?: number;
         };
+        if (rec.status !== "completed" && rec.status !== "failed") continue;
         missionsTotal++;
         if (rec.status === "failed") missionsFailed++;
-        if (typeof rec.durationMs === "number") latencySum += rec.durationMs;
+        if (typeof rec.durationMs === "number" && Number.isFinite(rec.durationMs) && rec.durationMs >= 0) {
+          latencySum += rec.durationMs;
+          latencySamples++;
+        }
       } catch {
         // ignore corrupted files
       }
     }
   }
 
-  const avgMissionLatencyMs = missionsTotal > 0 ? Math.round(latencySum / missionsTotal) : 0;
-  const sla = computeSlaBurnRate({
-    totalRequests: Math.max(1, missionsTotal),
+  const avgMissionLatencyMs = latencySamples ? Math.round(latencySum / latencySamples) : null;
+  const sla: LiveTelemetrySnapshot["sla"] = missionsTotal === 0 ? {
+    status: "no_data",
+    sloTargetPct: 99,
+    observedAvailabilityPct: null,
+    errorBudgetRemainingPct: null,
+    burnRate: null,
+  } : computeSlaBurnRate({
+    totalRequests: missionsTotal,
     failedRequests: missionsFailed,
     sloTargetPct: 99.0,
   });

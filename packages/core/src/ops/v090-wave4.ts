@@ -241,7 +241,7 @@ export function runRegressionWatchdog(rootDir: string): WatchdogReport {
   }
 
   const tel = collectLiveTelemetrySnapshot(root);
-  if (tel.sla.status !== "healthy") {
+  if (tel.sla.status === "warning" || tel.sla.status === "critical") {
     alerts.push({
       severity: tel.sla.status === "critical" ? "critical" : "warning",
       source: "sla",

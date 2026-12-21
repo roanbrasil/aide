@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
-assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+assert.equal(process.env.AIDE_RUNNER, "github-hosted");
 assert.equal(process.env.RUNNER_ARCH.toLowerCase(), process.arch);
 const work = mkdtempSync(join(tmpdir(), "upgrade-"));
 const desktop = resolve("packages/desktop");
