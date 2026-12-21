@@ -1,0 +1,36 @@
+name: Desktop upgrade rehearsal
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/upgrade.yml'
+      - 'scripts/upgrade-check.mjs'
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - if: matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          sudo gem install fpm --version 1.16.0 --no-document
+          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: packages/desktop
+      - name: Install 0.9.0 and upgrade to a private test build
+        run: node scripts/upgrade-check.mjs
