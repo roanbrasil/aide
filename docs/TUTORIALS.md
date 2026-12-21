@@ -345,6 +345,13 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# v0.9.0 Wave 4 — Air-Gap Bundles, Multi-Repo Federation, Watchdog & Rust SSE/Metrics (#264)
+aide bundle export ./offline.aide-bundle.json --project .
+aide bundle import ./offline.aide-bundle.json --project /path/to/airgap-workspace
+aide federate add /path/to/other-repo --project .
+aide federate search "claims" --project .
+aide watchdog --project .
+
 # v0.9.0 Wave 3 — Live Telemetry, Custom Rubrics & Event Inspector (#263)
 aide telemetry --project .
 aide rubrics --project .

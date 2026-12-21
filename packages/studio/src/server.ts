@@ -294,6 +294,10 @@ import {
   listEvalRubrics,
   scoreWithRubric,
   inspectLiveEvents,
+  registerFederatedRepo,
+  listFederatedRepos,
+  searchFederatedWorkspaces,
+  runRegressionWatchdog,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2689,6 +2693,26 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const query = urlObj.searchParams.get("query") ?? "";
         const limit = Number(urlObj.searchParams.get("limit") ?? 50);
         return sendJson(res, 200, { events: inspectLiveEvents(projectDir, { query, limit }) });
+      }
+
+      // --- v0.9.0 Wave 4: Multi-Repo Federation & Regression Watchdog ---
+      if (pathname === "/api/federation" && req.method === "GET") {
+        return sendJson(res, 200, { repos: listFederatedRepos(projectDir) });
+      }
+      if (pathname === "/api/federation" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          registerFederatedRepo(projectDir, String(body.path ?? ""), typeof body.name === "string" ? body.name : undefined)
+        );
+      }
+      if (pathname === "/api/federation/search" && req.method === "GET") {
+        const q = urlObj.searchParams.get("q") ?? "";
+        return sendJson(res, 200, { hits: searchFederatedWorkspaces(projectDir, q) });
+      }
+      if (pathname === "/api/watchdog" && req.method === "GET") {
+        return sendJson(res, 200, runRegressionWatchdog(projectDir));
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---
