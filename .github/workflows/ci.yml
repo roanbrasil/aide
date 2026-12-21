@@ -85,10 +85,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install and build the workspaces
@@ -99,6 +99,7 @@ jobs:
       - name: Install and build the desktop app
         run: |
           npm ci --prefix packages/desktop
+          node -e "require('./packages/desktop/node_modules/electron')"
           npm run build --prefix packages/desktop
           node packages/desktop/scripts/prepare-bundle.mjs
 
@@ -107,3 +108,20 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgtk-3-0 libnss3 libgbm1 libasound2t64 || sudo apt-get install -y -qq xvfb libgtk-3-0 libnss3 libgbm1 libasound2
           xvfb-run -a node --experimental-websocket scripts/desktop-smoke.mjs
+
+  studio-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+          python scripts/studio-check.py
