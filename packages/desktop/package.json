@@ -29,13 +29,6 @@
     ],
     "extraResources": [
       {
-        "from": "vendor",
-        "to": "app/vendor",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
         "from": "../../assets/aide-icon.png",
         "to": "aide-icon.png"
       },
@@ -130,7 +123,8 @@
     },
     "portable": {
       "artifactName": "AIDE-${version}-win-${arch}-portable.${ext}"
-    }
+    },
+    "afterPack": "scripts/copy-vendor.cjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",
