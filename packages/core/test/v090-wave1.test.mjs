@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -129,4 +130,23 @@ test("v0.9.0 Wave 1 (6-10): Voice Commands (EN/PT), Git Diff Reviewer, Blast-Rad
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("Review distinguishes an unavailable repository, no additions and staged changes", (t) => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-review-"));
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: rootDir });
+  const review = () => reviewGitDiff({ rootDir });
+  assert.equal(review().verdict, "UNAVAILABLE");
+  git("init", "-q");
+  assert.equal(review().verdict, "NO_ADDITIONS");
+  const file = path.join(rootDir, "index.js");
+  fs.writeFileSync(file, "eval(userInput);\n");
+  git("add", "index.js");
+  fs.writeFileSync(file, "const n = 1;\n");
+  assert.equal(review().verdict, "REQUEST_CHANGES");
+  git("add", "index.js");
+  assert.equal(review().verdict, "APPROVE");
+  fs.writeFileSync(file, "eval(userInput);\n");
+  assert.equal(review().verdict, "REQUEST_CHANGES");
 });
