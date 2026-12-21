@@ -110,3 +110,14 @@ mission records. Running missions are excluded. With no terminal outcomes,
 burn rate and remaining budget. Only finite nonnegative durations count toward
 average latency. If the API fails, Studio shows **Unavailable**. This project
 metric does not measure infrastructure uptime.
+
+### Studio browser validation
+
+From the repository root run `npm ci && npm run build`, install Playwright
+with `python -m pip install playwright==1.63.0` and run
+`python -m playwright install chromium` followed by `python scripts/studio-check.py`.
+Set `CHROMIUM_BIN` to use a local browser. Screenshots go to
+`AIDE_SCREENSHOTS` (default `studio-checks`). Inspect them for clipping and contrast.
+The test uses a temporary copy of the insurance example at 1440×900 and 1024×720.
+It exercises navigation, telemetry failure, evaluations, validation and packaging.
+It does not deploy the sample or validate native OS window controls.

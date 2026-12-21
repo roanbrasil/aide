@@ -1,7 +1,7 @@
 {
   "name": "aide-desktop",
   "version": "0.9.0",
-  "description": "AIDE \u2014 Native Electron Desktop IDE for Forward Deployed Engineers (Community Edition)",
+  "description": "AIDE — Native Electron Desktop IDE for Forward Deployed Engineers (Community Edition)",
   "homepage": "https://github.com/roanbrasil/aide",
   "author": "Roan Brasil Monteiro <roanbrasil@gmail.com>",
   "license": "Apache-2.0",
@@ -137,7 +137,16 @@
     "yaml": "^2.6.1"
   },
   "devDependencies": {
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.1.12",
+      "semver": "7.8.6"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.20"
+    }
   }
 }

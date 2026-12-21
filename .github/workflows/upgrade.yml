@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/upgrade.yml'
       - 'scripts/upgrade-check.mjs'
+      - 'packages/desktop/**'
 permissions:
   contents: read
 jobs:
