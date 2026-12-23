@@ -24,6 +24,8 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide plugin add <path-or-pkg> \| list \| load` | — | Declare and load offline third-party plugins (including `custom:*` evaluators) |
 | `aide coworker plan\|run [--prompt "<goal>"]` | `POST /api/coworker/run` | Multi-agent FDE Coworker readiness audit & approval checkpoints |
 | `aide integrations list\|audit` | `GET /api/integrations/hub` | Universal Enterprise Connector Hub catalog (18 connectors) & network/env audit |
+| `aide bpmn export-flow\|export-agent\|import [--out <path>]` | `POST /api/bpmn/convert` | Bidirectional converter: Flow YAML / Agent Graph ↔ BPMN 2.0 XML |
+| `aide toolbox [--json]` | — | Dev Swiss-army cheat sheet with project counts, runtime status & copy-paste commands |
 | `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
 | `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
 | `aide compliance list\|check\|export` | `/api/compliance/*` | Check EU AI Act, NIST AI RMF, ISO 42001 & Canada DADM packs |
