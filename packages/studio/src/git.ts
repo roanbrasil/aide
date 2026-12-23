@@ -58,8 +58,25 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
       return { graph, rebasing, stash, current, refs, tracking, files, outside, revision, history, remote, nested: !!prefix, head,
         origin: target(origin), push: target(push) };
     }
+    if (action === "fileHistory") {
+      if (typeof file !== "string" || !file || file.includes("\uFFFD")) throw new Error("Choose a file");
+      const out = head
+        ? (await git("log", "-25", "--no-color", "--format=%h%x00%an%x00%ar%x00%s", "--", file))
+            .trimEnd()
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => line.split("\0"))
+        : [];
+      return { file, history: out };
+    }
     if (request.revision !== revision) throw new Error("Repository changed. Refresh Git before continuing.");
     const entry = files.find(f => f.path === file);
+    if (action === "restore") {
+      if (!entry || typeof file !== "string" || !file || file.includes("\uFFFD")) throw new Error("Choose a changed file");
+      if (entry.index === "?") throw new Error("Untracked file cannot be restored; delete it instead.");
+      await git("checkout", "--", file);
+      return { ok: true };
+    }
     if (action === "conflict" || action === "resolve") {
       if (!entry?.conflict || typeof file !== "string" || file.includes("\uFFFD")) throw new Error("Choose a conflicted file");
       return conflictFile(cwd, file, request, git);

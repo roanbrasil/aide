@@ -567,11 +567,64 @@ const contextMenu = (e, items) => {
 };
 const copyText = (text) => navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Clipboard is not available", "err"));
 
+async function runContextGit(action, filePath) {
+  const status = await api("/api/git/panel", { action: "status" });
+  if (action === "fileHistory") {
+    const res = await api("/api/git/panel", { action: "fileHistory", file: filePath });
+    const rows = res.history ?? [];
+    await dialog(`Git History — ${filePath}`, (done) => ({
+      body: rows.length
+        ? h("div", { class: "stack", style: "gap:6px;max-height:55vh;overflow:auto;" }, rows.map(([hash, author, when, msg]) =>
+            h("div", { class: "row", style: "gap:10px;font-size:12px;border-bottom:1px solid var(--border);padding:4px 0;" },
+              h("code", {}, hash),
+              h("span", { style: "flex:1;" }, msg),
+              h("span", { class: "dim" }, `${author} · ${when}`)
+            )
+          ))
+        : h("div", { class: "dim small" }, "No commits yet for this file."),
+      actions: button("Close", () => done(true), "primary"),
+    }));
+    return;
+  }
+  if (action === "diff") {
+    const res = await api("/api/git/panel", { action: "diff", file: filePath, revision: status.revision });
+    await dialog(`Git Diff — ${filePath}`, (done) => ({
+      body: h("pre", { style: "max-height:60vh;overflow:auto;font-size:12px;margin:0;" }, res.diff || "No unstaged changes."),
+      actions: button("Close", () => done(true), "primary"),
+    }));
+    return;
+  }
+  if (action === "restore") {
+    const ok = await confirmDialog("Discard Git Changes", `Revert "${filePath}" back to HEAD? Uncommitted edits will be lost.`, "Discard");
+    if (!ok) return;
+  }
+  await api("/api/git/panel", { action, file: filePath, revision: status.revision });
+  toast(`Git ${action}: ${filePath}`);
+  await refresh();
+}
+
 function entryMenu(node) {
   const p = project();
   const items = [];
   if (!node) {
-    return [["New file…", () => newEntry("newFile")], ["New folder…", () => newEntry("newFolder")], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Collapse all", () => { state.expanded.clear(); renderLeft(); }], ["Reload from disk", guard(refresh)]];
+    return [
+      ["New file…", () => newEntry("newFile")],
+      ["New folder…", () => newEntry("newFolder")],
+      ["New from algorithm…", () => newFromAlgorithm()],
+      "-",
+      ["Git: Changes & History…", () => showGit("Changes and history")],
+      ["Git: Commit…", () => showGit("Commit…")],
+      ["Git: Pull", () => showGit("Pull")],
+      ["Git: Push", () => showGit("Push")],
+      "-",
+      ["Open in Terminal", () => { state.bottom = "terminal"; renderBottom(); }],
+      ["Validate Project", guard(() => terminal("validate"))],
+      ["Check Policies", guard(() => commands.policy())],
+      ["Open Coworker & Hub", () => go("coworker")],
+      "-",
+      ["Collapse all", () => { state.expanded.clear(); renderLeft(); }],
+      ["Reload from disk", guard(refresh)],
+    ];
   }
   if (node.type === "file") {
     items.push(["Open", guard(() => openFile(node.path))]);
@@ -587,7 +640,24 @@ function entryMenu(node) {
   if (node.type === "dir") items.push(["New from algorithm…", () => newFromAlgorithm(node.path)], "-");
   items.push(["New file…", () => newEntry("newFile")], ["New folder…", () => newEntry("newFolder")], "-", ["Rename…", renameEntry, "F2"]);
   if (node.type === "file") items.push(["Duplicate…", duplicateEntry]);
-  items.push(["Copy relative path", () => copyText(node.path)], ["Copy absolute path", () => copyText(absolutePath(node.path))], ["Copy name", () => copyText(node.name)], "-", ["Delete…", deleteEntry, "Del"]);
+  items.push(
+    ["Copy relative path", () => copyText(node.path)],
+    ["Copy absolute path", () => copyText(absolutePath(node.path))],
+    ["Copy name", () => copyText(node.name)],
+    "-",
+    ["Git: Open Panel", () => showGit("Changes and history")],
+    ["Git: Diff Changes", guard(() => runContextGit("diff", node.path))],
+    ["Git: Stage File", guard(() => runContextGit("stage", node.path))],
+    ["Git: Unstage File", guard(() => runContextGit("unstage", node.path))],
+    ["Git: File History", guard(() => runContextGit("fileHistory", node.path))],
+    ["Git: Discard Changes…", guard(() => runContextGit("restore", node.path))],
+    "-",
+    ["Open in Terminal", () => { state.bottom = "terminal"; renderBottom(); }],
+    ["Validate Project", guard(() => terminal("validate"))],
+    ["Check Policies", guard(() => commands.policy())],
+    "-",
+    ["Delete…", deleteEntry, "Del"]
+  );
   return items;
 }
 
