@@ -302,6 +302,12 @@ import {
   listAgentContextFiles,
   saveAgentContextFile,
   I18N_CATALOG,
+  planSlmAutoRetrain,
+  probeBrowserAgentRuntime,
+  probeLocalVoiceRuntimes,
+  buildSlackApprovalPayload,
+  buildDiscordApprovalPayload,
+  buildTelegramApprovalPayload,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2748,6 +2754,35 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const loc = urlObj.searchParams.get("locale") ?? "en";
         const dict = I18N_CATALOG[loc as keyof typeof I18N_CATALOG] ?? I18N_CATALOG.en;
         return sendJson(res, 200, { locale: loc in I18N_CATALOG ? loc : "en", locales: Object.keys(I18N_CATALOG), strings: dict });
+      }
+
+      // --- v1.0.0 Wave 2: Auto-Retrain SLM, Browser Agent, Voice Runtimes (#109) & HITL Bridges ---
+      if (pathname === "/api/retrain/plan" && req.method === "GET") {
+        return sendJson(res, 200, planSlmAutoRetrain(projectDir));
+      }
+      if (pathname === "/api/browser/probe" && req.method === "GET") {
+        return sendJson(res, 200, probeBrowserAgentRuntime());
+      }
+      if (pathname === "/api/voice/runtimes" && req.method === "GET") {
+        return sendJson(res, 200, probeLocalVoiceRuntimes());
+      }
+      if (pathname === "/api/approvals/bridge-payload" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const channel = String(body.channel ?? "slack");
+        const base = {
+          approvalId: String(body.approvalId ?? "apr_1"),
+          title: String(body.title ?? "Release Approval"),
+          summary: String(body.summary ?? "Review required"),
+          callbackBaseUrl: String(body.callbackBaseUrl ?? `http://${req.headers.host ?? "127.0.0.1:4310"}`),
+          signingSecret: token,
+        };
+        const payload =
+          channel === "discord"
+            ? buildDiscordApprovalPayload(base)
+            : channel === "telegram"
+            ? buildTelegramApprovalPayload({ ...base, chatId: String(body.chatId ?? "0") })
+            : buildSlackApprovalPayload(base);
+        return sendJson(res, 200, { channel, payload });
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---
