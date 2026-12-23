@@ -308,6 +308,11 @@ import {
   buildSlackApprovalPayload,
   buildDiscordApprovalPayload,
   buildTelegramApprovalPayload,
+  streamAgentGraphExecution,
+  addFlowStep,
+  removeFlowStep,
+  PROJECT_TYPE_CATALOG,
+  runTabularAutoMl,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2783,6 +2788,59 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             ? buildTelegramApprovalPayload({ ...base, chatId: String(body.chatId ?? "0") })
             : buildSlackApprovalPayload(base);
         return sendJson(res, 200, { channel, payload });
+      }
+
+      // --- v1.0.0 Live Canvas SSE (#59), Flow Editor (#74), Project Catalog (#97) & Classical AutoML (#98) ---
+      if (pathname === "/api/canvas/run-stream" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const project = loadAideProject(projectDir);
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+        await streamAgentGraphExecution(project, {
+          agentId: typeof body.agentId === "string" ? body.agentId : undefined,
+          input: typeof body.input === "object" && body.input ? (body.input as Record<string, unknown>) : {},
+          onEvent: (ev) => {
+            res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+          },
+        });
+        res.end();
+        return;
+      }
+      if (pathname === "/api/flows/edit" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const op = String(body.op ?? "add");
+        const relPath = String(body.relPath ?? "");
+        if (op === "remove") {
+          return sendJson(res, 200, removeFlowStep(projectDir, relPath, String(body.stepId ?? "")));
+        }
+        return sendJson(
+          res,
+          200,
+          addFlowStep(
+            projectDir,
+            relPath,
+            body.step as { id: string; type: string; name?: string; next?: string | string[]; params?: Record<string, unknown> },
+            typeof body.afterStepId === "string" ? body.afterStepId : undefined
+          )
+        );
+      }
+      if (pathname === "/api/catalog/project-types" && req.method === "GET") {
+        return sendJson(res, 200, { catalog: PROJECT_TYPE_CATALOG });
+      }
+      if (pathname === "/api/ml/automl" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          runTabularAutoMl({
+            csvText: typeof body.csvText === "string" ? body.csvText : undefined,
+            csvPath: typeof body.csvPath === "string" ? path.resolve(projectDir, body.csvPath) : undefined,
+            labelColumn: typeof body.labelColumn === "string" ? body.labelColumn : undefined,
+          })
+        );
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---
