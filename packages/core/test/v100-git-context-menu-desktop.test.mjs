@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 
 test("Studio gitPanel supports fileHistory, diff, stage, unstage & restore (discard changes) on real Git repo", async () => {
-  const { gitPanel } = await import(path.join(REPO_ROOT, "packages/studio/dist/git.js"));
+  const { gitPanel } = await import(pathToFileURL(path.join(REPO_ROOT, "packages/studio/dist/git.js")).href);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-git-ctx-"));
   try {
     execFileSync("git", ["init", "-q"], { cwd: dir });
