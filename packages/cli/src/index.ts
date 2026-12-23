@@ -403,25 +403,73 @@ import {
 import { startStudioServer } from "@aide-ide/studio";
 import { initAideProject } from "./commands/init.js";
 
+const BOOLEAN_FLAGS = new Set([
+  "json",
+  "help",
+  "version",
+  "dry-run",
+  "simulate",
+  "force",
+  "sarif",
+  "markdown",
+  "no-open",
+  "no-approval",
+  "yes",
+  "write",
+  "overwrite",
+  "clear",
+  "case-sensitive",
+  "regex",
+  "regulated",
+  "skip-evals",
+  "allow-high-remote",
+  "show-all",
+  "revoke",
+  "save",
+  "ack",
+  "watch",
+]);
+
+const KNOWN_FLAGS = new Set([
+  "account","ack","action","actor","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","type","url","usd","user","value","vars","version","video","watch","write","yes",
+]);
+
 function parseArgs(argv: string[]) {
   const positionals: string[] = [];
   const flags: Record<string, string | boolean> = {};
+  const unknownFlags: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
+    if (token === "-v") {
+      flags.version = true;
+      continue;
+    }
+    if (token === "-h") {
+      flags.help = true;
+      continue;
+    }
     if (token.startsWith("--")) {
-      const key = token.slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith("--")) {
-        flags[key] = next;
-        i++;
-      } else {
+      const eqIdx = token.indexOf("=");
+      const key = eqIdx > 2 ? token.slice(2, eqIdx) : token.slice(2);
+      if (!KNOWN_FLAGS.has(key)) unknownFlags.push(key);
+      if (eqIdx > 2) {
+        flags[key] = token.slice(eqIdx + 1);
+      } else if (BOOLEAN_FLAGS.has(key)) {
         flags[key] = true;
+      } else {
+        const next = argv[i + 1];
+        if (next && !next.startsWith("--")) {
+          flags[key] = next;
+          i++;
+        } else {
+          flags[key] = true;
+        }
       }
     } else {
       positionals.push(token);
     }
   }
-  return { positionals, flags };
+  return { positionals, flags, unknownFlags };
 }
 
 function printHelp(): void {
@@ -458,12 +506,23 @@ Global flags:
 }
 
 async function main(): Promise<void> {
-  const { positionals, flags } = parseArgs(process.argv.slice(2));
+  const { positionals, flags, unknownFlags } = parseArgs(process.argv.slice(2));
   const [cmd, sub, arg3] = positionals;
   const projectDir = path.resolve(
     typeof flags.project === "string" ? flags.project : process.cwd()
   );
   const asJson = Boolean(flags.json);
+
+  if (flags.version) {
+    console.log("1.0.0");
+    return;
+  }
+
+  if (unknownFlags.length > 0 && !flags.help) {
+    console.error(`Unknown flag(s): ${unknownFlags.map((f) => `--${f}`).join(", ")}. Run "aide --help" for valid options.`);
+    process.exitCode = 1;
+    return;
+  }
 
   if (!cmd || cmd === "help" || flags.help) {
     printHelp();
@@ -497,8 +556,13 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "doctor") {
-    for (const t of checkToolchain(projectDir)) {
-      console.log(`${t.version ? "ok     " : t.required ? "MISSING" : "-      "} ${t.language.padEnd(7)}${t.label}: ${t.version ?? t.hint}`);
+    const tools = checkToolchain(projectDir);
+    if (asJson) {
+      console.log(JSON.stringify({ version: "1.0.0", projectDir, node: process.version, tools }, null, 2));
+    } else {
+      for (const t of tools) {
+        console.log(`${t.version ? "ok     " : t.required ? "MISSING" : "-      "} ${t.language.padEnd(7)}${t.label}: ${t.version ?? t.hint}`);
+      }
     }
     return;
   }
