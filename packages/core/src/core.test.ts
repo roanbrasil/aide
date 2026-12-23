@@ -482,7 +482,13 @@ agent.connect("t", "t")
       assert.equal((await kernel.execute("value")).result, "21");
     } finally {
       kernel.restart();
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch (error) {
+        // On Windows the killed Python process can hold its working directory a little longer;
+        // a leftover temp directory is not a failure of what this test checks.
+        if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+      }
     }
   });
 

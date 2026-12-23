@@ -42,7 +42,8 @@ test("Studio gitPanel supports fileHistory, diff, stage, unstage & restore (disc
     assert.equal(st.files[0].index, " ");
 
     await gitPanel(dir, { action: "restore", file: "hello.txt", revision: st.revision });
-    assert.equal(fs.readFileSync(path.join(dir, "hello.txt"), "utf8"), "v1\n");
+    // Git for Windows checks files out with CRLF (core.autocrlf), so compare the text, not the line ending.
+    assert.equal(fs.readFileSync(path.join(dir, "hello.txt"), "utf8").replace(/\r\n/g, "\n"), "v1\n");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
