@@ -428,3 +428,13 @@ tbody tr.on { background: var(--accent-soft); }
 .git-right details {margin-top:10px}
 .git-result {display:block;resize:vertical;width:100%;min-height:185px;margin:8px 0;font:13px/1.5 var(--mono);white-space:pre}
 .git-file.git-error {color:var(--err)}
+
+/* v1.0.0 Accessibility (#83) & Narrow-Width Toolbar Resilience (#61/#62) */
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid #4f8cff;
+  outline-offset: 2px;
+}
+#toolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
