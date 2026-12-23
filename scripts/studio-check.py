@@ -22,7 +22,7 @@ EXPECTED_TABS = [
 ]
 
 
-def check(browser, url, output, width, height):
+def check(browser, url, project, output, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     page.set_default_timeout(40000)
     errors = []
@@ -33,6 +33,12 @@ def check(browser, url, output, width, height):
     rail.locator(".station").first.wait_for()
     labels = rail.locator(".station").all_text_contents()
     assert labels == EXPECTED_TABS, labels
+    page.locator("#menubar").get_by_text("Run", exact=True).first.click()
+    page.get_by_text("Agent Live Studio", exact=False).first.click()
+    live = page.frame_locator('iframe[title="Agent Live Studio"]')
+    live.locator("#add").click()
+    assert live.locator("textarea").count() == 2
+    live.locator("#close").click()
     for label in labels:
         page.evaluate("window.previousPage = document.querySelector('#page').firstElementChild")
         rail.get_by_text(label, exact=True).click()
@@ -74,7 +80,14 @@ def check(browser, url, output, width, height):
             elif label == "Guard":
                 assert body["passed"]
             else:
-                assert body["status"] == "packaged"
+                assert body["status"] == "blocked_by_gates"
+                assert [g["name"] for g in body["gates"] if not g["passed"]] == ["human_approval"]
+                subprocess.run(["node", "packages/cli/dist/index.js", "deploy", "approve",
+                                "--target", "client-vpc", "--by", "fixture-reviewer",
+                                "--project", str(project)], check=True)
+                with page.expect_response(lambda r: r.url.endswith(endpoint)) as approved:
+                    page.locator("#page").get_by_text(button, exact=True).first.click()
+                assert approved.value.json()["status"] == "packaged"
             page.wait_for_timeout(400)
         print(width, label, bounds, flush=True)
         page.screenshot(path=output / f"{width}-{label.replace(' ', '-')}.png")
@@ -103,7 +116,7 @@ if __name__ == "__main__":
             url = server.stdout.readline().strip()
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
             for viewport in [(1440, 900), (1024, 720)]:
-                check(browser, url, output, *viewport)
+                check(browser, url, project, output, *viewport)
             browser.close()
         finally:
             server.terminate()
