@@ -19,7 +19,9 @@
   ],
   "main": "./dist/extension.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "sync-schemas": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('schemas',{recursive:true});for(const f of fs.readdirSync('../core/schemas'))if(f.endsWith('.json'))fs.copyFileSync(p.join('../core/schemas',f),p.join('schemas',f));\"",
+    "build": "npm run sync-schemas && tsc -p tsconfig.json",
+    "package": "npm run build && npx @vscode/vsce package --no-dependencies"
   },
   "contributes": {
     "commands": [
@@ -55,35 +57,35 @@
     "jsonValidation": [
       {
         "fileMatch": "aide.yaml",
-        "url": "../core/schemas/aide.schema.json"
+        "url": "./schemas/aide.schema.json"
       },
       {
         "fileMatch": "discovery/*.yaml",
-        "url": "../core/schemas/discovery.schema.json"
+        "url": "./schemas/discovery.schema.json"
       },
       {
         "fileMatch": "contracts/*.yaml",
-        "url": "../core/schemas/contract.schema.json"
+        "url": "./schemas/contract.schema.json"
       },
       {
         "fileMatch": "evals/*.yaml",
-        "url": "../core/schemas/eval.schema.json"
+        "url": "./schemas/eval.schema.json"
       },
       {
         "fileMatch": "policies/*.yaml",
-        "url": "../core/schemas/policy.schema.json"
+        "url": "./schemas/policy.schema.json"
       },
       {
         "fileMatch": "flows/*.yaml",
-        "url": "../core/schemas/flow.schema.json"
+        "url": "./schemas/flow.schema.json"
       },
       {
         "fileMatch": "hooks/*.yaml",
-        "url": "../core/schemas/hook.schema.json"
+        "url": "./schemas/hook.schema.json"
       },
       {
         "fileMatch": "deploy/*.yaml",
-        "url": "../core/schemas/deploy.schema.json"
+        "url": "./schemas/deploy.schema.json"
       }
     ]
   },

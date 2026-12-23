@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/eval.schema.json",
+  "title": "AIDE Eval Suite",
+  "type": "object",
+  "required": ["apiVersion", "id", "name", "agent", "dataset", "assertions"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "agent": { "type": "string" },
+    "dataset": { "type": "string" },
+    "passThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": {
+            "anyOf": [
+              { "type": "string", "enum": ["contains", "not_contains", "regex", "json_contract", "latency_ms", "no_pii_leak", "tool_called", "exact_field", "tool_args", "trajectory", "semantic_similarity"] },
+              { "type": "string", "pattern": "^custom:[a-zA-Z0-9._-]+$" }
+            ]
+          },
+          "node": { "type": "string" },
+          "value": {},
+          "field": { "type": "string" },
+          "maxMs": { "type": "number" },
+          "contract": { "type": "string" },
+          "minScore": { "type": "number", "minimum": 0, "maximum": 1 },
+          "args": { "type": "object" }
+        }
+      }
+    }
+  }
+}

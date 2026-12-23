@@ -427,6 +427,7 @@ import {
   setupPythonEnv,
   runFile,
   checkCrate,
+  probeNotebookRuntimes,
   NotebookKernel,
   chat,
   lintFile,
@@ -597,6 +598,9 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await run(projectDir, body.path));
       }
 
+      if (pathname === "/api/notebook/runtimes" && req.method === "GET") {
+        return sendJson(res, 200, probeNotebookRuntimes());
+      }
       if (pathname.startsWith("/api/notebook/") && req.method === "POST") {
         const body = JSON.parse(await readBody(req)) as {
           path: string;
@@ -609,6 +613,9 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         const kernel = kernels.get(body.path) ?? new NotebookKernel(projectDir);
         kernels.set(body.path, kernel);
         if (pathname === "/api/notebook/run") return sendJson(res, 200, await kernel.execute(body.code ?? ""));
+        if (pathname === "/api/notebook/interrupt") {
+          return sendJson(res, 200, { ok: true, interrupted: kernel.interrupt() });
+        }
         if (pathname === "/api/notebook/restart") {
           kernel.restart();
           return sendJson(res, 200, { ok: true });

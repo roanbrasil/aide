@@ -227,6 +227,49 @@ export function activate(context: vscode.ExtensionContext): void {
     )
   );
 
+  // VS Code Test Explorer integration for AIDE eval suites
+  const testCtrl = vscode.tests.createTestController("aideEvals", "AIDE Evals");
+  context.subscriptions.push(testCtrl);
+  const populateEvalTests = async (): Promise<void> => {
+    const root = getRoot();
+    if (!root) return;
+    try {
+      const core = await import("@aide-ide/core");
+      const project = core.loadAideProject(root);
+      testCtrl.items.replace(
+        project.evals.map((suite) =>
+          testCtrl.createTestItem(suite.id, `${suite.name} (${suite.id})`, suite.filePath ? vscode.Uri.file(path.resolve(root, suite.filePath)) : undefined)
+        )
+      );
+    } catch {
+      // No valid project yet
+    }
+  };
+  testCtrl.createRunProfile("Run AIDE Eval", vscode.TestRunProfileKind.Run, async (request, token) => {
+    const root = getRoot();
+    if (!root) return;
+    const run = testCtrl.createTestRun(request);
+    const core = await import("@aide-ide/core");
+    const project = core.loadAideProject(root);
+    const queue = request.include ?? Array.from(testCtrl.items).map(([, item]) => item);
+    for (const item of queue) {
+      if (token.isCancellationRequested) break;
+      run.started(item);
+      try {
+        const res = await core.runEvalSuite(project, item.id);
+        if (res.status === "passed" && !res.simulated) {
+          run.passed(item, res.totalLatencyMs);
+        } else {
+          run.failed(item, new vscode.TestMessage(`${res.passed}/${res.total} passed${res.simulated ? " (simulated)" : ""}`), res.totalLatencyMs);
+        }
+      } catch (err) {
+        run.errored(item, new vscode.TestMessage((err as Error).message));
+      }
+    }
+    run.end();
+  }, true);
+  void populateEvalTests();
+
   void refreshDiagnostics();
 }
 

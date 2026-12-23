@@ -81,4 +81,44 @@ declare module "vscode" {
     One = 1,
     Beside = -2,
   }
+  export enum TestRunProfileKind {
+    Run = 1,
+    Debug = 2,
+    Coverage = 3,
+  }
+  export class TestMessage {
+    constructor(message: string);
+  }
+  export interface TestItem {
+    id: string;
+    label: string;
+  }
+  export interface TestItemCollection {
+    replace(items: readonly TestItem[]): void;
+    [Symbol.iterator](): Iterator<[string, TestItem]>;
+  }
+  export interface TestRunRequest {
+    include?: readonly TestItem[];
+  }
+  export interface TestRun {
+    started(test: TestItem): void;
+    passed(test: TestItem, duration?: number): void;
+    failed(test: TestItem, message: TestMessage, duration?: number): void;
+    errored(test: TestItem, message: TestMessage, duration?: number): void;
+    end(): void;
+  }
+  export interface TestController extends Disposable {
+    items: TestItemCollection;
+    createTestItem(id: string, label: string, uri?: unknown): TestItem;
+    createRunProfile(
+      label: string,
+      kind: TestRunProfileKind,
+      runHandler: (request: TestRunRequest, token: CancellationToken) => Thenable<void> | void,
+      isDefault?: boolean
+    ): Disposable;
+    createTestRun(request: TestRunRequest): TestRun;
+  }
+  export const tests: {
+    createTestController(id: string, label: string): TestController;
+  };
 }

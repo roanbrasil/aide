@@ -55,9 +55,21 @@ export function renderNotebook(host, path, model, getModelId) {
   let counter = nextExecutionCount(doc.cells);
   const cellUpdaters = new WeakMap();
 
+  const sanitizeHtml = (raw) =>
+    String(raw ?? "")
+      .replace(/<(script|style|iframe|object|embed|link|meta|base)[^>]*>[\s\S]*?<\/\1>/gi, "")
+      .replace(/<(script|style|iframe|object|embed|link|meta|base)[^>]*\/?>/gi, "")
+      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/(href|src)\s*=\s*(["']?)\s*(?:javascript|vbscript):[^"'\s>]*/gi, "$1=$2#");
+
   const output = (o) => {
     if (o.output_type === "error") return h("pre", { class: "err" }, o.traceback.join("\n").replace(/\u001b\[[0-9;]*m/g, ""));
     if (o.data?.["image/png"]) return h("img", { src: `data:image/png;base64,${text(o.data["image/png"]).trim()}`, alt: "Cell output" });
+    if (o.data?.["text/html"]) {
+      const box = h("div", { class: "cell-html" });
+      box.innerHTML = sanitizeHtml(text(o.data["text/html"]));
+      return box;
+    }
     return h("pre", {}, text(o.text ?? o.data?.["text/plain"]));
   };
 
@@ -67,11 +79,14 @@ export function renderNotebook(host, path, model, getModelId) {
     try {
       const reply = await api("/api/notebook/run", { path, code: text(cell.source) });
       cell.execution_count = ++counter;
+      const execData = {};
+      if (reply.result) execData["text/plain"] = lines(reply.result);
+      if (reply.html) execData["text/html"] = lines(reply.html);
       cell.outputs = [
         reply.output ? { output_type: "stream", name: "stdout", text: lines(reply.output) } : null,
-        reply.result ? { output_type: "execute_result", execution_count: counter, metadata: {}, data: { "text/plain": lines(reply.result) } } : null,
+        Object.keys(execData).length ? { output_type: "execute_result", execution_count: counter, metadata: {}, data: execData } : null,
         ...reply.images.map((png) => ({ output_type: "display_data", metadata: {}, data: { "image/png": png } })),
-        reply.error ? { output_type: "error", ename: "Error", evalue: "", traceback: reply.error.split("\n") } : null,
+        reply.error ? { output_type: "error", ename: reply.interrupted ? "KeyboardInterrupt" : "Error", evalue: "", traceback: reply.error.split("\n") } : null,
       ].filter(Boolean);
       return reply.ok;
     } catch (err) {
@@ -163,7 +178,25 @@ export function renderNotebook(host, path, model, getModelId) {
       { class: `cell ${cell.cell_type}` },
       h("div", { class: "cell-gutter" }, isCode ? runBtn : h("span", { class: "dim" }, icon("doc", 15)), countLabel),
       h("div", { class: "cell-body" }, area, problems, outHost),
-      h("div", { class: "cell-actions" }, tool("trash", "Delete cell", () => { doc.cells.splice(index, 1); change(); }))
+      h(
+        "div",
+        { class: "cell-actions" },
+        tool("arrow-up", "Move cell up", () => {
+          if (index > 0) {
+            const [item] = doc.cells.splice(index, 1);
+            doc.cells.splice(index - 1, 0, item);
+            change();
+          }
+        }),
+        tool("arrow-down", "Move cell down", () => {
+          if (index < doc.cells.length - 1) {
+            const [item] = doc.cells.splice(index, 1);
+            doc.cells.splice(index + 1, 0, item);
+            change();
+          }
+        }),
+        tool("trash", "Delete cell", () => { doc.cells.splice(index, 1); change(); })
+      )
     );
   };
 
@@ -181,6 +214,7 @@ export function renderNotebook(host, path, model, getModelId) {
           button([icon("plus", 12), "Code"], () => { doc.cells.push(newCell("code")); change(); }),
           button([icon("plus", 12), "Text"], () => { doc.cells.push(newCell("markdown")); change(); }),
           button([icon("sparkles", 12), "Ask AI"], () => assist(doc.cells.length)),
+          button("Interrupt", async () => { await api("/api/notebook/interrupt", { path }); toast("Interrupt signal sent (state preserved)"); }),
           button("Restart kernel", async () => { await api("/api/notebook/restart", { path }); counter = 0; toast("Kernel restarted"); })
         ),
         doc.cells.map(cellView)
