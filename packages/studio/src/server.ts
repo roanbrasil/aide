@@ -313,6 +313,7 @@ import {
   removeFlowStep,
   PROJECT_TYPE_CATALOG,
   runTabularAutoMl,
+  evaluateOnboardingReadiness,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2829,6 +2830,9 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/catalog/project-types" && req.method === "GET") {
         return sendJson(res, 200, { catalog: PROJECT_TYPE_CATALOG });
+      }
+      if (pathname === "/api/onboarding/readiness" && req.method === "GET") {
+        return sendJson(res, 200, evaluateOnboardingReadiness(projectDir));
       }
       if (pathname === "/api/ml/automl" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
