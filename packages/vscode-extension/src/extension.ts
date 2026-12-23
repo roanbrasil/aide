@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 /**
  * AIDE VS Code Extension
@@ -158,6 +159,41 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.workspace.onDidSaveTextDocument(() => {
       void refreshDiagnostics();
+    }),
+
+    vscode.commands.registerCommand("aide.openMissionControl", async () => {
+      const root = getRoot();
+      if (!root) return vscode.window.showWarningMessage("Open an AIDE workspace folder first.");
+      const studio = await import("@aide-ide/studio");
+      const { url } = await studio.startStudioServer({ projectDir: root, port: 4310 });
+      const panel = vscode.window.createWebviewPanel("aideMission", "AIDE Mission Control 3D", vscode.ViewColumn.Beside, { enableScripts: true });
+      const sep = url.includes("?") ? "&" : "?";
+      panel.webview.html = `<!DOCTYPE html><html><body style="margin:0;padding:0;height:100vh;overflow:hidden;"><iframe src="${url}${sep}workspace=mission" style="border:0;width:100%;height:100vh;"></iframe></body></html>`;
+    }),
+
+    vscode.commands.registerCommand("aide.openArenaLab", async () => {
+      const root = getRoot();
+      if (!root) return vscode.window.showWarningMessage("Open an AIDE workspace folder first.");
+      const studio = await import("@aide-ide/studio");
+      const { url } = await studio.startStudioServer({ projectDir: root, port: 4310 });
+      const panel = vscode.window.createWebviewPanel("aideArena", "AIDE Arena & Intelligence Lab", vscode.ViewColumn.Beside, { enableScripts: true });
+      const sep = url.includes("?") ? "&" : "?";
+      panel.webview.html = `<!DOCTYPE html><html><body style="margin:0;padding:0;height:100vh;overflow:hidden;"><iframe src="${url}${sep}workspace=arena" style="border:0;width:100%;height:100vh;"></iframe></body></html>`;
+    }),
+
+    vscode.commands.registerCommand("aide.validateRust", async () => {
+      const root = getRoot();
+      if (!root) return vscode.window.showWarningMessage("Open an AIDE workspace folder first.");
+      const res = spawnSync("aide", ["validate", "--project", root, "--json"], { encoding: "utf8", timeout: 10_000 });
+      if (res.status === 0) {
+        vscode.window.showInformationMessage("AIDE (Rust engine): Project manifest & schemas are VALID.");
+      } else {
+        const core = await import("@aide-ide/core");
+        const fallback = core.validateAideProject(root);
+        vscode.window.showInformationMessage(
+          `AIDE Validation: ${fallback.valid ? "VALID" : `FAILED (${fallback.issues.length} issue(s))`}`
+        );
+      }
     }),
 
     vscode.languages.registerInlineCompletionItemProvider(

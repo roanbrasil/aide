@@ -38,6 +38,18 @@
       {
         "command": "aide.checkPolicies",
         "title": "AIDE: Check Guardrails & Policies"
+      },
+      {
+        "command": "aide.openMissionControl",
+        "title": "AIDE: Open Mission Control 3D"
+      },
+      {
+        "command": "aide.openArenaLab",
+        "title": "AIDE: Open Arena & Intelligence Lab"
+      },
+      {
+        "command": "aide.validateRust",
+        "title": "AIDE: Validate Project (Native Rust Engine)"
       }
     ],
     "jsonValidation": [

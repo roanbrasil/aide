@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AIDE",
+  "version": "1.0.0",
+  "identifier": "ai.daath.aide",
+  "build": {
+    "frontendDist": "../../studio/public"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "AIDE — Artificial Intelligent Development Environment",
+        "width": 1440,
+        "height": 900,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}
