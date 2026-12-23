@@ -160,6 +160,7 @@ async function stdioJsonRpc(
 
     let settled = false;
     let stdoutBuf = "";
+    let initialized = false;
     let stderrBuf = "";
 
     const finish = (err?: Error, value?: unknown) => {
@@ -193,7 +194,12 @@ async function stdioJsonRpc(
         if (!line) continue;
         try {
           const msg = JSON.parse(line) as JsonRpcResponse;
-          if (msg.id === 2) {
+          if (msg.id === 1 && !initialized) {
+            if (msg.error) return finish(new Error(msg.error.message ?? "MCP initialization failed"));
+            initialized = true;
+            child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n" + targetReq + "\n");
+          }
+          if (msg.id === 2 && initialized) {
             if (msg.error) {
               finish(new Error(`MCP stdio error: ${msg.error.message ?? "unknown"}`));
             } else {
@@ -230,7 +236,8 @@ async function stdioJsonRpc(
       method,
       params,
     });
-    child.stdin.write(`${initReq}\n${targetReq}\n`);
+    child.stdin.on("error", (err) => finish(err));
+    child.stdin.write(`${initReq}\n`);
   });
 }
 
