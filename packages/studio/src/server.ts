@@ -331,6 +331,19 @@ import {
   buildCloudflareTunnelSpec,
   exportGovernanceSyncPayload,
   scanClientSystemDiscovery,
+  startAylluDiscussion,
+  postAylluMessage,
+  listAylluDiscussions,
+  rememberAylluFact,
+  recallAylluFacts,
+  routeAylluWork,
+  chaskiUpsertDocument,
+  chaskiSemanticQuery,
+  getChaskiStats,
+  buildAnpAgentCard,
+  createAnpEnvelope,
+  verifyAnpEnvelope,
+  scaffoldProjectFromIdea,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2914,6 +2927,122 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/discover/scan" && req.method === "POST") {
         return sendJson(res, 200, scanClientSystemDiscovery(projectDir));
+      }
+
+      // --- Daath AI Ecosystem: Ayllu + Chaski + AI-Native-Protocol (ANP) + Idea-to-Project ---
+      if (pathname === "/api/ecosystem/ayllu/discussions" && req.method === "GET") {
+        return sendJson(res, 200, { discussions: listAylluDiscussions(projectDir) });
+      }
+      if (pathname === "/api/ecosystem/ayllu/discussions" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        if (typeof body.discussionId === "string") {
+          return sendJson(
+            res,
+            200,
+            postAylluMessage(projectDir, body.discussionId, {
+              sender: String(body.sender ?? "user"),
+              role: body.role as never,
+              content: String(body.content ?? ""),
+            })
+          );
+        }
+        return sendJson(
+          res,
+          200,
+          startAylluDiscussion(projectDir, {
+            topic: String(body.topic ?? "Architecture Review"),
+            openingMessage: typeof body.openingMessage === "string" ? body.openingMessage : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/ecosystem/ayllu/memory" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        if (typeof body.query === "string") {
+          return sendJson(res, 200, { facts: recallAylluFacts(projectDir, body.query) });
+        }
+        return sendJson(
+          res,
+          200,
+          rememberAylluFact(projectDir, {
+            key: String(body.key ?? "note"),
+            value: String(body.value ?? ""),
+            tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
+          })
+        );
+      }
+      if (pathname === "/api/ecosystem/ayllu/route" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, routeAylluWork(String(body.task ?? "")));
+      }
+      if (pathname === "/api/ecosystem/chaski/stats" && req.method === "GET") {
+        return sendJson(res, 200, await getChaskiStats(projectDir));
+      }
+      if (pathname === "/api/ecosystem/chaski/upsert" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          chaskiUpsertDocument(projectDir, {
+            id: typeof body.id === "string" ? body.id : undefined,
+            collection: String(body.collection ?? "knowledge"),
+            text: String(body.text ?? ""),
+            metadata: typeof body.metadata === "object" && body.metadata ? (body.metadata as Record<string, unknown>) : {},
+          })
+        );
+      }
+      if (pathname === "/api/ecosystem/chaski/query" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          {
+            hits: chaskiSemanticQuery(projectDir, {
+              collection: typeof body.collection === "string" ? body.collection : undefined,
+              query: String(body.query ?? ""),
+              limit: typeof body.limit === "number" ? body.limit : 5,
+            }),
+          }
+        );
+      }
+      if (pathname === "/api/ecosystem/anp/card" && req.method === "GET") {
+        return sendJson(
+          res,
+          200,
+          buildAnpAgentCard({
+            projectName: path.basename(projectDir),
+            baseUrl: `http://${req.headers.host ?? `127.0.0.1:${port}`}`,
+          })
+        );
+      }
+      if (pathname === "/api/ecosystem/anp/envelope" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        if (body.verify && body.envelope) {
+          return sendJson(res, 200, verifyAnpEnvelope(body.envelope as never, token));
+        }
+        return sendJson(
+          res,
+          200,
+          createAnpEnvelope({
+            fromDid: String(body.fromDid ?? `did:aide:${path.basename(projectDir)}`),
+            toDid: String(body.toDid ?? "did:aide:peer"),
+            intent: String(body.intent ?? "task.delegate"),
+            payload: typeof body.payload === "object" && body.payload ? (body.payload as Record<string, unknown>) : {},
+            signingSecret: token,
+          })
+        );
+      }
+      if (pathname === "/api/ecosystem/idea-scaffold" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        const target = typeof body.targetDir === "string" ? body.targetDir : path.join(projectDir, "generated-idea");
+        return sendJson(
+          res,
+          200,
+          scaffoldProjectFromIdea({
+            idea: String(body.idea ?? "AI Agent Project"),
+            targetDir: target,
+            projectName: typeof body.projectName === "string" ? body.projectName : undefined,
+          })
+        );
       }
       if (pathname === "/api/ml/automl" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
