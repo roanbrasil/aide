@@ -345,6 +345,14 @@ aide slm status
 aide slm chat "Write a one-line Python health check" --model qwen2.5-coder:0.5b
 aide mock-plugin respond "Check CLM-99" --rule "CLM-99=>Routed to adjuster"
 
+# Environments, MLOps/LLMOps/AIOps Scorecard, ML Experiments & LSP Probe (v1.0.0)
+aide env list --project .
+aide env probe local --project .
+aide ops-scorecard --project examples/insurance-claims-agent
+aide experiments --project .
+aide lsp-probe
+aide custom-templates --project .
+
 # Daath AI Ecosystem — Idea-to-Project (AIDE + Ayllu + Chaski + AI-Native-Protocol)
 aide idea "Legal contract analyzer with Ayllu debate, Chaski search and ANP" --out ./my-idea-project
 aide ayllu discuss "Choose clause schema" --project ./my-idea-project

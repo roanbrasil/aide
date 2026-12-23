@@ -338,6 +338,12 @@ import {
   claimTicketLease,
   handoffTicketLease,
   recordCandidateReview,
+  loadEnvironmentsConfig,
+  probeEnvironmentTarget,
+  evaluateProjectOpsScorecard,
+  listExperimentRuns,
+  probeLanguageServers,
+  listCustomTemplates,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3881,6 +3887,41 @@ async function main(): Promise<void> {
 
   if (cmd === "anp") {
     console.log(JSON.stringify(buildAnpAgentCard({ projectName: path.basename(projectDir) }), null, 2));
+    return;
+  }
+
+  if (cmd === "env") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(loadEnvironmentsConfig(projectDir), null, 2));
+      return;
+    }
+    if (sub === "probe") {
+      const rep = await probeEnvironmentTarget(projectDir, positionals[2]);
+      console.log(JSON.stringify(rep, null, 2));
+      if (!rep.reachable) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide env <list | probe [envId]> [--project <dir>]");
+  }
+
+  if (cmd === "ops-scorecard") {
+    console.log(JSON.stringify(evaluateProjectOpsScorecard(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "experiments") {
+    console.log(JSON.stringify(listExperimentRuns(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "lsp-probe") {
+    console.log(JSON.stringify(probeLanguageServers(), null, 2));
+    return;
+  }
+
+  if (cmd === "custom-templates") {
+    console.log(JSON.stringify(listCustomTemplates(projectDir), null, 2));
     return;
   }
 
