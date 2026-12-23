@@ -349,6 +349,20 @@ import {
   recordLeaseSignal,
   handoffTicketLease,
   recordCandidateReview,
+  loadEnvironmentsConfig,
+  saveEnvironmentTarget,
+  setActiveEnvironment,
+  probeEnvironmentTarget,
+  evaluateProjectOpsScorecard,
+  logExperimentRun,
+  listExperimentRuns,
+  compareExperimentRuns,
+  profileCsvDataset,
+  listHarnessSessions,
+  createHarnessSession,
+  probeLanguageServers,
+  listCustomTemplates,
+  saveCustomTemplate,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -3123,6 +3137,73 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
               note: typeof body.note === "string" ? body.note : undefined,
             })
           );
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
+      }
+
+      // --- Environments (#58), MLOps/LLMOps/AIOps Scorecard (#57), ML Experiments (#47), Harness Sessions (#37), LSP Probe (#46) & Custom Templates (#50) ---
+      if (pathname === "/api/environments" && req.method === "GET") {
+        return sendJson(res, 200, loadEnvironmentsConfig(projectDir));
+      }
+      if (pathname === "/api/environments" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          if (typeof body.activeEnv === "string" && !body.baseUrl) {
+            return sendJson(res, 200, setActiveEnvironment(projectDir, body.activeEnv));
+          }
+          return sendJson(res, 200, saveEnvironmentTarget(projectDir, body as never));
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
+      }
+      if (pathname === "/api/environments/probe" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          return sendJson(res, 200, await probeEnvironmentTarget(projectDir, typeof body.envId === "string" ? body.envId : undefined));
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
+      }
+      if (pathname === "/api/ops/scorecard" && req.method === "GET") {
+        return sendJson(res, 200, evaluateProjectOpsScorecard(projectDir));
+      }
+      if (pathname === "/api/ml/experiments" && req.method === "GET") {
+        const compare = urlObj.searchParams.get("compare");
+        if (compare) return sendJson(res, 200, compareExperimentRuns(projectDir, compare));
+        return sendJson(res, 200, { runs: listExperimentRuns(projectDir) });
+      }
+      if (pathname === "/api/ml/experiments" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, logExperimentRun(projectDir, body as never));
+      }
+      if (pathname === "/api/ml/profile-csv" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, profileCsvDataset({
+          csvText: typeof body.csvText === "string" ? body.csvText : undefined,
+          csvPath: typeof body.csvPath === "string" ? path.resolve(projectDir, body.csvPath) : undefined,
+        }));
+      }
+      if (pathname === "/api/harness/sessions" && req.method === "GET") {
+        return sendJson(res, 200, { sessions: listHarnessSessions(projectDir) });
+      }
+      if (pathname === "/api/harness/sessions" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, createHarnessSession(projectDir, {
+          goal: String(body.goal ?? "Harness session"),
+          permissions: Array.isArray(body.permissions) ? (body.permissions as never[]) : undefined,
+        }));
+      }
+      if (pathname === "/api/lsp/probe" && req.method === "GET") {
+        return sendJson(res, 200, { servers: probeLanguageServers() });
+      }
+      if (pathname === "/api/templates/custom" && req.method === "GET") {
+        return sendJson(res, 200, { templates: listCustomTemplates(projectDir) });
+      }
+      if (pathname === "/api/templates/custom" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          return sendJson(res, 200, saveCustomTemplate(projectDir, body as never));
         } catch (err) {
           return sendJson(res, 400, { error: (err as Error).message });
         }
