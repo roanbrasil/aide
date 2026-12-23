@@ -344,6 +344,11 @@ import {
   createAnpEnvelope,
   verifyAnpEnvelope,
   scaffoldProjectFromIdea,
+  getAylluOpsSnapshot,
+  claimTicketLease,
+  recordLeaseSignal,
+  handoffTicketLease,
+  recordCandidateReview,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -3043,6 +3048,84 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
             projectName: typeof body.projectName === "string" ? body.projectName : undefined,
           })
         );
+      }
+      if (pathname === "/api/ecosystem/ayllu/ops" && req.method === "GET") {
+        return sendJson(res, 200, getAylluOpsSnapshot(projectDir));
+      }
+      if (pathname === "/api/ecosystem/ayllu/lease" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          if (body.kind === "transport" || body.kind === "heartbeat" || body.kind === "progress") {
+            return sendJson(
+              res,
+              200,
+              recordLeaseSignal(projectDir, {
+                ticketId: String(body.ticketId ?? ""),
+                owner: String(body.owner ?? ""),
+                sessionId: String(body.sessionId ?? ""),
+                kind: body.kind,
+                lastCursor: typeof body.lastCursor === "string" ? body.lastCursor : undefined,
+              })
+            );
+          }
+          return sendJson(
+            res,
+            200,
+            claimTicketLease(projectDir, {
+              ticketId: String(body.ticketId ?? ""),
+              owner: String(body.owner ?? ""),
+              sessionId: String(body.sessionId ?? ""),
+              leaseSeconds: typeof body.leaseSeconds === "number" ? body.leaseSeconds : undefined,
+              worktree: typeof body.worktree === "string" ? body.worktree : undefined,
+              candidateSha: typeof body.candidateSha === "string" ? body.candidateSha : undefined,
+              lastCursor: typeof body.lastCursor === "string" ? body.lastCursor : undefined,
+              pendingQuestion: typeof body.pendingQuestion === "string" ? body.pendingQuestion : undefined,
+              responseDeadline: typeof body.responseDeadline === "string" ? body.responseDeadline : undefined,
+            })
+          );
+        } catch (err) {
+          const msg = (err as Error).message;
+          return sendJson(res, msg.includes("already leased") ? 409 : 400, { error: msg });
+        }
+      }
+      if (pathname === "/api/ecosystem/ayllu/handoff" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          return sendJson(
+            res,
+            200,
+            handoffTicketLease(projectDir, {
+              ticketId: String(body.ticketId ?? ""),
+              fromOwner: String(body.fromOwner ?? ""),
+              fromSessionId: String(body.fromSessionId ?? ""),
+              toOwner: String(body.toOwner ?? ""),
+              toSessionId: String(body.toSessionId ?? ""),
+              nextAction: String(body.nextAction ?? ""),
+              patchRef: typeof body.patchRef === "string" ? body.patchRef : undefined,
+              testsSummary: typeof body.testsSummary === "string" ? body.testsSummary : undefined,
+              acknowledged: Boolean(body.acknowledged),
+            })
+          );
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
+      }
+      if (pathname === "/api/ecosystem/ayllu/review" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          return sendJson(
+            res,
+            200,
+            recordCandidateReview(projectDir, {
+              candidateSha: String(body.candidateSha ?? ""),
+              reviewer: String(body.reviewer ?? ""),
+              verdict: body.verdict as "approve" | "reject",
+              note: typeof body.note === "string" ? body.note : undefined,
+            })
+          );
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
       }
       if (pathname === "/api/ml/automl" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;

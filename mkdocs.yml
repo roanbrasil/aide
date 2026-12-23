@@ -86,4 +86,5 @@ nav:
   - Plugin SDK & Webhooks: PLUGINS.md
   - CLI & API Reference: reference.md
   - AI Assistant Design: design/ai-assistant.md
+  - Ayllu Mission Control: design/ayllu-mission-control.md
   - Launch Article: launch-article.md

@@ -135,6 +135,7 @@ export * from "./governance/owasp-bom-ci.js";
 export * from "./ops/notebook-importers-cf.js";
 export * from "./ops/v100-mcp-debug-discover.js";
 export * from "./ecosystem/daath-stack.js";
+export * from "./ecosystem/ayllu-ops.js";
 export * from "./devex/mobile-voice-git.js";
 export * from "./devex/ide-ux.js";
 export * from "./harness/live-stream.js";

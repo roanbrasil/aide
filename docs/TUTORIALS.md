@@ -351,6 +351,10 @@ aide ayllu discuss "Choose clause schema" --project ./my-idea-project
 aide ayllu remember embedding_model "bge-m3" --project ./my-idea-project
 aide chaski stats --project ./my-idea-project
 aide anp --project ./my-idea-project
+aide ayllu ops --project ./my-idea-project
+aide ayllu claim TICKET-1 --owner alice --session s1 --project ./my-idea-project
+aide ayllu handoff TICKET-1 --from alice --from-session s1 --to bob --to-session s2 --next "run tests" --ack --project ./my-idea-project
+aide ayllu review approve --reviewer alice --project ./my-idea-project
 
 # v0.9.0 Wave 4 — Air-Gap Bundles, Multi-Repo Federation, Watchdog & Rust SSE/Metrics (#264)
 aide bundle export ./offline.aide-bundle.json --project .

@@ -334,6 +334,10 @@ import {
   getChaskiStats,
   chaskiSemanticQuery,
   buildAnpAgentCard,
+  getAylluOpsSnapshot,
+  claimTicketLease,
+  handoffTicketLease,
+  recordCandidateReview,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3823,7 +3827,42 @@ async function main(): Promise<void> {
       console.log(JSON.stringify(recallAylluFacts(projectDir, positionals.slice(2).join(" ")), null, 2));
       return;
     }
-    throw new Error('Usage: aide ayllu <list | discuss "<topic>" | remember <key> <value> | recall <query>>');
+    if (sub === "ops") {
+      console.log(JSON.stringify(getAylluOpsSnapshot(projectDir), null, 2));
+      return;
+    }
+    if (sub === "claim" && positionals[2]) {
+      const owner = typeof flags.owner === "string" ? flags.owner : "operator";
+      const sessionId = typeof flags.session === "string" ? flags.session : `cli_${Date.now()}`;
+      console.log(JSON.stringify(claimTicketLease(projectDir, { ticketId: positionals[2], owner, sessionId }), null, 2));
+      return;
+    }
+    if (sub === "handoff" && positionals[2]) {
+      console.log(
+        JSON.stringify(
+          handoffTicketLease(projectDir, {
+            ticketId: positionals[2],
+            fromOwner: String(flags.from ?? ""),
+            fromSessionId: String(flags["from-session"] ?? ""),
+            toOwner: String(flags.to ?? ""),
+            toSessionId: String(flags["to-session"] ?? ""),
+            nextAction: String(flags.next ?? "Continue ticket"),
+            acknowledged: Boolean(flags.ack),
+          }),
+          null,
+          2
+        )
+      );
+      return;
+    }
+    if (sub === "review" && positionals[2]) {
+      const sha = typeof flags.sha === "string" ? flags.sha : getAylluOpsSnapshot(projectDir).candidate.commitSha;
+      const reviewer = typeof flags.reviewer === "string" ? flags.reviewer : "reviewer";
+      const verdict = (positionals[2] === "reject" ? "reject" : "approve") as "approve" | "reject";
+      console.log(JSON.stringify(recordCandidateReview(projectDir, { candidateSha: sha, reviewer, verdict, note: typeof flags.note === "string" ? flags.note : undefined }), null, 2));
+      return;
+    }
+    throw new Error('Usage: aide ayllu <list | discuss "<topic>" | remember <key> <value> | recall <query> | ops | claim <ticket> --owner <o> --session <s> | handoff <ticket> --from <o> --from-session <s> --to <o> --to-session <s> --ack | review <approve|reject> --reviewer <r> [--sha <sha>]>');
   }
 
   if (cmd === "chaski") {
