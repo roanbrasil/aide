@@ -317,6 +317,8 @@ import {
   listFederatedRepos,
   searchFederatedWorkspaces,
   runRegressionWatchdog,
+  PROJECT_TYPE_CATALOG,
+  runTabularAutoMl,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3729,6 +3731,17 @@ async function main(): Promise<void> {
     const rep = runRegressionWatchdog(projectDir);
     console.log(JSON.stringify(rep, null, 2));
     if (!rep.healthy) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "catalog") {
+    console.log(JSON.stringify(PROJECT_TYPE_CATALOG, null, 2));
+    return;
+  }
+
+  if (cmd === "automl" && positionals[1]) {
+    const labelColumn = typeof flags.label === "string" ? flags.label : undefined;
+    console.log(JSON.stringify(runTabularAutoMl({ csvPath: path.resolve(positionals[1]), labelColumn }), null, 2));
     return;
   }
 
