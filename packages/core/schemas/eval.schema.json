@@ -18,12 +18,14 @@
         "required": ["id", "type"],
         "properties": {
           "id": { "type": "string" },
-          "type": { "type": "string", "enum": ["contains", "not_contains", "regex", "json_contract", "latency_ms", "no_pii_leak", "tool_called", "exact_field"] },
+          "type": { "type": "string", "enum": ["contains", "not_contains", "regex", "json_contract", "latency_ms", "no_pii_leak", "tool_called", "exact_field", "tool_args", "trajectory", "semantic_similarity"] },
           "node": { "type": "string" },
           "value": {},
           "field": { "type": "string" },
           "maxMs": { "type": "number" },
-          "contract": { "type": "string" }
+          "contract": { "type": "string" },
+          "minScore": { "type": "number", "minimum": 0, "maximum": 1 },
+          "args": { "type": "object" }
         }
       }
     }
