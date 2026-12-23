@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "command": "aide policy check --json && aide validate --json",
+        "description": "Run AIDE policy guardrails and schema/cross-ref validation after file edits."
+      }
+    ]
+  }
+}

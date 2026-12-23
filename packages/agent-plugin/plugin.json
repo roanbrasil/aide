@@ -1,0 +1,24 @@
+{
+  "name": "aide-agent-plugin",
+  "version": "1.0.0",
+  "description": "Official AIDE plugin for coding agents (Claude Code, Codex, Gemini CLI, Antigravity): read-only-by-default MCP server, 6 lifecycle skills, and post-edit guardrail hooks.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/roanbrasil/aide",
+  "defaultMode": "readonly",
+  "approvalRequiredActions": [
+    "deploy.pack",
+    "deploy.approve",
+    "hooks.trigger",
+    "connector.write"
+  ],
+  "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json",
+  "skills": [
+    "./skills/discover/SKILL.md",
+    "./skills/build/SKILL.md",
+    "./skills/evaluate/SKILL.md",
+    "./skills/harden/SKILL.md",
+    "./skills/deploy/SKILL.md",
+    "./skills/operate/SKILL.md"
+  ]
+}
