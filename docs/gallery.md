@@ -162,3 +162,13 @@ Press **Ctrl+K**, choose **Open or create BPMN process** and accept the sample p
 Select **DVR** in the toolbar. Choose a recorded session and use the timeline to inspect frames. The example shows a new session without recorded frames. Treat recordings and exported Markdown as project data.
 
 ![Session DVR with the playback controls and empty timeline](assets/screenshot-session-dvr.png)
+
+### Connect Ayllu to an AIDE project
+
+1. Start the Kafka or Chaski broker and [install Ayllu](https://github.com/roanbrasil/ayllu). Open the project in Studio and select **Ayllu** in the left rail.
+2. Enter the absolute path of the trusted launcher, such as `/home/dev/ayllu/ayllu`. Choose Kafka and room `kafka-demo`. Set the model to a chat tag from `ollama list`.
+3. Leave the outbound message limit at 8 KiB for the first run. **Save settings** writes the local participant to `.aide/mcp.json`. Review machine-specific paths before committing.
+4. Click **Test connection**. This starts the configured executable and lists the allowed MCP tools. Expect inbox, discuss, usage and start_discussion. This check does not start the agent CLIs.
+5. Run `./ayllu web --broker kafka --room kafka-demo` in the Ayllu checkout. Enter `chaski-lab` in **Thread** and click **Open Mission Control**. An empty timeline means no events are visible on that thread yet.
+
+![Ayllu project settings with Kafka selected and the four allowed MCP tools discovered](assets/screenshot-ayllu.png)

@@ -320,6 +320,10 @@ import {
   PROJECT_TYPE_CATALOG,
   runTabularAutoMl,
   evaluateOnboardingReadiness,
+  scanProjectOwaspRulePacks,
+  generateSignedEvidenceBundle,
+  runCiComplianceGate,
+  generateCloudflareWorkerTarget,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3742,6 +3746,33 @@ async function main(): Promise<void> {
 
   if (cmd === "onboarding") {
     console.log(JSON.stringify(evaluateOnboardingReadiness(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "owasp-scan") {
+    const rep = scanProjectOwaspRulePacks(projectDir);
+    console.log(JSON.stringify(rep, null, 2));
+    if (!rep.passed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "evidence-bundle") {
+    console.log(JSON.stringify(generateSignedEvidenceBundle(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "ci-gate") {
+    const rep = runCiComplianceGate(projectDir);
+    console.log(asJson ? JSON.stringify(rep, null, 2) : rep.stepSummaryMarkdown);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, rep.stepSummaryMarkdown, "utf8");
+    }
+    if (!rep.passed) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "deploy-cf") {
+    console.log(JSON.stringify(generateCloudflareWorkerTarget(projectDir), null, 2));
     return;
   }
 

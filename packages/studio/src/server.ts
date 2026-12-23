@@ -314,6 +314,15 @@ import {
   PROJECT_TYPE_CATALOG,
   runTabularAutoMl,
   evaluateOnboardingReadiness,
+  scanProjectOwaspRulePacks,
+  generateSignedEvidenceBundle,
+  runCiComplianceGate,
+  createResearchNotebook,
+  queryResearchNotebook,
+  generateCloudflareWorkerTarget,
+  importExternalAgentFramework,
+  loadStudioUserState,
+  saveStudioUserState,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2833,6 +2842,46 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/onboarding/readiness" && req.method === "GET") {
         return sendJson(res, 200, evaluateOnboardingReadiness(projectDir));
+      }
+      if (pathname === "/api/owasp/scan" && req.method === "GET") {
+        return sendJson(res, 200, scanProjectOwaspRulePacks(projectDir));
+      }
+      if (pathname === "/api/compliance/evidence" && req.method === "POST") {
+        return sendJson(res, 200, generateSignedEvidenceBundle(projectDir, { signingSecret: token }));
+      }
+      if (pathname === "/api/ci/gate" && req.method === "GET") {
+        return sendJson(res, 200, runCiComplianceGate(projectDir));
+      }
+      if (pathname === "/api/research/notebook" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          createResearchNotebook(projectDir, {
+            id: String(body.id ?? "default"),
+            title: String(body.title ?? "Research Notebook"),
+            sourceFiles: Array.isArray(body.sourceFiles) ? body.sourceFiles.map(String) : [],
+          })
+        );
+      }
+      if (pathname === "/api/research/query" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, queryResearchNotebook(projectDir, String(body.notebookId ?? "default"), String(body.question ?? "")));
+      }
+      if (pathname === "/api/deploy/cloudflare" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, generateCloudflareWorkerTarget(projectDir, { workerName: typeof body.workerName === "string" ? body.workerName : undefined }));
+      }
+      if (pathname === "/api/import/framework" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, importExternalAgentFramework(String(body.sourceCode ?? ""), typeof body.entryFile === "string" ? body.entryFile : "agent.py"));
+      }
+      if (pathname === "/api/studio/state" && req.method === "GET") {
+        return sendJson(res, 200, loadStudioUserState(projectDir));
+      }
+      if (pathname === "/api/studio/state" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(res, 200, saveStudioUserState(projectDir, body as never));
       }
       if (pathname === "/api/ml/automl" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;

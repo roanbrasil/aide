@@ -438,3 +438,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   flex-wrap: wrap;
   row-gap: 4px;
 }
+
+.ayllu-panel { max-width:860px; margin:16px 0; padding:20px; background:var(--panel); border:1px solid var(--line); border-radius:12px }
+.ayllu-panel h3 { margin:0 }
+.ayllu-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:16px }
+.ayllu-form label:first-child { grid-column:1/-1 }
+.ayllu-panel label { display:grid; gap:6px; min-width:0 }
+.ayllu-panel input,.ayllu-panel select { width:100%; min-width:0; padding:9px; background:var(--editor); color:var(--text); border:1px solid var(--line); border-radius:6px }
+.ayllu-actions { display:flex; align-items:end; gap:12px; margin-top:18px; flex-wrap:wrap }
+.ayllu-panel a { color:var(--accent);padding:8px }
+.ayllu-panel [role=status] { overflow-wrap:anywhere; margin-bottom:0 }

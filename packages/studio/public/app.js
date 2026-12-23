@@ -1,3 +1,4 @@
+import { aylluPage } from "./ayllu.js";
 import { openGit } from "./git.js";
 import { $, h, icon, tool, button, api, toast, jsonTree, dialog, ask, confirmDialog, dismissOverlay, KINDS, kindChip } from "./ui.js";
 import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, pluginsPage } from "./pages.js";
@@ -216,7 +217,7 @@ async function renderPage() {
       forcePack: guard(async () => (await confirmDialog("Force pack", "Package even if quality gates fail?", "Force pack")) && commands.deploy(true)),
     },
   };
-  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage, mission: missionOfficePage, arena: arenaLabPage }[workspace];
+  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage, ayllu: aylluPage, mission: missionOfficePage, arena: arenaLabPage }[workspace];
   if (!page) return;
   const content = await page(ctx);
   if (seq !== pageSeq || workspace !== state.workspace) return;
@@ -1675,7 +1676,7 @@ function renderToolbar() {
   );
 }
 
-const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], mission: ["assistant", "Mission 3D"], arena: ["flask", "Arena Lab"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
+const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], mission: ["assistant", "Mission 3D"], arena: ["flask", "Arena Lab"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], ayllu: ["plug", "Ayllu"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
 
 function renderRail() {
   $("rail").replaceChildren(
