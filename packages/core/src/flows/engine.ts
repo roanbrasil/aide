@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { ApprovalQueue, type ApprovalRequest } from "../approvals/queue.js";
+import { runAgentGraph } from "../harness/run-graph.js";
+import type { PluginRegistry } from "../plugins/registry.js";
 import type {
   FlowNode,
   FlowRunResult,
@@ -205,10 +207,21 @@ function executeFlow(
         const items = Array.isArray(input[node.itemsPath ?? "items"])
           ? (input[node.itemsPath ?? "items"] as unknown[])
           : [];
+        const loopResults: unknown[] = [];
+        if (runtime.execute && !runtime.simulate) {
+          for (let idx = 0; idx < items.length; idx++) {
+            const iterRes = runtime.execute(node, { ...input, item: items[idx], index: idx });
+            if (!iterRes || typeof iterRes.then === "function") {
+              throw new Error("Expected synchronous loop executor output");
+            }
+            loopResults.push(iterRes);
+          }
+        }
         output = {
           ...input,
           loopCount: items.length,
           processedItems: items,
+          ...(loopResults.length > 0 ? { loopResults } : {}),
         };
       } else if (node.type === "action" || node.type === "agent") {
         if (runtime.simulate) {
@@ -218,9 +231,22 @@ function executeFlow(
           output = { ...input, log: { label: node.label, timestamp: new Date().toISOString() } };
         } else {
           if (!runtime.execute) throw new Error("No action executor configured");
-          const result = runtime.execute(node, input);
-          if (!result || typeof result.then === "function") throw new Error("Expected synchronous action output");
-          output = { ...input, ...result };
+          const rawRetries = Number((node as unknown as { retries?: number }).retries ?? 0);
+          const maxAttempts = Number.isInteger(rawRetries) && rawRetries > 0 ? rawRetries + 1 : 1;
+          let lastErr: unknown;
+          let succeeded = false;
+          for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+              const result = runtime.execute(node, input);
+              if (!result || typeof result.then === "function") throw new Error("Expected synchronous action output");
+              output = { ...input, ...result, ...(maxAttempts > 1 ? { attempts: attempt } : {}) };
+              succeeded = true;
+              break;
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+          if (!succeeded) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
         }
       } else if (node.type === "human_approval") {
         const review = decision
@@ -257,7 +283,12 @@ function executeFlow(
     const outgoing = flow.edges.filter((e) => e.from === node.id);
     for (const edge of outgoing) {
       if (status === "error") {
-        if (edge.onError) queue.push({ nodeId: edge.to, data: output });
+        if (edge.onError) {
+          queue.push({
+            nodeId: edge.to,
+            data: { ...output, lastError: errorMsg, failedNodeId: node.id },
+          });
+        }
         continue;
       }
       if (edge.onError) continue;
@@ -283,4 +314,61 @@ function executeFlow(
 
   save(trace, result);
   return result;
+}
+
+/**
+ * Executes a flow by dispatching `agent` nodes to `runAgentGraph` and `action` nodes
+ * to the registered `PluginRegistry` hook action handlers before calling `runFlow`.
+ */
+export async function runFlowWithPlugins(
+  project: LoadedAideProject,
+  flowId: string,
+  initialPayload: Record<string, unknown>,
+  registry: PluginRegistry,
+  options: { queueApprovals?: boolean; approvalTimeoutMs?: number } = {}
+): Promise<FlowRunResult> {
+  const flow = project.flows.find((f) => f.id === flowId);
+  if (!flow) throw new Error(`Flow "${flowId}" not found in flows/`);
+
+  const precomputed = new Map<string, Record<string, unknown>>();
+  for (const node of flow.nodes) {
+    if (node.type === "agent") {
+      const targetAgent = node.action ?? project.manifest.agents[0]?.id;
+      if (targetAgent && project.manifest.agents.some((a) => a.id === targetAgent)) {
+        const res = await runAgentGraph(project, targetAgent, initialPayload, 30_000);
+        precomputed.set(node.id, {
+          agentId: targetAgent,
+          agentStatus: res.status,
+          ...(res.state && typeof res.state === "object" ? (res.state as Record<string, unknown>) : {}),
+        });
+      }
+    } else if (node.type === "action" && node.action && node.action !== "log") {
+      const handler = registry.getHookAction(node.action);
+      if (handler) {
+        const hookEvent = flow.trigger.type === "eval_failed" ? "eval.failed" : "git.commit";
+        const hookRes = await handler(
+          { id: node.id, on: hookEvent, action: { type: node.action as never } },
+          initialPayload,
+          { project }
+        );
+        precomputed.set(node.id, {
+          actionStatus: hookRes.status,
+          actionMessage: hookRes.message,
+          ...(hookRes.artifact ? { artifact: hookRes.artifact } : {}),
+        });
+      }
+    }
+  }
+
+  return runFlow(project, flowId, initialPayload, {
+    queueApprovals: options.queueApprovals ?? true,
+    approvalTimeoutMs: options.approvalTimeoutMs,
+    execute: (node, input) => {
+      const cached = precomputed.get(node.id);
+      if (!cached) {
+        throw new Error(`No plugin or agent handler registered for node "${node.id}" (${node.action ?? node.type})`);
+      }
+      return { ...input, ...cached };
+    },
+  });
 }

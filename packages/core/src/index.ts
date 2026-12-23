@@ -22,6 +22,7 @@ export * from "./deploy/edge.js";
 export * from "./support/diagnostics.js";
 export * from "./server/headless.js";
 export * from "./plugins/registry.js";
+export * from "./plugins/loader.js";
 export * from "./plugins/builtins.js";
 export * from "./plugins/sdk.js";
 export * from "./plugins/portable-slm.js";

@@ -18,6 +18,10 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide eval diff <runA> <runB> [--markdown]` | — | Compare two eval runs and fail CI on case-level regressions |
 | `aide eval baseline <save|check> [--suite <id>] [--format junit\|sarif\|markdown]` | — | Save/enforce committed baselines in `evals/baselines/` |
 | `aide eval report [--run <id>] [--format junit\|sarif\|markdown]` | — | Export eval run reports with Wilson 95% confidence intervals |
+| `aide flow approve <approvalId> --by <name> [--decision approve\|reject]` | — | Decide a pending flow human-approval gate before `aide flow resume` |
+| `aide hooks trigger <event> [--payload '<json>'] [--dry-run]` | — | Evaluate `when:` filters, deduplicate tickets, run real `aide.run_evals`, and queue offline outbox |
+| `aide hooks outbox \| install-git-hook [pre-push\|pre-commit]` | — | Inspect offline connector outbox or install executable Git hooks |
+| `aide plugin add <path-or-pkg> \| list \| load` | — | Declare and load offline third-party plugins (including `custom:*` evaluators) |
 | `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
 | `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
 | `aide compliance list\|check\|export` | `/api/compliance/*` | Check EU AI Act, NIST AI RMF, ISO 42001 & Canada DADM packs |

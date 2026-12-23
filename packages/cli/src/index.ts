@@ -45,6 +45,10 @@ import {
   loadImageAttachment,
   createSessionId,
   createDefaultPluginRegistry,
+  loadProjectPlugins,
+  addPluginToManifest,
+  loadHooksOutbox,
+  installGitHook,
   executeGatedTool,
   loadMcpConfig,
   listMcpTools,
@@ -570,7 +574,9 @@ async function main(): Promise<void> {
   if (cmd === "eval" && sub === "run") {
     const project = loadAideProject(projectDir);
     const suiteId = typeof flags.suite === "string" ? flags.suite : undefined;
-    const res = await runEvalSuite(project, suiteId, undefined, { simulate: Boolean(flags.simulate) });
+    const registry = createDefaultPluginRegistry();
+    await loadProjectPlugins(project, registry);
+    const res = await runEvalSuite(project, suiteId, registry, { simulate: Boolean(flags.simulate) });
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
@@ -982,11 +988,34 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (cmd === "flow" && sub === "approve") {
+    const approvalId = arg3;
+    const reviewer = typeof flags.by === "string" ? flags.by : "";
+    const decision = flags.decision === "reject" ? "rejected" : "approved";
+    const note = typeof flags.note === "string" ? flags.note : undefined;
+    if (!approvalId || !reviewer) {
+      throw new Error("Usage: aide flow approve <approvalId> --by <reviewer> [--decision approve|reject] [--note <text>]");
+    }
+    const queue = new ApprovalQueue(projectDir);
+    const updated = queue.decideApproval(approvalId, { decision, reviewer, comment: note });
+    if (asJson) console.log(JSON.stringify(updated, null, 2));
+    else console.log(`Flow approval ${approvalId} -> ${decision.toUpperCase()} by ${reviewer}`);
+    return;
+  }
+
   if (cmd === "hooks" && sub === "trigger") {
     const event = arg3 as HookEventName;
-    if (!event) throw new Error("Usage: aide hooks trigger <event>");
+    if (!event) throw new Error("Usage: aide hooks trigger <event> [--payload '<json>'] [--dry-run]");
     const project = loadAideProject(projectDir);
-    const results = await triggerHooks(project, event, { source: "cli" });
+    const registry = createDefaultPluginRegistry();
+    await loadProjectPlugins(project, registry);
+    const payload =
+      typeof flags.payload === "string"
+        ? (JSON.parse(flags.payload) as Record<string, unknown>)
+        : { source: "cli" };
+    const results = await triggerHooks(project, event, payload, registry, {
+      dryRun: Boolean(flags["dry-run"]),
+    });
     if (asJson) {
       console.log(JSON.stringify(results, null, 2));
     } else {
@@ -994,9 +1023,28 @@ async function main(): Promise<void> {
         console.log(`[${r.status}] (${r.hookId}) ${r.message}`);
       }
       if (results.length === 0) {
-        console.log(`No hooks configured for event "${event}".`);
+        console.log(`No hooks matched event "${event}".`);
       }
     }
+    return;
+  }
+
+  if (cmd === "hooks" && sub === "outbox") {
+    const entries = loadHooksOutbox(projectDir);
+    if (asJson) console.log(JSON.stringify(entries, null, 2));
+    else {
+      console.log(`Hooks offline outbox (${entries.length}):`);
+      for (const e of entries) console.log(`  [${e.reason}] ${e.id} (${e.event} -> ${e.actionType})`);
+    }
+    return;
+  }
+
+  if (cmd === "hooks" && sub === "install-git-hook") {
+    const hookName = arg3 === "pre-commit" ? "pre-commit" : "pre-push";
+    const command = typeof flags.command === "string" ? flags.command : undefined;
+    const hookPath = installGitHook(projectDir, hookName, command);
+    if (asJson) console.log(JSON.stringify({ hookName, hookPath }, null, 2));
+    else console.log(`Installed Git hook: ${hookPath}`);
     return;
   }
 
@@ -2430,6 +2478,14 @@ async function main(): Promise<void> {
 
   if (cmd === "plugin") {
     const sub = positionals[1] ?? "list";
+    if (sub === "add") {
+      const spec = positionals[2];
+      if (!spec) throw new Error("Usage: aide plugin add <local-path-or-package>");
+      const plugins = addPluginToManifest(projectDir, spec);
+      if (asJson) console.log(JSON.stringify({ plugins }, null, 2));
+      else console.log(`Added plugin "${spec}" to aide.yaml (${plugins.length} declared).`);
+      return;
+    }
     if (sub === "init") {
       const id = positionals[2];
       if (!id) throw new Error("Usage: aide plugin init <name> [--template tool|model|connector|ui]");
