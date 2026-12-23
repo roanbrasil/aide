@@ -8,6 +8,13 @@ import {
   validateAideProject,
   migrateApiVersion,
   runEvalSuite,
+  loadEvalRunById,
+  saveEvalBaseline,
+  checkAgainstEvalBaseline,
+  diffEvalRuns,
+  evalRunToJUnit,
+  evalRunToSarif,
+  evalRunToMarkdown,
   runPolicyChecks,
   policyResultToSarif,
   runSecurityScan,
@@ -372,6 +379,7 @@ import {
   explainFlow,
   triggerHooks,
   packDeployBundle,
+  verifyDeployBundle,
   recordDeployApproval,
   checkConnections,
   testModel,
@@ -580,6 +588,71 @@ async function main(): Promise<void> {
       console.log(`Trace saved to .aide/runs/${res.runId}.json`);
     }
     if (res.status === "failed") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "eval" && sub === "diff") {
+    const runAId = arg3;
+    const runBId = positionals[3];
+    if (!runAId || !runBId) {
+      throw new Error("Usage: aide eval diff <runA> <runB> [--json] [--markdown]");
+    }
+    const base = loadEvalRunById(projectDir, runAId);
+    const cand = loadEvalRunById(projectDir, runBId);
+    const diff = diffEvalRuns(base, cand, { failOnRegression: true });
+    if (flags.markdown === true || flags.format === "markdown") {
+      console.log(evalRunToMarkdown(cand, diff));
+    } else if (asJson) {
+      console.log(JSON.stringify(diff, null, 2));
+    } else {
+      console.log(
+        `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) — ${diff.passedGate ? "PASS" : "REGRESSION"}`
+      );
+      if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+      if (diff.improvedCases.length) console.log(`  Improved:  ${diff.improvedCases.join(", ")}`);
+    }
+    if (!diff.passedGate) process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "eval" && sub === "baseline") {
+    const action = arg3;
+    const suiteId = typeof flags.suite === "string" ? flags.suite : undefined;
+    const runId = typeof flags.run === "string" ? flags.run : "latest";
+    const run = loadEvalRunById(projectDir, runId);
+    const resolvedSuite = suiteId ?? run.suiteId;
+    if (action === "save") {
+      const savedPath = saveEvalBaseline(projectDir, resolvedSuite, run);
+      if (asJson) console.log(JSON.stringify({ suiteId: resolvedSuite, runId: run.runId, baselinePath: savedPath }, null, 2));
+      else console.log(`Saved eval baseline for "${resolvedSuite}" from ${run.runId} -> ${savedPath}`);
+      return;
+    }
+    if (action === "check") {
+      const { baselinePath, diff } = checkAgainstEvalBaseline(projectDir, resolvedSuite, run);
+      if (flags.format === "junit") console.log(evalRunToJUnit(run, diff));
+      else if (flags.format === "sarif") console.log(JSON.stringify(evalRunToSarif(run, diff), null, 2));
+      else if (flags.format === "markdown" || flags.markdown === true) console.log(evalRunToMarkdown(run, diff));
+      else if (asJson) console.log(JSON.stringify({ baselinePath, ...diff }, null, 2));
+      else {
+        console.log(
+          `Baseline Check (${resolvedSuite}): ${diff.passedGate ? "PASS" : "REGRESSION"} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%)`
+        );
+        if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+      }
+      if (!diff.passedGate) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide eval baseline <save|check> [--suite <id>] [--run <runId>] [--format junit|sarif|markdown]");
+  }
+
+  if (cmd === "eval" && sub === "report") {
+    const runId = typeof flags.run === "string" ? flags.run : arg3 ?? "latest";
+    const fmt = typeof flags.format === "string" ? flags.format : "markdown";
+    const run = loadEvalRunById(projectDir, runId);
+    if (fmt === "junit") console.log(evalRunToJUnit(run));
+    else if (fmt === "sarif") console.log(JSON.stringify(evalRunToSarif(run), null, 2));
+    else if (fmt === "json") console.log(JSON.stringify(run, null, 2));
+    else console.log(evalRunToMarkdown(run));
     return;
   }
 
@@ -961,6 +1034,31 @@ async function main(): Promise<void> {
       }
     }
     if (res.status !== "packaged") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "deploy" && sub === "verify") {
+    const targetId = typeof flags.target === "string" ? flags.target : undefined;
+    const bundlePath =
+      typeof flags.bundle === "string"
+        ? flags.bundle
+        : arg3
+        ? arg3
+        : targetId
+        ? path.join(projectDir, "deploy", "bundles", targetId)
+        : path.join(projectDir, "deploy", "bundles");
+    const pubKeyPath = typeof flags["public-key"] === "string" ? flags["public-key"] : undefined;
+    const publicKeyPem = pubKeyPath ? fs.readFileSync(pubKeyPath, "utf8") : undefined;
+    const res = verifyDeployBundle(bundlePath, { publicKeyPem });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Bundle Verify (${res.bundleDir}): ${res.valid ? "VALID" : "INVALID"} (${res.checkedFiles} file(s), signed=${res.signed})`
+      );
+      for (const e of res.errors) console.log(`  ! ${e}`);
+    }
+    if (!res.valid) process.exitCode = 1;
     return;
   }
 

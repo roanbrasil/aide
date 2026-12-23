@@ -163,14 +163,39 @@ export async function runEvalSuite(
   let totalLatencyMs = 0;
   let totalCostUsd = 0;
 
+  const contractMap: Record<string, Record<string, unknown>> = {};
+  for (const c of project.contracts) {
+    if (c.id && c.schema && typeof c.schema === "object") {
+      contractMap[c.id] = c.schema as Record<string, unknown>;
+    }
+  }
+
   for (let i = 0; i < dataset.length; i++) {
     const item = dataset[i];
     const { trace, latencyMs: caseLatency } = executions[i];
     const currentOutput = executions[i].output;
     let { failedNode, failureReason } = executions[i];
+    const trajectory = trace.map((t) => t.node);
+    const toolCalls = trace
+      .filter((t) => nodes.some((n) => n.id === t.node && n.kind === "tool"))
+      .map((t) => {
+        const nodeDef = nodes.find((n) => n.id === t.node);
+        return {
+          name: nodeDef?.tool ?? t.node,
+          args: t.input && typeof t.input === "object" ? (t.input as Record<string, unknown>) : undefined,
+        };
+      });
+
+    const evalContext: Record<string, unknown> = {
+      ...currentOutput,
+      _latencyMs: caseLatency,
+      _contracts: contractMap,
+      _trajectory: trajectory,
+      _tool_calls: toolCalls,
+    };
     currentOutput._latencyMs = caseLatency;
 
-  const assertionResults = suite.assertions.map((assertion) => {
+    const assertionResults = suite.assertions.map((assertion) => {
       const evaluator = registry.getEvaluator(assertion.type);
       if (!evaluator) {
         return {
@@ -179,7 +204,31 @@ export async function runEvalSuite(
           message: `No evaluator plugin registered for type "${assertion.type}"`,
         };
       }
-      const res = evaluator(assertion, currentOutput, item.expected);
+      // Scope evaluation to the specific node's output when `assertion.node` is set
+      let scopedInput = evalContext;
+      if (assertion.node) {
+        const step = trace.find((t) => t.node === assertion.node);
+        if (!step) {
+          return {
+            id: assertion.id,
+            passed: false,
+            message: `Assertion "${assertion.id}" scoped to node "${assertion.node}", which did not execute`,
+          };
+        }
+        const nodeOut =
+          step.output && typeof step.output === "object" && !Array.isArray(step.output)
+            ? (step.output as Record<string, unknown>)
+            : { value: step.output };
+        scopedInput = {
+          ...nodeOut,
+          _latencyMs: step.durationMs,
+          _contracts: contractMap,
+          _trajectory: trajectory,
+          _tool_calls: toolCalls,
+          tools_called: evalContext.tools_called,
+        };
+      }
+      const res = evaluator(assertion, scopedInput, item.expected);
       return { id: assertion.id, ...res };
     });
 

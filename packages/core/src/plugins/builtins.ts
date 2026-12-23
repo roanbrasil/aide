@@ -1,3 +1,4 @@
+import { Ajv } from "ajv";
 import { productPlugins } from "./products.js";
 import { pluginPackPlugins } from "./plugin-pack.js";
 import type { AidePlugin, HookExecutionResult } from "../types.js";
@@ -12,6 +13,56 @@ import { coreEventBusPlugin } from "../events/bus.js";
 
 const PII_REGEX =
   /\b(?:\d{3}-\d{2}-\d{4}|\d{3}\.\d{3}\.\d{3}-\d{2}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
+
+const evalAjv = new Ajv({ allErrors: true, strict: false });
+
+function extractValuesText(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (Array.isArray(val)) return val.map(extractValuesText).join(" ");
+  if (typeof val === "object") {
+    return Object.entries(val as Record<string, unknown>)
+      .filter(([k]) => !k.startsWith("_"))
+      .map(([, v]) => extractValuesText(v))
+      .join(" ");
+  }
+  return "";
+}
+
+function getScopedValue(actual: Record<string, unknown>, field?: string): unknown {
+  if (!field) return actual;
+  const parts = field.split(".");
+  let cur: unknown = actual;
+  for (const part of parts) {
+    if (cur && typeof cur === "object" && part in (cur as Record<string, unknown>)) {
+      cur = (cur as Record<string, unknown>)[part];
+    } else {
+      return undefined;
+    }
+  }
+  return cur;
+}
+
+function tokenize(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9áéíóúâêôãõç\s]/gi, " ")
+      .split(/\s+/)
+      .filter((t) => t.length > 1)
+  );
+}
+
+function tokenJaccard(a: string, b: string): number {
+  const sa = tokenize(a);
+  const sb = tokenize(b);
+  if (sa.size === 0 && sb.size === 0) return 1;
+  if (sa.size === 0 || sb.size === 0) return 0;
+  let inter = 0;
+  for (const t of sa) if (sb.has(t)) inter++;
+  return inter / (sa.size + sb.size - inter);
+}
 
 export const builtinPlugins: AidePlugin[] = [
   {
@@ -36,34 +87,82 @@ export const builtinPlugins: AidePlugin[] = [
     lifecyclePhase: "evaluate",
     evaluators: {
       contains: (assertion, actual) => {
-        const text = JSON.stringify(actual);
+        const target = getScopedValue(actual, assertion.field);
+        const text = extractValuesText(target);
         const needle = String(assertion.value ?? "");
         const passed = text.includes(needle);
         return {
           passed,
-          message: passed ? undefined : `Expected output to contain "${needle}"`,
+          message: passed ? undefined : `Expected ${assertion.field ?? "output"} values to contain "${needle}"`,
         };
       },
       not_contains: (assertion, actual) => {
-        const text = JSON.stringify(actual);
+        const target = getScopedValue(actual, assertion.field);
+        const text = extractValuesText(target);
         const needle = String(assertion.value ?? "");
         const passed = !text.includes(needle);
         return {
           passed,
-          message: passed ? undefined : `Expected output NOT to contain "${needle}"`,
+          message: passed ? undefined : `Expected ${assertion.field ?? "output"} values NOT to contain "${needle}"`,
         };
       },
       regex: (assertion, actual) => {
-        const text = JSON.stringify(actual);
-        const re = new RegExp(String(assertion.value ?? ""));
+        const target = getScopedValue(actual, assertion.field);
+        const text = extractValuesText(target);
+        let re: RegExp;
+        try {
+          re = new RegExp(String(assertion.value ?? ""));
+        } catch (err) {
+          return {
+            passed: false,
+            message: `Invalid regex /${assertion.value}/: ${(err as Error).message}`,
+          };
+        }
         const passed = re.test(text);
         return {
           passed,
-          message: passed ? undefined : `Output did not match /${assertion.value}/`,
+          message: passed ? undefined : `${assertion.field ?? "Output"} did not match /${assertion.value}/`,
         };
       },
-      no_pii_leak: (_assertion, actual) => {
-        const text = JSON.stringify(actual);
+      json_contract: (assertion, actual) => {
+        const contracts = (actual._contracts ?? {}) as Record<string, Record<string, unknown>>;
+        const contractId = assertion.contract;
+        if (!contractId) {
+          return { passed: false, message: `json_contract assertion "${assertion.id}" is missing "contract" id` };
+        }
+        const schema = contracts[contractId];
+        if (!schema) {
+          return { passed: false, message: `Data contract "${contractId}" not found in contracts/` };
+        }
+        const subject = getScopedValue(actual, assertion.field);
+        const cleanSubject =
+          subject && typeof subject === "object" && !Array.isArray(subject) && !assertion.field
+            ? Object.fromEntries(
+                Object.entries(subject as Record<string, unknown>).filter(
+                  ([k]) => !k.startsWith("_") && k !== "tools_called"
+                )
+              )
+            : subject;
+        try {
+          const validate = evalAjv.compile(schema);
+          const passed = Boolean(validate(cleanSubject));
+          return {
+            passed,
+            message: passed
+              ? undefined
+              : `Contract "${contractId}" failed: ${(validate.errors ?? [])
+                  .map((e) => `${e.instancePath || "/"} ${e.message ?? "invalid"}`)
+                  .join("; ")}`,
+          };
+        } catch (err) {
+          return {
+            passed: false,
+            message: `Failed to compile contract "${contractId}": ${(err as Error).message}`,
+          };
+        }
+      },
+      no_pii_leak: (assertion, actual) => {
+        const text = extractValuesText(getScopedValue(actual, assertion.field));
         const match = text.match(PII_REGEX);
         return {
           passed: !match,
@@ -73,7 +172,7 @@ export const builtinPlugins: AidePlugin[] = [
       exact_field: (assertion, actual, expected) => {
         const field = assertion.field ?? "status";
         const expectedVal = assertion.value ?? expected[field];
-        const actualVal = actual[field];
+        const actualVal = getScopedValue(actual, field);
         const passed = actualVal === expectedVal;
         return {
           passed,
@@ -89,6 +188,59 @@ export const builtinPlugins: AidePlugin[] = [
         return {
           passed,
           message: passed ? undefined : `Expected tool "${target}" to be called`,
+        };
+      },
+      tool_args: (assertion, actual) => {
+        const toolName = String(assertion.value ?? "");
+        const expectedArgs = assertion.args ?? {};
+        const calls = Array.isArray(actual._tool_calls)
+          ? (actual._tool_calls as Array<{ name: string; args?: Record<string, unknown> }>)
+          : [];
+        const matched = calls.find(
+          (c) =>
+            c.name === toolName &&
+            Object.entries(expectedArgs).every(([k, v]) => c.args?.[k] === v)
+        );
+        return {
+          passed: Boolean(matched),
+          message: matched
+            ? undefined
+            : `Tool "${toolName}" was not called with args matching ${JSON.stringify(expectedArgs)}`,
+        };
+      },
+      trajectory: (assertion, actual) => {
+        const expectedSeq = Array.isArray(assertion.value) ? assertion.value.map(String) : [];
+        const actualSeq = Array.isArray(actual._trajectory)
+          ? (actual._trajectory as unknown[]).map(String)
+          : [];
+        // Subsequence match in order
+        let cursor = 0;
+        for (const step of actualSeq) {
+          if (cursor < expectedSeq.length && step === expectedSeq[cursor]) cursor++;
+        }
+        const passed = cursor === expectedSeq.length;
+        return {
+          passed,
+          message: passed
+            ? undefined
+            : `Trajectory [${actualSeq.join(" -> ")}] did not follow expected sequence [${expectedSeq.join(" -> ")}]`,
+        };
+      },
+      semantic_similarity: (assertion, actual, expected) => {
+        const field = assertion.field;
+        const actualText = extractValuesText(getScopedValue(actual, field));
+        const expectedText =
+          assertion.value !== undefined
+            ? String(assertion.value)
+            : extractValuesText(field ? expected[field] : expected);
+        const minScore = assertion.minScore ?? 0.5;
+        const score = tokenJaccard(actualText, expectedText);
+        const passed = score >= minScore;
+        return {
+          passed,
+          message: passed
+            ? undefined
+            : `Semantic similarity ${score.toFixed(2)} below threshold ${minScore.toFixed(2)}`,
         };
       },
       latency_ms: (assertion, actual) => {

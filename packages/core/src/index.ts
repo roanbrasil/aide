@@ -6,6 +6,7 @@ export * from "./project/modes.js";
 export * from "./graph/sync.js";
 export * from "./graph/blocks.js";
 export * from "./evals/runner.js";
+export * from "./evals/reporters.js";
 export * from "./evals/multiturn.js";
 export * from "./models/manager.js";
 export * from "./schedule/scheduler.js";

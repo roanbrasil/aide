@@ -12,8 +12,12 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide migrate [--to aide/v1] [--dry-run]` | — | Migrate `apiVersion` across `aide.yaml` and typed project YAML files |
 | `aide policy check [--sarif]` | `GET /api/policies` | Whole-project PII/secret scan (CPF/CNPJ/Luhn), tool allowlist, network, `minCoverage`, inline suppressions & SARIF 2.1.0 export |
 | `aide deploy approve --target <id> --by <name>` | — | Record human release approval bound to current Git commit SHA |
-| `aide deploy pack [--target <id>] [--force --force-reason <text>]` | `POST /api/deploy/pack` | Enforce policies, every eval suite, and human approval; emit `release-manifest.json` with commit SHA and eval run IDs |
-| `aide eval run` | `POST /api/evals/run` | Execute real agent regression evaluation suites |
+| `aide deploy pack [--target <id>] [--force --force-reason <text>]` | `POST /api/deploy/pack` | Enforce gates and build hardened air-gap bundle (`app/`, Dockerfile, Helm/Terraform/binary, CycloneDX SBOM, checksums, optional Ed25519 signature) |
+| `aide deploy verify --bundle <dir> [--public-key <pem>]` | — | Verify bundle SHA-256 checksums, SBOM/manifest presence, and Ed25519 signature |
+| `aide eval run [--suite <id>]` | `POST /api/evals/run` | Execute real agent eval suites (`json_contract`, scoped `node`/`field`, `tool_args`, `trajectory`, `semantic_similarity`) |
+| `aide eval diff <runA> <runB> [--markdown]` | — | Compare two eval runs and fail CI on case-level regressions |
+| `aide eval baseline <save|check> [--suite <id>] [--format junit\|sarif\|markdown]` | — | Save/enforce committed baselines in `evals/baselines/` |
+| `aide eval report [--run <id>] [--format junit\|sarif\|markdown]` | — | Export eval run reports with Wilson 95% confidence intervals |
 | `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
 | `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
 | `aide compliance list\|check\|export` | `/api/compliance/*` | Check EU AI Act, NIST AI RMF, ISO 42001 & Canada DADM packs |

@@ -202,12 +202,17 @@ export interface EvalAssertion {
     | "latency_ms"
     | "no_pii_leak"
     | "tool_called"
-    | "exact_field";
+    | "exact_field"
+    | "tool_args"
+    | "trajectory"
+    | "semantic_similarity";
   node?: string;
   value?: unknown;
   field?: string;
   maxMs?: number;
   contract?: string;
+  minScore?: number;
+  args?: Record<string, unknown>;
 }
 
 export interface EvalDatasetCase {
