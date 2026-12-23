@@ -246,7 +246,8 @@ hooks:
     const hookPath = installGitHook(dir, "pre-push", "echo ok");
     assert.ok(fs.existsSync(hookPath));
     const mode = fs.statSync(hookPath).mode;
-    assert.ok((mode & 0o111) !== 0, "Expected git hook to be executable");
+    // Windows has no execute permission bit; Git for Windows runs hooks through its own shell.
+    if (process.platform !== "win32") assert.ok((mode & 0o111) !== 0, "Expected git hook to be executable");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

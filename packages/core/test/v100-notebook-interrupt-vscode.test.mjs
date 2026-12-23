@@ -25,7 +25,8 @@ test("#48 NotebookKernel interrupts long cells preserving state, sanitizes rich 
   assert.equal(typeof runtimes.python, "boolean");
   assert.equal(typeof runtimes.evcxr, "boolean");
   assert.equal(typeof runtimes.jupyter, "boolean");
-  if (!runtimes.python) return;
+  // Interrupting a running cell uses SIGINT, which Windows cannot deliver to a child process.
+  if (!runtimes.python || process.platform === "win32") return;
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aide-nb-int-"));
   const kernel = new NotebookKernel(tmp);

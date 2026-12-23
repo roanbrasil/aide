@@ -148,6 +148,18 @@ const EXAMPLE_PROJECT = path.resolve(
   "../../../examples/insurance-claims-agent"
 );
 
+/**
+ * Removes a test directory. On Windows a process that was just stopped can still hold its working
+ * directory for a moment (EBUSY); a leftover temp directory is not a failure of what the test checks.
+ */
+function removeTestDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+  }
+}
+
 describe("@aide-ide/core", () => {
   it("validates the reference insurance-claims-agent project against all JSON Schemas", () => {
     const result = validateAideProject(EXAMPLE_PROJECT);
@@ -216,8 +228,9 @@ agent.connect("triage", "respond")
   it("runs the eval suite against the real agent", async () => {
     const project = loadAideProject(EXAMPLE_PROJECT);
     const evalRun = await runEvalSuite(project, "claims");
-    assert.equal(evalRun.total, 50);
-    assert.equal(evalRun.passed, 50);
+    const why = evalRun.cases.filter((c) => !c.passed).map((c) => `${c.caseId}: ${c.failureReason ?? c.failedNode}`).join("; ");
+    assert.equal(evalRun.total, 50, why);
+    assert.equal(evalRun.passed, 50, why);
     assert.equal(evalRun.failed, 0);
     assert.equal(evalRun.passRate, 1);
     assert.equal(evalRun.status, "passed");
@@ -481,7 +494,7 @@ agent.connect("t", "t")
       assert.equal((await kernel.execute("value")).result, "21");
     } finally {
       kernel.restart();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTestDir(dir);
     }
   });
 
@@ -1264,7 +1277,7 @@ rl.on("line", (line) => {
       assert.ok(registry.getAssistantTool("mcp:mock-stdio:ping_db"));
     } finally {
       httpServer.close();
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeTestDir(tmpDir);
     }
   });
 
