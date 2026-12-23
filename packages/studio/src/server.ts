@@ -323,6 +323,14 @@ import {
   importExternalAgentFramework,
   loadStudioUserState,
   saveStudioUserState,
+  handleAideMcpJsonRpc,
+  listPinnedSteps,
+  pinStepOutput,
+  clearPinnedStep,
+  probeCloudflared,
+  buildCloudflareTunnelSpec,
+  exportGovernanceSyncPayload,
+  scanClientSystemDiscovery,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2882,6 +2890,30 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/studio/state" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
         return sendJson(res, 200, saveStudioUserState(projectDir, body as never));
+      }
+
+      // --- v1.0.0 MCP Server 2026-07-28 (#39/#29), Debug Pins (#38), Remote Tunnel (#42), Governance Sync (#55) & Discovery (#28) ---
+      if (pathname === "/api/mcp/rpc" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { jsonrpc?: string; id?: unknown; method: string; params?: Record<string, unknown> };
+        return sendJson(res, 200, handleAideMcpJsonRpc(projectDir, body));
+      }
+      if (pathname === "/api/debug/pins" && req.method === "GET") {
+        return sendJson(res, 200, { pins: listPinnedSteps(projectDir) });
+      }
+      if (pathname === "/api/debug/pins" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        if (body.clear) return sendJson(res, 200, { cleared: clearPinnedStep(projectDir, String(body.nodeId ?? "")) });
+        return sendJson(res, 200, pinStepOutput(projectDir, String(body.nodeId ?? ""), body.output, typeof body.note === "string" ? body.note : undefined));
+      }
+      if (pathname === "/api/remote/tunnel" && req.method === "GET") {
+        return sendJson(res, 200, { probe: probeCloudflared(), spec: buildCloudflareTunnelSpec(port) });
+      }
+      if (pathname === "/api/governance/sync" && req.method === "GET") {
+        const fw = (urlObj.searchParams.get("framework") ?? "EU-AI-ACT") as "NIST-AI-RMF" | "EU-AI-ACT" | "ISO-42001";
+        return sendJson(res, 200, exportGovernanceSyncPayload(projectDir, fw));
+      }
+      if (pathname === "/api/discover/scan" && req.method === "POST") {
+        return sendJson(res, 200, scanClientSystemDiscovery(projectDir));
       }
       if (pathname === "/api/ml/automl" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
