@@ -71,8 +71,10 @@ test("v1.0.0 Reliability Pack (#60/#71/#94): Plugin Trust SHA-256, Bounded Loop 
   }
 });
 
+import { fileURLToPath } from "node:url";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 test("v1.0.0 Live HTTP E2E: exercises 14 real Studio API + SSE endpoints against insurance-claims-agent", async () => {
-  const sampleDir = path.resolve("..", "..", "examples", "insurance-claims-agent");
+  const sampleDir = path.resolve(__dirname, "..", "..", "..", "examples", "insurance-claims-agent");
   const { server, url } = await startStudioServer({ projectDir: sampleDir, port: 0 });
   const parsed = new URL(url);
   const base = parsed.origin;

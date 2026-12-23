@@ -455,10 +455,22 @@ export interface DeployTarget {
   filePath?: string;
 }
 
+export interface DeployApproval {
+  targetId: string;
+  approver: string;
+  commitSha: string;
+  timestamp: string;
+  note?: string;
+}
+
 export interface DeployPackResult {
   targetId: string;
   bundleDir: string;
   status: "packaged" | "blocked_by_gates";
+  commitSha?: string;
+  evalRunIds?: string[];
+  approval?: DeployApproval;
+  forceReason?: string;
   gates: Array<{
     name: string;
     passed: boolean;

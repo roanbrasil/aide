@@ -6,8 +6,10 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   loadAideProject,
   validateAideProject,
+  migrateApiVersion,
   runEvalSuite,
   runPolicyChecks,
+  policyResultToSarif,
   runSecurityScan,
   runValidation,
   toSarif,
@@ -370,6 +372,7 @@ import {
   explainFlow,
   triggerHooks,
   packDeployBundle,
+  recordDeployApproval,
   checkConnections,
   testModel,
   listModels,
@@ -849,7 +852,10 @@ async function main(): Promise<void> {
   if (cmd === "policy" && sub === "check") {
     const project = loadAideProject(projectDir);
     const res = runPolicyChecks(project);
-    if (asJson) {
+    const wantSarif = flags.sarif === true || flags.format === "sarif";
+    if (wantSarif) {
+      console.log(JSON.stringify(policyResultToSarif(res), null, 2));
+    } else if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(
@@ -921,10 +927,28 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (cmd === "deploy" && sub === "approve") {
+    const project = loadAideProject(projectDir);
+    const targetId = typeof flags.target === "string" ? flags.target : arg3;
+    const approver = typeof flags.by === "string" ? flags.by : typeof flags.approver === "string" ? flags.approver : "";
+    const note = typeof flags.note === "string" ? flags.note : undefined;
+    if (!targetId || !approver) {
+      throw new Error("Usage: aide deploy approve --target <id> --by <approver> [--note <text>]");
+    }
+    const approval = recordDeployApproval(project, targetId, approver, note);
+    if (asJson) {
+      console.log(JSON.stringify(approval, null, 2));
+    } else {
+      console.log(`Approved deploy target "${approval.targetId}" at commit ${approval.commitSha.slice(0, 12)} by ${approval.approver} (${approval.timestamp})`);
+    }
+    return;
+  }
+
   if (cmd === "deploy" && sub === "pack") {
     const project = loadAideProject(projectDir);
     const targetId = typeof flags.target === "string" ? flags.target : undefined;
-    const res = await packDeployBundle(project, targetId, { force: Boolean(flags.force) });
+    const forceReason = typeof flags["force-reason"] === "string" ? flags["force-reason"] : undefined;
+    const res = await packDeployBundle(project, targetId, { force: Boolean(flags.force), forceReason });
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
     } else {
@@ -937,6 +961,22 @@ async function main(): Promise<void> {
       }
     }
     if (res.status !== "packaged") process.exitCode = 1;
+    return;
+  }
+
+  if (cmd === "migrate") {
+    const to = typeof flags.to === "string" ? flags.to : "aide/v1";
+    const from = typeof flags.from === "string" ? flags.from : undefined;
+    const dryRun = Boolean(flags["dry-run"]);
+    const res = migrateApiVersion(projectDir, { to, from, dryRun });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Migrate apiVersion -> ${res.targetVersion}${dryRun ? " (dry-run)" : ""}: ${res.updatedFiles.length} updated, ${res.unchangedFiles} unchanged`);
+      for (const u of res.updatedFiles) {
+        console.log(`  ${u.file}: ${u.from} -> ${u.to}`);
+      }
+    }
     return;
   }
 

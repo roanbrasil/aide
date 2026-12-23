@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { loadAgentGraph } from "../graph/sync.js";
+import { formatValidationIssues, validateAideProject } from "./validator.js";
 import type {
   AideManifest,
   DataContract,
@@ -13,6 +14,11 @@ import type {
   LoadedAideProject,
   PolicySpec,
 } from "../types.js";
+
+export interface LoadAideProjectOptions {
+  /** When true, runs full schema and cross-reference validation before loading. */
+  validate?: boolean;
+}
 
 function loadYamlDir<T extends { filePath?: string }>(
   rootDir: string,
@@ -28,22 +34,53 @@ function loadYamlDir<T extends { filePath?: string }>(
 
   return entries.map((file) => {
     const abs = path.join(fullDir, file);
-    const parsed = YAML.parse(fs.readFileSync(abs, "utf8")) as T;
-    parsed.filePath = path.relative(rootDir, abs);
-    return parsed;
+    let parsed: unknown;
+    try {
+      parsed = YAML.parse(fs.readFileSync(abs, "utf8"));
+    } catch (err) {
+      throw new Error(`Invalid YAML in ${path.relative(rootDir, abs)}: ${(err as Error).message}`);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`Expected YAML mapping object in ${path.relative(rootDir, abs)}`);
+    }
+    const obj = parsed as T;
+    obj.filePath = path.relative(rootDir, abs);
+    return obj;
   });
 }
 
-export function loadAideProject(rootDir: string): LoadedAideProject {
+export function loadAideProject(
+  rootDir: string,
+  options: LoadAideProjectOptions = {}
+): LoadedAideProject {
   const resolvedRoot = path.resolve(rootDir);
   const manifestPath = path.join(resolvedRoot, "aide.yaml");
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`No aide.yaml manifest found in ${resolvedRoot}`);
   }
 
-  const manifest = YAML.parse(
-    fs.readFileSync(manifestPath, "utf8")
-  ) as AideManifest;
+  if (options.validate) {
+    const validation = validateAideProject(resolvedRoot);
+    if (!validation.valid) {
+      throw new Error(
+        `Project validation failed for ${resolvedRoot}:\n${formatValidationIssues(validation)}`
+      );
+    }
+  }
+
+  let rawManifest: unknown;
+  try {
+    rawManifest = YAML.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch (err) {
+    throw new Error(`Invalid YAML in aide.yaml: ${(err as Error).message}`);
+  }
+  if (!rawManifest || typeof rawManifest !== "object" || Array.isArray(rawManifest)) {
+    throw new Error(`aide.yaml in ${resolvedRoot} must be a YAML mapping object`);
+  }
+  const manifest = rawManifest as AideManifest;
+  if (!manifest.name || typeof manifest.name !== "string") {
+    throw new Error(`aide.yaml in ${resolvedRoot} is missing required string field "name"`);
+  }
 
   const discovery = loadYamlDir<DiscoveryMap>(resolvedRoot, "discovery");
   const contracts = loadYamlDir<DataContract>(resolvedRoot, "contracts");
