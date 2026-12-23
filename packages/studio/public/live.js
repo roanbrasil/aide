@@ -45,23 +45,46 @@ function draw() {
     return;
   }
   const waiting = r.status === "waiting",
+    approvalReq = r.status === "approval_required" && r.pendingApproval,
     active = r.status === "started";
-  el("status").textContent = active
-    ? "Running"
-    : waiting
-      ? "Approval required"
-      : r.status;
+  el("status").textContent = approvalReq
+    ? "Action approval"
+    : active
+      ? "Running"
+      : waiting
+        ? "Approval required"
+        : r.status;
   el("run").textContent = "RUN / " + r.run;
   el("title").textContent =
     r.error ||
-    (waiting
-      ? "Review before sharing output"
-      : active
-        ? "Running " + names[r.steps[r.step].agent]
-        : "Run " + r.status);
+    (approvalReq
+      ? r.pendingApproval.summary
+      : waiting
+        ? "Review before sharing output"
+        : active
+          ? "Running " + names[r.steps[r.step].agent]
+          : "Run " + r.status);
   el("approve").hidden = !waiting || selected !== r.step;
-  el("handoff").hidden = !waiting;
-  if (waiting) {
+  el("handoff").hidden = !(waiting || approvalReq);
+  if (approvalReq) {
+    const acceptBtn = make("button", "Approve action");
+    const declineBtn = make("button", "Decline action");
+    acceptBtn.onclick = () =>
+      sync("respond_approval", undefined, {
+        approvalId: r.pendingApproval.id,
+        decision: "accept",
+      });
+    declineBtn.onclick = () =>
+      sync("respond_approval", undefined, {
+        approvalId: r.pendingApproval.id,
+        decision: "decline",
+      });
+    el("handoff").replaceChildren(
+      make("span", (r.pendingApproval.command ? r.pendingApproval.command + " — " : "") + r.pendingApproval.summary + " "),
+      acceptBtn,
+      declineBtn,
+    );
+  } else if (waiting) {
     const next = r.steps[r.step + 1];
     el("handoff").textContent =
       selected === r.step
@@ -72,8 +95,8 @@ function draw() {
     el("approve").textContent =
       "Send output to " + names[next.agent] + " · " + (next.model || "default");
   }
-  el("cancel").hidden = !(waiting || active);
-  el("clear").hidden = waiting || active;
+  el("cancel").hidden = !(waiting || active || approvalReq);
+  el("clear").hidden = waiting || active || approvalReq;
   el("flow").replaceChildren();
   r.steps.forEach((s, i) => {
     if (i) {
@@ -122,7 +145,32 @@ function draw() {
       }),
   );
 }
-async function sync(action, steps) {
+function applySnapshot(data) {
+  providers = data.providers;
+  if (!data.current && current) {
+    el("rows").replaceChildren();
+    current.steps.forEach(row);
+  }
+  if (
+    data.current?.run !== current?.run ||
+    data.current?.step !== current?.step
+  )
+    selected = data.current?.step ?? 0;
+  const unchanged =
+    current &&
+    data.current &&
+    current.run === data.current.run &&
+    current.status === data.current.status &&
+    current.pendingApproval?.id === data.current.pendingApproval?.id &&
+    current.events.length === data.current.events.length &&
+    current.steps[current.step].output ===
+      data.current.steps[data.current.step].output;
+  current = data.current;
+  document.querySelector("[role=alert]").textContent = "";
+  if (!unchanged) draw();
+}
+
+async function sync(action, steps, extra = {}) {
   if (busy) {
     if (action)
       document.querySelector("[role=alert]").textContent =
@@ -143,32 +191,13 @@ async function sync(action, steps) {
             run: current?.run,
             step: current?.step,
             steps,
+            ...extra,
           })
         : undefined,
     });
     const data = await res.json();
     if (!res.ok) throw Error(data.error);
-    providers = data.providers;
-    if (!data.current && current) {
-      el("rows").replaceChildren();
-      current.steps.forEach(row);
-    }
-    if (
-      data.current?.run !== current?.run ||
-      data.current?.step !== current?.step
-    )
-      selected = data.current?.step ?? 0;
-    const unchanged =
-      current &&
-      data.current &&
-      current.run === data.current.run &&
-      current.status === data.current.status &&
-      current.events.length === data.current.events.length &&
-      current.steps[current.step].output ===
-        data.current.steps[data.current.step].output;
-    current = data.current;
-    document.querySelector("[role=alert]").textContent = "";
-    if (!unchanged) draw();
+    applySnapshot(data);
   } catch (err) {
     document.querySelector("[role=alert]").textContent = err.message;
   } finally {
@@ -209,7 +238,37 @@ el("export").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+let sseActive = false;
+async function connectStream() {
+  try {
+    const res = await fetch("/api/live/stream", {
+      headers: { "X-Aide-Token": sessionStorage.getItem("aide.token") || "" },
+    });
+    if (!res.ok || !res.body) return;
+    sseActive = true;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) !== -1) {
+        const frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const line = frame.split("\n").find((l) => l.startsWith("data: "));
+        if (line) applySnapshot(JSON.parse(line.slice(6)));
+      }
+    }
+  } catch {
+    // Fallback polling keeps UI updated
+  } finally {
+    sseActive = false;
+  }
+}
 sync();
+connectStream();
 setInterval(() => {
-  if (current?.status === "started" || current?.status === "waiting") sync();
+  if (!sseActive && (current?.status === "started" || current?.status === "waiting" || current?.status === "approval_required")) sync();
 }, 450);

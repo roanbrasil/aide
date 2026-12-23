@@ -545,6 +545,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       // --- API Routes ---
+      if (pathname === "/api/live/stream" && req.method === "GET") {
+        if (!LOOPBACK_HOSTS.has(host)) return sendJson(res, 403, { error: "Local Studio only" });
+        return live.stream(req, res);
+      }
       if (pathname === "/api/live") {
         if (!LOOPBACK_HOSTS.has(host)) return sendJson(res, 403, { error: "Local Studio only" });
         return await live.handle(req, res);

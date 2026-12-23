@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { runCodexAppServer, type CodexApprovalRequest } from "./codex-app-server.js";
 
 type Agent = "ollama" | "codex" | "antigravity";
 type Step = {
@@ -15,7 +16,13 @@ type Step = {
   tokens?: number;
 };
 type Kind =
-  "started" | "waiting" | "tool" | "completed" | "failed" | "cancelled";
+  | "started"
+  | "waiting"
+  | "approval_required"
+  | "tool"
+  | "completed"
+  | "failed"
+  | "cancelled";
 type Run = {
   run: string;
   steps: Step[];
@@ -23,10 +30,12 @@ type Run = {
   start: number;
   events: { seq: number; step: number; ms: number; kind: Kind }[];
   status: Kind;
+  pendingApproval?: CodexApprovalRequest;
   error?: string;
 };
 const disabled =
   "Provider unavailable. Check the model, CLI installation and sign-in.";
+const listeners = new Set<() => void>();
 function emit(r: Run, kind: Kind) {
   if (kind === "tool" && r.events.length >= 240) return;
   r.events.push({
@@ -36,6 +45,7 @@ function emit(r: Run, kind: Kind) {
     kind,
   });
   if (kind !== "tool") r.status = kind;
+  for (const fn of listeners) fn();
 }
 async function* records(
   source: AsyncIterable<Uint8Array>,
@@ -58,7 +68,11 @@ async function* records(
   buffer += decoder.decode();
   if (buffer.trim()) yield buffer;
 }
-async function execute(r: Run, signal: AbortSignal) {
+async function execute(
+  r: Run,
+  signal: AbortSignal,
+  requestApproval?: (req: CodexApprovalRequest) => Promise<"accept" | "decline">,
+) {
   const s = r.steps[r.step];
   const input =
     s.task +
@@ -103,6 +117,23 @@ async function execute(r: Run, signal: AbortSignal) {
   try {
     signal.throwIfAborted();
     const codex = s.agent === "codex";
+    if (codex && process.env.AIDE_LIVE_CODEX_TRANSPORT === "app-server") {
+      const res = await runCodexAppServer({
+        cwd,
+        prompt: input,
+        model: s.model || undefined,
+        signal,
+        onDelta: (text) => {
+          append(text);
+          for (const fn of listeners) fn();
+        },
+        onTool: () => emit(r, "tool"),
+        onApprovalRequired: (req) =>
+          requestApproval ? requestApproval(req) : Promise.resolve("decline"),
+      });
+      s.tokens = res.tokens;
+      return;
+    }
     const model = s.model ? ["--model", s.model] : [];
     const args = codex
       ? [
@@ -179,11 +210,22 @@ async function execute(r: Run, signal: AbortSignal) {
 }
 
 export function liveStudio() {
-  let current: Run | undefined, controller: AbortController | undefined;
+  let current: Run | undefined,
+    controller: AbortController | undefined,
+    approvalResolver: ((decision: "accept" | "decline") => void) | undefined;
   const providers: Agent[] = ["ollama"];
   if (process.env.AIDE_LIVE_CLI === "1") providers.push("codex", "antigravity");
+  const broadcast = () => {
+    for (const fn of listeners) fn();
+  };
   function stop() {
-    if (current && ["started", "waiting"].includes(current.status))
+    if (approvalResolver) {
+      const resolve = approvalResolver;
+      approvalResolver = undefined;
+      resolve("decline");
+    }
+    if (current) current.pendingApproval = undefined;
+    if (current && ["started", "waiting", "approval_required"].includes(current.status))
       emit(current, "cancelled");
     controller?.abort();
   }
@@ -191,13 +233,25 @@ export function liveStudio() {
     const c = (controller = new AbortController());
     emit(r, "started");
     const timer = setTimeout(() => c.abort(), 120000);
+    const requestApproval = (req: CodexApprovalRequest) =>
+      new Promise<"accept" | "decline">((resolve) => {
+        r.pendingApproval = req;
+        approvalResolver = (decision) => {
+          r.pendingApproval = undefined;
+          approvalResolver = undefined;
+          emit(r, "started");
+          resolve(decision);
+        };
+        emit(r, "approval_required");
+      });
     try {
-      await execute(r, c.signal);
+      await execute(r, c.signal, requestApproval);
       c.signal.throwIfAborted();
       if (!r.steps[r.step].output.trim()) throw Error();
       emit(r, r.step + 1 === r.steps.length ? "completed" : "waiting");
     } catch {
-      if (r.status === "started") {
+      if (r.status === "started" || r.status === "approval_required") {
+        r.pendingApproval = undefined;
         r.error = c.signal.aborted ? "Step timed out." : disabled;
         emit(r, "failed");
       }
@@ -205,6 +259,19 @@ export function liveStudio() {
       clearTimeout(timer);
       c.abort();
     }
+  }
+  function stream(req: IncomingMessage, res: ServerResponse) {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
+    });
+    const send = () => {
+      res.write(`event: snapshot\ndata: ${JSON.stringify({ providers, current })}\n\n`);
+    };
+    send();
+    listeners.add(send);
+    req.on("close", () => listeners.delete(send));
   }
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const reply = (code: number, error?: string) => {
@@ -229,7 +296,7 @@ export function liveStudio() {
       return reply(400, "Invalid JSON");
     }
     if (b?.action === "start") {
-      if (current && ["started", "waiting"].includes(current.status))
+      if (current && ["started", "waiting", "approval_required"].includes(current.status))
         return reply(409, "Run in progress");
       if (
         !Array.isArray(b.steps) ||
@@ -270,18 +337,27 @@ export function liveStudio() {
         current.step++;
         void advance(current);
       } else if (
+        b.action === "respond_approval" &&
+        current.status === "approval_required" &&
+        current.pendingApproval &&
+        current.pendingApproval.id === String(b.approvalId ?? "") &&
+        (b.decision === "accept" || b.decision === "decline")
+      ) {
+        approvalResolver?.(b.decision);
+      } else if (
         b.action === "cancel" &&
-        ["started", "waiting"].includes(current.status)
+        ["started", "waiting", "approval_required"].includes(current.status)
       )
         stop();
       else if (
         b.action === "clear" &&
-        !["started", "waiting"].includes(current.status)
-      )
+        !["started", "waiting", "approval_required"].includes(current.status)
+      ) {
         current = undefined;
-      else return reply(409, "Invalid transition");
+        broadcast();
+      } else return reply(409, "Invalid transition");
     }
     return reply(200);
   }
-  return { handle, stop };
+  return { handle, stream, stop };
 }
