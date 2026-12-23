@@ -326,6 +326,14 @@ import {
   generateCloudflareWorkerTarget,
   buildAideMcpServerManifest,
   scanClientSystemDiscovery,
+  scaffoldProjectFromIdea,
+  startAylluDiscussion,
+  listAylluDiscussions,
+  rememberAylluFact,
+  recallAylluFacts,
+  getChaskiStats,
+  chaskiSemanticQuery,
+  buildAnpAgentCard,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3785,6 +3793,55 @@ async function main(): Promise<void> {
 
   if (cmd === "mcp-server-manifest") {
     console.log(JSON.stringify(buildAideMcpServerManifest(), null, 2));
+    return;
+  }
+
+  if (cmd === "idea") {
+    const idea = positionals.slice(1).join(" ").trim();
+    const targetDir = typeof flags.out === "string" ? path.resolve(flags.out) : path.resolve(projectDir);
+    if (!idea) throw new Error('Usage: aide idea "<project idea>" --out <targetDir>');
+    console.log(JSON.stringify(scaffoldProjectFromIdea({ idea, targetDir }), null, 2));
+    return;
+  }
+
+  if (cmd === "ayllu") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "list") {
+      console.log(JSON.stringify(listAylluDiscussions(projectDir), null, 2));
+      return;
+    }
+    if (sub === "discuss") {
+      const topic = positionals.slice(2).join(" ").trim();
+      console.log(JSON.stringify(startAylluDiscussion(projectDir, { topic }), null, 2));
+      return;
+    }
+    if (sub === "remember" && positionals[2]) {
+      console.log(JSON.stringify(rememberAylluFact(projectDir, { key: positionals[2], value: positionals.slice(3).join(" ") }), null, 2));
+      return;
+    }
+    if (sub === "recall") {
+      console.log(JSON.stringify(recallAylluFacts(projectDir, positionals.slice(2).join(" ")), null, 2));
+      return;
+    }
+    throw new Error('Usage: aide ayllu <list | discuss "<topic>" | remember <key> <value> | recall <query>>');
+  }
+
+  if (cmd === "chaski") {
+    const sub = positionals[1] ?? "stats";
+    if (sub === "stats") {
+      console.log(JSON.stringify(await getChaskiStats(projectDir), null, 2));
+      return;
+    }
+    if (sub === "query") {
+      const query = positionals.slice(2).join(" ").trim();
+      console.log(JSON.stringify(chaskiSemanticQuery(projectDir, { query }), null, 2));
+      return;
+    }
+    throw new Error('Usage: aide chaski <stats | query "<text>">');
+  }
+
+  if (cmd === "anp") {
+    console.log(JSON.stringify(buildAnpAgentCard({ projectName: path.basename(projectDir) }), null, 2));
     return;
   }
 

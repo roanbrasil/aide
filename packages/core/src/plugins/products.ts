@@ -5,6 +5,8 @@ import type { AidePlugin, AssistantToolAdapter } from "../types.js";
 
 const services = [
   ["chaski", "Chaski", "db_stats", "/v1/db/stats", "Read semantic database statistics"],
+  ["ayllu", "Ayllu", "status", "/v1/status", "Inspect Ayllu multi-agent coordination status"],
+  ["anp", "AI-Native-Protocol", "agent_card", "/.well-known/anp.json", "Read AI-Native-Protocol (ANP) agent descriptor"],
   ["ai_security_shield", "AI Security Shield", "key_status", "/v1/shield/keys/status", "Inspect key rotation status"],
   ["svalba", "Svalba", "cache_stats", "/api/ai/cache/stats", "Inspect AI cache statistics"],
   ["tempera", "Têmpera", "algorithms", "/api/v1/algorithms", "List training algorithms"],
