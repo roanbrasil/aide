@@ -4,6 +4,7 @@ import { homePage, evalsPage, guardPage, shipPage, boardPage, aiStudioPage, plug
 import { renderNotebook } from "./notebook.js";
 import { renderCanvas } from "./canvas.js";
 import { initRealtimeCollab } from "./collab.js";
+import { initIdeUx } from "./ide-ux.js";
 import { missionOfficePage } from "./office.js";
 import { arenaLabPage } from "./arena.js";
 
@@ -1878,6 +1879,7 @@ async function init() {
     },
   });
   collabClient.attachEditor(editor);
+  initIdeUx({ getEditor: () => editor });
   // F8: Local-first cancellable FIM Tab inline completion (<300ms budget)
   let inlineAbort = null;
   if (monaco.languages?.registerInlineCompletionsProvider) {

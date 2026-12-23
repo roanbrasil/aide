@@ -298,6 +298,10 @@ import {
   listFederatedRepos,
   searchFederatedWorkspaces,
   runRegressionWatchdog,
+  execProjectTerminalCommand,
+  listAgentContextFiles,
+  saveAgentContextFile,
+  I18N_CATALOG,
   PORTABLE_SLM_CATALOG,
   inspectPortableSlmStatus,
   runPortableSlmChat,
@@ -2713,6 +2717,37 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/watchdog" && req.method === "GET") {
         return sendJson(res, 200, runRegressionWatchdog(projectDir));
+      }
+
+      // --- v1.0.0 Wave 1: Integrated Terminal (#66), Rules/Skills Editor (#127), Preferences & i18n (#69/#70) ---
+      if (pathname === "/api/terminal/exec" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        return sendJson(
+          res,
+          200,
+          execProjectTerminalCommand(projectDir, {
+            command: String(body.command ?? ""),
+            trusted: Boolean(body.trusted),
+            timeoutMs: typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
+          })
+        );
+      }
+      if (pathname === "/api/agent-context" && req.method === "GET") {
+        return sendJson(res, 200, { files: listAgentContextFiles(projectDir) });
+      }
+      if (pathname === "/api/agent-context" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+        try {
+          const saved = saveAgentContextFile(projectDir, String(body.relPath ?? ""), String(body.content ?? ""));
+          return sendJson(res, 200, { file: saved });
+        } catch (err) {
+          return sendJson(res, 400, { error: (err as Error).message });
+        }
+      }
+      if (pathname === "/api/i18n" && req.method === "GET") {
+        const loc = urlObj.searchParams.get("locale") ?? "en";
+        const dict = I18N_CATALOG[loc as keyof typeof I18N_CATALOG] ?? I18N_CATALOG.en;
+        return sendJson(res, 200, { locale: loc in I18N_CATALOG ? loc : "en", locales: Object.keys(I18N_CATALOG), strings: dict });
       }
 
       // --- Portable SLM & CI-Only Test Mock Plugins ---

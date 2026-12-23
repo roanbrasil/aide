@@ -130,6 +130,7 @@ export * from "./ops/v090-wave2.js";
 export * from "./ops/v090-wave3.js";
 export * from "./ops/v090-wave4.js";
 export * from "./devex/mobile-voice-git.js";
+export * from "./devex/ide-ux.js";
 export * from "./rag/pipeline.js";
 export * from "./debug/debugger.js";
 export * from "./connectors/accounts.js";
