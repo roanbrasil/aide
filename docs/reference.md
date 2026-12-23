@@ -8,8 +8,11 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 
 | Command | Studio API | Description |
 | :--- | :--- | :--- |
-| `aide validate` | `GET /api/validate` | Validate all YAML specs against JSON Schemas |
-| `aide policy check` | `GET /api/policies` | Run PII, tool allowlist, network, and eval coverage guardrails |
+| `aide validate` | `GET /api/validate` | Validate all YAML specs against cached JSON Schemas and cross-references with line numbers |
+| `aide migrate [--to aide/v1] [--dry-run]` | — | Migrate `apiVersion` across `aide.yaml` and typed project YAML files |
+| `aide policy check [--sarif]` | `GET /api/policies` | Whole-project PII/secret scan (CPF/CNPJ/Luhn), tool allowlist, network, `minCoverage`, inline suppressions & SARIF 2.1.0 export |
+| `aide deploy approve --target <id> --by <name>` | — | Record human release approval bound to current Git commit SHA |
+| `aide deploy pack [--target <id>] [--force --force-reason <text>]` | `POST /api/deploy/pack` | Enforce policies, every eval suite, and human approval; emit `release-manifest.json` with commit SHA and eval run IDs |
 | `aide eval run` | `POST /api/evals/run` | Execute real agent regression evaluation suites |
 | `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
 | `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
