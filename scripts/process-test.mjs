@@ -443,7 +443,7 @@ try {
     writeFileSync(
       file,
       manifest.replace(
-        "models:\n",
+        /models:\r?\n/,
         "models:\n  - id: probe\n    provider: local\n    model: probe-model\n    endpoint: " +
           endpoint +
           "\n    maxTokens: 31\n",
