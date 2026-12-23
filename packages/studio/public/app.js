@@ -1620,6 +1620,14 @@ const editProcess = guard(async (path) => {
   modal.showModal();
 });
 
+function openLiveStudio() {
+  const frame = h("iframe", { title: "Agent Live Studio", src: "/live.html", style: "width:100%;height:100%;border:0" });
+  const dialog = h("dialog", { style: "margin:auto;width:96vw;height:94vh;max-width:none;max-height:none;padding:0;border:0;border-radius:12px" }, frame);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 const MENUS = {
   File: () => [
     ["New project…", newProjectDialog],
@@ -1636,7 +1644,7 @@ const MENUS = {
   ],
   Edit: () => [["Undo", edit("undo"), "Ctrl+Z"], ["Redo", edit("redo"), "Ctrl+Y"], "-", ["Find", edit("actions.find"), "Ctrl+F"], ["Replace", edit("editor.action.startFindReplaceAction"), "Ctrl+H"], ["Format file", formatCurrent, "Shift+Alt+F"], ["New from algorithm…", () => newFromAlgorithm()]],
   View: () => [["Visual", () => setView("visual")], ["Split", () => setView("split")], ["Code", () => setView("code")], "-", ["Project panel", () => toggle("left", true), "Alt+1"], ["AI Assistant", () => toggle("right", "assistant"), "Alt+3"], ["Run / Terminal", () => toggle("bottom", "run"), "Alt+4"], "-", ...Object.entries(WORKSPACES).map(([id, [, label]]) => [label, () => go(id)]), "-", ...themeItems()],
-  Run: () => [[`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
+  Run: () => [["Agent Live Studio…", openLiveStudio], [`${RUN_CONFIGS[state.runConfig]}`, runSelected, "Shift+F10"], "-", ...Object.entries(RUN_CONFIGS).map(([k, v]) => [v, () => { state.runConfig = k; runSelected(); }])],
   Git: () => gitActions.map(label => [label, () => showGit(label)]),
   Tools: () => [["Toolchain (Python and Rust)…", showToolchain], ["New from algorithm…", () => newFromAlgorithm()], "-", ["Models…", () => { state.right = "models"; renderRight(); renderRail(); }], ["Test all models", guard(() => testModels())], ["Check connections", guard(async () => { state.right = "connections"; renderRail(); await checkConnections(); })], "-", ["Command palette", palette, "Ctrl+K"]],
   Help: () => [["Terminal commands", guard(async () => { state.bottom = "terminal"; await terminal("help"); renderBottom(); })], ["About AIDE", () => dialog("About AIDE", (done) => ({ body: h("div", {}, h("p", {}, "AIDE Community Edition — Artificial Intelligent Development Environment."), h("p", {}, "Daath.ai · Roan Brasil Monteiro · 2026/2027"), h("p", { class: "dim small" }, "Apache-2.0 · github.com/roanbrasil/aide")), actions: button("Close", () => done(true), "primary") }))]],
@@ -1754,6 +1762,7 @@ function palette() {
     ["Toolchain (Python and Rust)", "Tools", showToolchain],
     ...Object.entries(WORKSPACES).map(([id, [, label]]) => [`Go to ${label}`, "View", () => go(id)]),
     ["Open agent graph", "View", () => openView(GRAPH)],
+    ["Agent Live Studio", "Run", openLiveStudio],
     ["Open or create BPMN process", "View", () => editProcess()],
     ["Open flow canvas", "View", () => openView(FLOW)],
     ["Add model", "Tools", () => editModel()],

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Agent Live Studio</title
+  ><link rel="stylesheet" href="/live.css" />
+  <header>
+    <b>◈　AIDE　 /　 Agent Live Studio</b><span id="status">Connecting</span
+    ><button id="close">Close ×</button>
+  </header>
+  <main>
+    <p role="alert"></p>
+    <section id="plan" hidden>
+      <small>WORKFLOW</small>
+      <h1>Build a chain of agents</h1>
+      <p>
+        Each step receives its task and the previous response after your
+        approval. CLI providers may send data outside this computer.
+      </p>
+      <div id="rows"></div>
+      <nav>
+        <button id="add">＋ Add step</button
+        ><button class="accent" id="start">▶ Start run</button>
+      </nav>
+      <p id="hint">
+        For Codex and Antigravity, restart Studio with AIDE_LIVE_CLI=1.
+      </p>
+    </section>
+    <section id="monitor" hidden>
+      <small id="run"></small>
+      <h1 id="title"></h1>
+      <p id="handoff"></p>
+      <nav>
+        <button id="approve" class="accent"></button
+        ><button id="cancel">Cancel run</button
+        ><button id="export">Export ANP snapshot</button
+        ><button id="clear">Clear &amp; edit</button>
+      </nav>
+      <div id="flow"></div>
+      <div id="panels">
+        <article>
+          <small id="selected"></small>
+          <h3>Task</h3>
+          <pre id="task"></pre>
+          <h3>Output</h3>
+          <pre id="output"></pre>
+        </article>
+        <article>
+          <small>EVENT TIMELINE</small>
+          <div id="events"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script src="/live.js" type="module"></script>
+</html>
