@@ -17,7 +17,7 @@ console.log(server.url);
 # Every workspace the rail must offer, in order. A new tab is added here on purpose,
 # so the check fails when one disappears or is renamed, not when one is added.
 EXPECTED_TABS = [
-    "Home", "Build", "Mission 3D", "Arena Lab", "Ecosystem", "Board",
+    "Home", "Build", "Mission 3D", "Arena Lab", "Ecosystem", "Coworker", "Board",
     "AI Studio", "Plugins", "Ayllu", "Evals", "Guard", "Ship",
 ]
 

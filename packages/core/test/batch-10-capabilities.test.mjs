@@ -91,8 +91,13 @@ test("5. Project File Watcher detects live file changes with debounce (#84)", as
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-watch-"));
   const handle = startProjectWatcher(dir, { debounceMs: 30 });
   try {
-    fs.writeFileSync(path.join(dir, "hello.txt"), "world", "utf8");
-    await new Promise((r) => setTimeout(r, 150));
+    // A recursive watch needs a moment to start on macOS and events written before that are lost,
+    // so write again until one arrives instead of relying on a single write.
+    await new Promise((r) => setTimeout(r, 300));
+    for (let i = 0; i < 40 && !handle.events.some((e) => e.relPath.includes("hello.txt")); i++) {
+      fs.writeFileSync(path.join(dir, "hello.txt"), `world ${i}`, "utf8");
+      await new Promise((r) => setTimeout(r, 125));
+    }
     assert.ok(handle.events.some((e) => e.relPath.includes("hello.txt")));
   } finally {
     handle.close();

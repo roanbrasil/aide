@@ -388,6 +388,10 @@ import {
   checkConnections,
   auditEnterpriseConnectorHub,
   ENTERPRISE_CONNECTOR_CATALOG,
+  flowToBpmnXml,
+  agentGraphToBpmnXml,
+  bpmnXmlToFlow,
+  probeNotebookRuntimes,
   planCoworkerGoal,
   runCoworkerPipeline,
   testModel,
@@ -1207,6 +1211,94 @@ async function main(): Promise<void> {
       const res = await testModel(project, model);
       console.log(`[${res.ok ? "OK" : "FAIL"}] ${res.id} ${res.latencyMs ?? "-"}ms ${res.detail}`);
       if (!res.ok) process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (cmd === "bpmn") {
+    const project = loadAideProject(projectDir);
+    if (sub === "export-flow") {
+      const flowId = arg3 ?? project.flows[0]?.id;
+      const flow = project.flows.find((f) => f.id === flowId);
+      if (!flow) throw new Error(`Flow "${flowId ?? ""}" not found in flows/`);
+      const xml = flowToBpmnXml(flow);
+      const outRel = typeof flags.out === "string" ? flags.out : `processes/${flow.id}.bpmn`;
+      const outAbs = path.resolve(projectDir, outRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.writeFileSync(outAbs, xml, "utf8");
+      if (asJson) console.log(JSON.stringify({ mode: "flow", id: flow.id, out: outRel, bytes: xml.length }, null, 2));
+      else console.log(`Exported flow "${flow.id}" -> ${outRel} (${xml.length} bytes)`);
+      return;
+    }
+    if (sub === "export-agent") {
+      const agentId = arg3 ?? project.graphs[0]?.agentId;
+      const graph = project.graphs.find((g) => g.agentId === agentId);
+      if (!graph) throw new Error(`Agent graph "${agentId ?? ""}" not found`);
+      const xml = agentGraphToBpmnXml(graph);
+      const outRel = typeof flags.out === "string" ? flags.out : `processes/${graph.agentId}.bpmn`;
+      const outAbs = path.resolve(projectDir, outRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.writeFileSync(outAbs, xml, "utf8");
+      if (asJson) console.log(JSON.stringify({ mode: "agent", id: graph.agentId, out: outRel, bytes: xml.length }, null, 2));
+      else console.log(`Exported agent "${graph.agentId}" -> ${outRel} (${xml.length} bytes)`);
+      return;
+    }
+    if (sub === "import") {
+      if (!arg3) throw new Error("Usage: aide bpmn import <file.bpmn> [--out flows/<id>.yaml]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const base = path.basename(srcAbs, path.extname(srcAbs));
+      const flow = bpmnXmlToFlow(xml, base, base);
+      const outRel = typeof flags.out === "string" ? flags.out : `flows/${flow.id}.yaml`;
+      const outAbs = path.resolve(projectDir, outRel);
+      const yamlMod = await import("yaml");
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.writeFileSync(outAbs, yamlMod.stringify(flow), "utf8");
+      if (asJson) console.log(JSON.stringify({ mode: "import", id: flow.id, out: outRel, nodes: flow.nodes.length, edges: flow.edges.length }, null, 2));
+      else console.log(`Imported BPMN "${arg3}" -> ${outRel} (${flow.nodes.length} nodes, ${flow.edges.length} edges)`);
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>> [--out <path>]");
+  }
+
+  if (cmd === "toolbox") {
+    const project = loadAideProject(projectDir);
+    const runtimes = probeNotebookRuntimes();
+    const sheet = {
+      version: "1.0.0",
+      project: project.manifest.name,
+      networkMode: project.manifest.network?.mode ?? "closed",
+      counts: {
+        agents: project.manifest.agents.length,
+        flows: project.flows.length,
+        evals: project.evals.length,
+        policies: project.policies.length,
+        contracts: project.contracts.length,
+        deployTargets: project.deployTargets.length,
+      },
+      runtimes,
+      cheatsheet: [
+        { label: "Validate schemas & cross-refs", cmd: "aide validate" },
+        { label: "Whole-project PII/secret scan (SARIF)", cmd: "aide policy check --sarif" },
+        { label: "Run real agent evals", cmd: "aide eval run" },
+        { label: "Compare eval run vs baseline", cmd: "aide eval baseline check --format markdown" },
+        { label: "Export flow to BPMN 2.0", cmd: `aide bpmn export-flow ${project.flows[0]?.id ?? "<flowId>"}` },
+        { label: "Export agent graph to BPMN 2.0", cmd: `aide bpmn export-agent ${project.graphs[0]?.agentId ?? "<agentId>"}` },
+        { label: "Run FDE Coworker readiness audit", cmd: "aide coworker run" },
+        { label: "Audit enterprise connectors", cmd: "aide integrations audit" },
+        { label: "Approve & pack air-gap bundle", cmd: `aide deploy approve --target ${project.deployTargets[0]?.id ?? "<target>"} --by <name> && aide deploy pack` },
+        { label: "Verify air-gap bundle checksums/SBOM", cmd: `aide deploy verify --target ${project.deployTargets[0]?.id ?? "<target>"}` },
+        { label: "Launch Studio Web IDE", cmd: "aide studio --port 4310" },
+      ],
+    };
+    if (asJson) {
+      console.log(JSON.stringify(sheet, null, 2));
+    } else {
+      console.log(`AIDE Swiss-Army Toolbox (v${sheet.version}) — ${sheet.project} [network=${sheet.networkMode}]`);
+      console.log(`  Agents: ${sheet.counts.agents} | Flows: ${sheet.counts.flows} | Evals: ${sheet.counts.evals} | Policies: ${sheet.counts.policies} | Contracts: ${sheet.counts.contracts}`);
+      console.log(`  Runtimes: Python=${runtimes.python ? "ok" : "missing"} | evcxr=${runtimes.evcxr ? "ok" : "-"} | Jupyter=${runtimes.jupyter ? "ok" : "-"}`);
+      console.log("\nQuick Commands:");
+      for (const item of sheet.cheatsheet) console.log(`  ${item.label.padEnd(40)} ${item.cmd}`);
     }
     return;
   }

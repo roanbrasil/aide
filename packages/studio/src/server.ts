@@ -427,6 +427,9 @@ import {
   setupPythonEnv,
   runFile,
   checkCrate,
+  flowToBpmnXml,
+  agentGraphToBpmnXml,
+  bpmnXmlToFlow,
   runCoworkerPipeline,
   auditEnterpriseConnectorHub,
   probeNotebookRuntimes,
@@ -600,6 +603,48 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await run(projectDir, body.path));
       }
 
+      if (pathname === "/api/bpmn/convert" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          mode?: "flow" | "agent" | "import";
+          id?: string;
+          filePath?: string;
+          outPath?: string;
+        };
+        const project = loadAideProject(projectDir);
+        if (body.mode === "flow") {
+          const flow = project.flows.find((f) => f.id === body.id) ?? project.flows[0];
+          if (!flow) return sendJson(res, 404, { error: "Flow not found" });
+          const xml = flowToBpmnXml(flow);
+          const outRel = body.outPath || `processes/${flow.id}.bpmn`;
+          const outAbs = resolveInProject(projectDir, outRel);
+          fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+          fs.writeFileSync(outAbs, xml, "utf8");
+          return sendJson(res, 200, { ok: true, mode: "flow", id: flow.id, outPath: outRel, bytes: xml.length });
+        }
+        if (body.mode === "agent") {
+          const graph = project.graphs.find((g) => g.agentId === body.id) ?? project.graphs[0];
+          if (!graph) return sendJson(res, 404, { error: "Agent graph not found" });
+          const xml = agentGraphToBpmnXml(graph);
+          const outRel = body.outPath || `processes/${graph.agentId}.bpmn`;
+          const outAbs = resolveInProject(projectDir, outRel);
+          fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+          fs.writeFileSync(outAbs, xml, "utf8");
+          return sendJson(res, 200, { ok: true, mode: "agent", id: graph.agentId, outPath: outRel, bytes: xml.length });
+        }
+        if (body.mode === "import" && body.filePath) {
+          const srcAbs = resolveInProject(projectDir, body.filePath);
+          const xml = fs.readFileSync(srcAbs, "utf8");
+          const base = path.basename(srcAbs, path.extname(srcAbs));
+          const flow = bpmnXmlToFlow(xml, base, base);
+          const outRel = body.outPath || `flows/${flow.id}.yaml`;
+          const outAbs = resolveInProject(projectDir, outRel);
+          const yamlMod = await import("yaml");
+          fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+          fs.writeFileSync(outAbs, yamlMod.stringify(flow), "utf8");
+          return sendJson(res, 200, { ok: true, mode: "import", id: flow.id, outPath: outRel, nodes: flow.nodes.length, edges: flow.edges.length });
+        }
+        return sendJson(res, 400, { error: "Invalid BPMN conversion request" });
+      }
       if (pathname === "/api/coworker/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as { goal?: string };
         return sendJson(res, 200, runCoworkerPipeline(loadAideProject(projectDir), body.goal));

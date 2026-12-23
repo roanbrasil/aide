@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test dist/core.test.js test/*.test.mjs"
+    "test": "tsc -p tsconfig.json && node run-tests.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

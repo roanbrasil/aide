@@ -114,7 +114,7 @@ textarea { height: auto; padding: 6px 8px; resize: vertical; }
 .station.on { background: var(--panel); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
 .station.on svg { color: var(--accent); }
 /* Twelve workspaces no longer fit a short window: tighten the rail instead of clipping it. */
-@media (max-height: 800px) { #rail { gap: 2px; } .station { padding: 4px 2px; gap: 1px; } }
+@media (max-height: 800px) { #rail { gap: 1px; } .station { padding: 2px 2px; gap: 0; font-size: 10px; } }
 #dock { display: flex; flex-direction: column; gap: 6px; width: 40px; flex: none; padding: 4px 0 0 6px; }
 .card { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 #left-window { width: 246px; flex: none; }

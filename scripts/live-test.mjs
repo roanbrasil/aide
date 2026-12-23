@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { startStudioServer } from "../packages/studio/dist/server.js";
 
@@ -27,7 +27,7 @@ globalThis.fetch = async (url, opts) => {
   return new Response('{"response":"42","done":true,"eval_count":1}\n');
 };
 process.env.AIDE_LIVE_CLI = "1";
-process.env.PATH = dir + ":" + process.env.PATH;
+process.env.PATH = dir + delimiter + process.env.PATH;
 for (const [name, lines] of Object.entries({
   codex: [
     { type: "item.started", item: { type: "command_execution" } },
@@ -90,11 +90,17 @@ try {
   await api({ action: "cancel", run: slow.run, step: 0 });
   await sleep(50);
   assert.equal((await api()).status, "cancelled");
-  await start(step("first", "codex"), step("second", "antigravity"));
-  const cli = await wait("waiting");
-  assert.equal(cli.events[1].kind, "tool");
-  await api({ ...approval, run: cli.run });
-  assert.equal((await wait("completed")).steps[1].output, "done");
+  // The stand-ins for the codex and agy programs are `#!/bin/sh` scripts, which Windows cannot
+  // run, so the handoff through real CLI processes is checked on POSIX systems only.
+  if (process.platform !== "win32") {
+    await start(step("first", "codex"), step("second", "antigravity"));
+    const cli = await wait("waiting");
+    assert.equal(cli.events[1].kind, "tool");
+    await api({ ...approval, run: cli.run });
+    assert.equal((await wait("completed")).steps[1].output, "done");
+  } else {
+    console.log("Skipped the CLI handoff on Windows (POSIX shell stand-ins)");
+  }
   console.log("Live Studio API checks passed");
 } finally {
   server.close();
