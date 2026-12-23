@@ -1,6 +1,6 @@
 {
   "name": "@aide-ide/cli",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Headless CLI for AIDE — run evals, policy checks, n8n flows, hooks, air-gap deploy packs, and AIDE Studio",
   "type": "module",
   "bin": {
@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@aide-ide/core": "0.9.0",
-    "@aide-ide/studio": "0.9.0"
+    "@aide-ide/core": "1.0.0",
+    "@aide-ide/studio": "1.0.0"
   }
 }

@@ -264,6 +264,13 @@ export function initIdeUx({ getEditor } = {}) {
 
   const toolbar = document.getElementById("toolbar");
   if (toolbar) toolbar.appendChild(group);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      for (const id of ["aide-term-modal", "aide-rules-modal", "aide-prefs-modal", "aide-dvr-modal"]) {
+        document.getElementById(id)?.remove();
+      }
+    }
+  });
   applyPrefsToEditor();
   return { openTerminalModal, openRulesModal, openPrefsModal };
 }
