@@ -14,6 +14,14 @@ console.log(server.url);
 """
 
 
+# Every workspace the rail must offer, in order. A new tab is added here on purpose,
+# so the check fails when one disappears or is renamed, not when one is added.
+EXPECTED_TABS = [
+    "Home", "Build", "Mission 3D", "Arena Lab", "Ecosystem", "Board",
+    "AI Studio", "Plugins", "Ayllu", "Evals", "Guard", "Ship",
+]
+
+
 def check(browser, url, output, width, height):
     page = browser.new_page(viewport={"width": width, "height": height})
     page.set_default_timeout(40000)
@@ -24,7 +32,7 @@ def check(browser, url, output, width, height):
     rail = page.locator("#rail")
     rail.locator(".station").first.wait_for()
     labels = rail.locator(".station").all_text_contents()
-    assert len(labels) == 10, labels
+    assert labels == EXPECTED_TABS, labels
     for label in labels:
         page.evaluate("window.previousPage = document.querySelector('#page').firstElementChild")
         rail.get_by_text(label, exact=True).click()
