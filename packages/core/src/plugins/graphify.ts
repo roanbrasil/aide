@@ -293,16 +293,19 @@ export function graphifyPlugin(env: NodeJS.ProcessEnv = process.env): AidePlugin
         const types: Record<string, number> = {};
         for (const n of g.nodes.values()) types[String(n.file_type ?? "unknown")] = (types[String(n.file_type ?? "unknown")] ?? 0) + 1;
         const report = path.join(path.dirname(file), "GRAPH_REPORT.md");
+        // `file` is a real path (symlinks resolved), so relate it to the real root: on macOS the
+        // temp directory /var is a link to /private/var and a plain relative() climbs out of it.
+        const realRoot = fs.realpathSync(root);
         return wrapPluginOutput(P, "graphify_status", {
           ready: true,
-          graph: path.relative(root, file) || file,
+          graph: path.relative(realRoot, file) || file,
           nodes: g.nodes.size,
           edges: g.links.length,
           directed: g.directed,
           communities: communities.size,
           nodeTypes: types,
           updatedAt: fs.statSync(file).mtime.toISOString(),
-          report: fs.existsSync(report) ? path.relative(root, report) : null,
+          report: fs.existsSync(report) ? path.relative(realRoot, report) : null,
         });
       },
     },
