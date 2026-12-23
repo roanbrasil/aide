@@ -1,3 +1,4 @@
+import { liveStudio } from "./live.js";
 import { processCheckpoint } from "./process-checkpoint.js";
 import { gitPanel } from "./git.js";
 import http from "node:http";
@@ -519,6 +520,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
     crypto.timingSafeEqual(Buffer.from(value), Buffer.from(token));
   const kernels = new Map<string, NotebookKernel>();
   const collab = new CollabWorkspaceSession(projectDir);
+  const live = liveStudio();
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -537,6 +539,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
 
       // --- API Routes ---
+      if (pathname === "/api/live") {
+        if (!LOOPBACK_HOSTS.has(host)) return sendJson(res, 403, { error: "Local Studio only" });
+        return await live.handle(req, res);
+      }
       if (pathname === "/api/project" && req.method === "GET") {
         const project = loadAideProject(projectDir);
         const validation = validateAideProject(projectDir);
@@ -3328,6 +3334,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       const addr = server.address();
       const actualPort =
         addr && typeof addr === "object" ? addr.port : port;
+      server.on("close", live.stop);
       server.on("close", () => kernels.forEach((k) => k.restart()));
       // The token travels in the fragment, which browsers never send to the server or log.
       resolve({ server, url: `http://${host}:${actualPort}/#token=${token}` });
