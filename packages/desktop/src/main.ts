@@ -36,6 +36,20 @@ function sampleDir(): string | null {
 }
 
 const recentFile = () => path.join(app.getPath("userData"), "recent.json");
+const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
+type StartupMode = "welcome" | "last";
+function readSettings(): { startupMode: StartupMode } {
+  try {
+    const raw = JSON.parse(fs.readFileSync(settingsFile(), "utf8")) as { startupMode?: string };
+    return { startupMode: raw.startupMode === "last" ? "last" : "welcome" };
+  } catch {
+    return { startupMode: "welcome" };
+  }
+}
+function saveSettings(next: { startupMode: StartupMode }): void {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2), "utf8");
+}
 function readRecent(): string[] {
   try {
     const list = JSON.parse(fs.readFileSync(recentFile(), "utf8")) as string[];
@@ -185,6 +199,24 @@ function buildAppMenu(): void {
         },
         { label: "Open Sample Project", click: () => { const d = sampleDir(); if (d) void openProject(d, focusedWindow()); } },
         { type: "separator" },
+        {
+          label: "On Startup",
+          submenu: [
+            {
+              label: "Show Welcome Window",
+              type: "radio",
+              checked: readSettings().startupMode === "welcome",
+              click: () => { saveSettings({ startupMode: "welcome" }); buildAppMenu(); },
+            },
+            {
+              label: "Reopen Last Project",
+              type: "radio",
+              checked: readSettings().startupMode === "last",
+              click: () => { saveSettings({ startupMode: "last" }); buildAppMenu(); },
+            },
+          ],
+        },
+        { type: "separator" },
         { role: "quit" },
       ],
     },
@@ -263,11 +295,16 @@ app.whenReady().then(async () => {
   ipcMain.handle("aide:recent", () => readRecent());
   ipcMain.handle("aide:templates", async () => (await loadCoreModule()).TEMPLATES.map((t) => ({ id: t.id, name: t.name, description: t.description })));
 
-  // `aide /path/to/project` opens that project; otherwise the welcome window.
+  // `aide /path/to/project` opens that project; otherwise honor user's On Startup preference.
   const argPath = process.argv.slice(1).find((a) => !a.startsWith("-") && fs.existsSync(a) && fs.statSync(a).isDirectory());
   try {
-    if (argPath && fs.existsSync(path.join(argPath, "aide.yaml"))) await openProject(argPath, null);
-    else showWelcome();
+    if (argPath && fs.existsSync(path.join(argPath, "aide.yaml"))) {
+      await openProject(argPath, null);
+    } else if (readSettings().startupMode === "last" && readRecent().length > 0) {
+      await openProject(readRecent()[0], null);
+    } else {
+      showWelcome();
+    }
   } catch (err) {
     // Without this a startup failure leaves a running process with no window.
     dialog.showErrorBox("AIDE failed to start", (err as Error).stack ?? String(err));
