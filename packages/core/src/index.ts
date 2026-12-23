@@ -131,6 +131,8 @@ export * from "./ops/v090-wave3.js";
 export * from "./ops/v090-wave4.js";
 export * from "./ops/v100-ai-frontier.js";
 export * from "./ops/v100-reliability-pack.js";
+export * from "./governance/owasp-bom-ci.js";
+export * from "./ops/notebook-importers-cf.js";
 export * from "./devex/mobile-voice-git.js";
 export * from "./devex/ide-ux.js";
 export * from "./harness/live-stream.js";

@@ -171,4 +171,4 @@ Select **DVR** in the toolbar. Choose a recorded session and use the timeline to
 4. Click **Test connection**. This starts the configured executable and lists the allowed MCP tools. Expect inbox, discuss, usage and start_discussion. This check does not start the agent CLIs.
 5. Run `./ayllu web --broker kafka --room kafka-demo` in the Ayllu checkout. Enter `chaski-lab` in **Thread** and click **Open Mission Control**. An empty timeline means no events are visible on that thread yet.
 
-![Ayllu project settings with Kafka selected and the four allowed MCP tools discovered](../assets/screenshot-ayllu.png)
+![Ayllu project settings with Kafka selected and the four allowed MCP tools discovered](assets/screenshot-ayllu.png)
