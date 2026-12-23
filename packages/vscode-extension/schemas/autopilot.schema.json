@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/autopilot.schema.json",
+  "title": "AIDE Autopilot Run Specification (.aide/autopilot/*.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "runId", "requirement", "specPath", "status", "targetBranch", "neverPushMain", "createdAt", "updatedAt"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "runId": { "type": "string" },
+    "requirement": { "type": "string" },
+    "squadId": { "type": "string" },
+    "specPath": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["planned", "running", "paused", "human_takeover", "review_ready", "completed", "failed"]
+    },
+    "baseBranch": { "type": "string" },
+    "targetBranch": { "type": "string" },
+    "neverPushMain": { "type": "boolean", "const": true },
+    "prUrl": { "type": "string" },
+    "worktrees": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["agentId", "branch", "path", "status"],
+        "properties": {
+          "agentId": { "type": "string" },
+          "taskId": { "type": "string" },
+          "model": { "type": "string" },
+          "branch": { "type": "string" },
+          "path": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed"] },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ts", "actor", "event"],
+        "properties": {
+          "ts": { "type": "string" },
+          "actor": { "type": "string" },
+          "event": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" }
+  }
+}

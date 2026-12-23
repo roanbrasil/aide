@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/board.schema.json",
+  "title": "AIDE Git-First Kanban Task Board (.aide/board.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "columns", "tasks"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "squadId": { "type": "string" },
+    "columns": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["backlog", "ready", "in_progress", "review", "blocked", "done"] }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "column", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "column": { "type": "string", "enum": ["backlog", "ready", "in_progress", "review", "blocked", "done"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+          "assignee": { "type": "string" },
+          "dependsOn": { "type": "array", "items": { "type": "string" } },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "branch": { "type": "string" },
+          "checkpointId": { "type": "string" },
+          "requiresHumanReview": { "type": "boolean" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["ts", "actor", "action"],
+              "properties": {
+                "ts": { "type": "string" },
+                "actor": { "type": "string" },
+                "action": { "type": "string" },
+                "detail": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

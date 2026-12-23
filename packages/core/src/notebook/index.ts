@@ -1,5 +1,5 @@
 // One Python process per notebook, kept alive so cells share variables.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -11,8 +11,42 @@ export interface CellReply {
   ok: boolean;
   output: string;
   result: string | null;
+  html?: string | null;
   images: string[];
+  interrupted?: boolean;
   error?: string;
+}
+
+export interface NotebookRuntimes {
+  python: boolean;
+  evcxr: boolean;
+  jupyter: boolean;
+}
+
+/**
+ * Probes host availability of Python, Rust evcxr, and Jupyter kernels.
+ */
+export function probeNotebookRuntimes(): NotebookRuntimes {
+  const has = (cmd: string, args = ["--version"]) =>
+    spawnSync(cmd, args, { stdio: "ignore", timeout: 3000 }).status === 0;
+  return {
+    python: has("python3") || has("python"),
+    evcxr: has("evcxr"),
+    jupyter: has("jupyter"),
+  };
+}
+
+/**
+ * Strips scripts, active embeds, inline event handlers, and javascript: URIs
+ * from rich HTML / DataFrame notebook outputs before rendering.
+ */
+export function sanitizeNotebookHtml(raw: string): string {
+  return String(raw ?? "")
+    .replace(/<(script|style|iframe|object|embed|link|meta|base)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|link|meta|base)[^>]*\/?>/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*(["']?)\s*(?:javascript|vbscript):[^"'\s>]*/gi, "$1=$2#")
+    .trim();
 }
 
 export class NotebookKernel {
@@ -31,7 +65,9 @@ export class NotebookKernel {
     };
     createInterface({ input: child.stdout }).on("line", (line) => {
       try {
-        this.pending.shift()?.(JSON.parse(line) as CellReply);
+        const reply = JSON.parse(line) as CellReply;
+        if (reply.html) reply.html = sanitizeNotebookHtml(reply.html);
+        this.pending.shift()?.(reply);
       } catch {
         // output written straight to the file descriptor by a library
       }
@@ -57,6 +93,14 @@ export class NotebookKernel {
     const next = this.queue.then(run);
     this.queue = next;
     return next;
+  }
+
+  /**
+   * Sends SIGINT to interrupt the currently executing cell while preserving kernel variables.
+   */
+  interrupt(): boolean {
+    if (!this.child || this.child.killed) return false;
+    return this.child.kill("SIGINT");
   }
 
   restart(): void {

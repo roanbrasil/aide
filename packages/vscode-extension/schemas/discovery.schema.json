@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/discovery.schema.json",
+  "title": "AIDE Discovery Environment Map",
+  "type": "object",
+  "required": ["apiVersion", "client", "systems"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "client": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "ticketRef": { "type": "string" },
+    "systems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "kind", "access"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "kind": { "type": "string", "enum": ["api", "database", "erp", "crm", "queue", "mcp", "storage", "identity", "ticketing", "observability"] },
+          "endpoint": { "type": "string" },
+          "owner": { "type": "string" },
+          "access": { "type": "string", "enum": ["read", "write", "read-write", "restricted", "pending"] },
+          "auth": { "type": "string" },
+          "pii": { "type": "boolean" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "system", "classification"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "system": { "type": "string" },
+          "classification": { "type": "string", "enum": ["public", "internal", "confidential", "restricted-pii"] },
+          "contract": { "type": "string" }
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["principal", "system", "scope", "status"],
+        "properties": {
+          "principal": { "type": "string" },
+          "system": { "type": "string" },
+          "scope": { "type": "string" },
+          "status": { "type": "string", "enum": ["approved", "pending", "denied"] }
+        }
+      }
+    }
+  }
+}

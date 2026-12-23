@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import sys
 import traceback
 
@@ -23,7 +24,7 @@ def figures():
 
 def execute(code, space):
     out = io.StringIO()
-    reply = {"ok": True, "output": "", "result": None, "images": []}
+    reply = {"ok": True, "output": "", "result": None, "html": None, "images": []}
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
             tree = ast.parse(code)
@@ -33,7 +34,19 @@ def execute(code, space):
                 value = eval(compile(ast.Expression(last.value), "<cell>", "eval"), space)
                 if value is not None:
                     reply["result"] = repr(value)[:20000]
+                    repr_html = getattr(value, "_repr_html_", None)
+                    if callable(repr_html):
+                        try:
+                            raw_html = repr_html()
+                            if isinstance(raw_html, str) and raw_html.strip():
+                                reply["html"] = raw_html[:100000]
+                        except Exception:
+                            pass
             reply["images"] = figures()
+        except KeyboardInterrupt:
+            reply["ok"] = False
+            reply["interrupted"] = True
+            reply["error"] = "KeyboardInterrupt: cell execution interrupted (kernel state preserved)"
         except BaseException:  # keep the kernel alive after sys.exit or Ctrl-C in a cell
             reply["ok"] = False
             kind, value, tb = sys.exc_info()
@@ -49,9 +62,28 @@ def main():
     channel, requests = sys.stdout, sys.stdin
     sys.stdin = io.StringIO()  # input() in a cell must not eat the protocol
     space = {"__name__": "__main__"}
-    for line in requests:
+    running = {"active": False}
+
+    def handle_sigint(_signum, _frame):
+        if running["active"]:
+            raise KeyboardInterrupt()
+
+    signal.signal(signal.SIGINT, handle_sigint)
+
+    while True:
+        try:
+            line = requests.readline()
+        except KeyboardInterrupt:
+            continue
+        if not line:
+            break
         request = json.loads(line)
-        channel.write(json.dumps(execute(request["code"], space)) + "\n")
+        running["active"] = True
+        try:
+            reply = execute(request["code"], space)
+        finally:
+            running["active"] = False
+        channel.write(json.dumps(reply) + "\n")
         channel.flush()
 
 

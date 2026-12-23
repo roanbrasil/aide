@@ -85,6 +85,7 @@ nav:
   - Diagrams & Gallery: gallery.md
   - Plugin SDK & Webhooks: PLUGINS.md
   - CLI & API Reference: reference.md
+  - Feature Status & Roadmap: status.md
   - AI Assistant Design: design/ai-assistant.md
   - Ayllu Mission Control: design/ayllu-mission-control.md
   - Launch Article: launch-article.md

@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://aide-ide.dev/schemas/squad.schema.json",
+  "title": "AIDE Agent Squad Definition (agents/squads/*.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "id", "name", "members"],
+  "properties": {
+    "apiVersion": { "type": "string", "const": "aide/v1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "reviewGate": { "type": "boolean" },
+    "maxConcurrent": { "type": "integer", "minimum": 1, "maximum": 16 },
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["assistantId", "role"],
+        "properties": {
+          "assistantId": { "type": "string" },
+          "role": { "type": "string" },
+          "handlesColumns": { "type": "array", "items": { "type": "string" } },
+          "handoffTo": { "type": "string" }
+        }
+      }
+    }
+  }
+}
