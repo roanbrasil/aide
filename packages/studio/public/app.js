@@ -631,8 +631,9 @@ function entryMenu(node) {
     const agent = p.manifest.agents.find((a) => a.entry === node.path);
     const flowSpec = p.flows.find((x) => x.filePath === node.path);
     const suite = p.evals.find((x) => x.filePath === node.path);
-    if (agent) items.push(["Run agent", guard(() => { state.agentId = agent.id; return commands.agent(); })], ["Show agent graph", () => { state.agentId = agent.id; openView(GRAPH); }]);
-    if (flowSpec) items.push(["Run flow", guard(() => commands.flow(flowSpec.id))], ["Show flow canvas", () => { state.flowId = flowSpec.id; openView(FLOW); }]);
+    if (agent) items.push(["Run agent", guard(() => { state.agentId = agent.id; return commands.agent(); })], ["Show agent graph", () => { state.agentId = agent.id; openView(GRAPH); }], ["Export Agent to BPMN 2.0…", guard(async () => { const r = await api("/api/bpmn/convert", { mode: "agent", id: agent.id }); toast(`Exported ${r.outPath}`); await refresh(); await editProcess(r.outPath); })]);
+    if (flowSpec) items.push(["Run flow", guard(() => commands.flow(flowSpec.id))], ["Show flow canvas", () => { state.flowId = flowSpec.id; openView(FLOW); }], ["Export Flow to BPMN 2.0…", guard(async () => { const r = await api("/api/bpmn/convert", { mode: "flow", id: flowSpec.id }); toast(`Exported ${r.outPath}`); await refresh(); await editProcess(r.outPath); })]);
+    if (node.path.endsWith(".bpmn")) items.push(["Open BPMN Editor", guard(() => editProcess(node.path))], ["Convert BPMN to Flow YAML…", guard(async () => { const r = await api("/api/bpmn/convert", { mode: "import", filePath: node.path }); toast(`Created ${r.outPath}`); await refresh(); await openFile(r.outPath); })]);
     if (suite) items.push(["Run this eval suite", guard(() => commands.eval(suite.id))]);
     items.push("-");
   }
