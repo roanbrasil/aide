@@ -401,15 +401,15 @@ export function scaffoldProjectFromIdea(input: {
 
   const manifest = {
     apiVersion: "aide/v1",
-    kind: "Project",
     name: derivedName,
+    version: "0.1.0",
     description: input.idea.trim(),
     network: { mode: "closed" },
     models: [
-      { id: "local-slm", provider: "ollama", model: "aide-slm:latest", role: "chat" },
+      { id: "local-slm", provider: "local", model: "aide-slm:latest", role: "chat" },
     ],
     agents: [
-      { id: "main-agent", entry: "agents/main_agent.py", runtime: "python" },
+      { id: "main-agent", name: `${derivedName} Agent`, entry: "agents/main_agent.py", runtime: "python", model: "local-slm" },
     ],
   };
   files.push(["aide.yaml", YAML.stringify(manifest)]);
@@ -423,23 +423,30 @@ export function scaffoldProjectFromIdea(input: {
     "policies/safety.yaml",
     YAML.stringify({
       apiVersion: "aide/v1",
-      kind: "Policy",
       id: "default-safety",
+      name: "Default Safety & Secret Guardrails",
       rules: [
-        { id: "no-secrets", severity: "error", type: "forbidden-pattern", pattern: "sk-[A-Za-z0-9]{20,}" },
+        { id: "no-secrets", severity: "error", type: "forbidden_pattern", patterns: ["sk-[A-Za-z0-9]{20,}"] },
       ],
     }),
+  ]);
+
+  files.push([
+    "datasets/smoke.jsonl",
+    JSON.stringify({ id: "basic_ok", input: { query: "hello" }, expected: { ok: true } }) + "\n",
   ]);
 
   files.push([
     "evals/smoke.yaml",
     YAML.stringify({
       apiVersion: "aide/v1",
-      kind: "EvalSuite",
       id: "smoke",
+      name: "Idea Smoke Evaluation",
       agent: "main-agent",
-      cases: [
-        { id: "basic_ok", input: { query: "hello" }, expect: { ok: true } },
+      dataset: "datasets/smoke.jsonl",
+      passThreshold: 1,
+      assertions: [
+        { id: "no-pii", type: "no_pii_leak" },
       ],
     }),
   ]);
