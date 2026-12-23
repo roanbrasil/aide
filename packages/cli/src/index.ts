@@ -386,6 +386,10 @@ import {
   verifyDeployBundle,
   recordDeployApproval,
   checkConnections,
+  auditEnterpriseConnectorHub,
+  ENTERPRISE_CONNECTOR_CATALOG,
+  planCoworkerGoal,
+  runCoworkerPipeline,
   testModel,
   listModels,
   runHarness,
@@ -1203,6 +1207,50 @@ async function main(): Promise<void> {
       const res = await testModel(project, model);
       console.log(`[${res.ok ? "OK" : "FAIL"}] ${res.id} ${res.latencyMs ?? "-"}ms ${res.detail}`);
       if (!res.ok) process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (cmd === "coworker") {
+    const goal = typeof flags.prompt === "string" ? flags.prompt : arg3 ?? "Verify release readiness";
+    if (sub === "plan") {
+      const plan = planCoworkerGoal(goal);
+      if (asJson) console.log(JSON.stringify({ goal, steps: plan }, null, 2));
+      else {
+        console.log(`Coworker Plan (${plan.length} steps):`);
+        for (const s of plan) console.log(`  [${s.role}] ${s.title}${s.requiresHumanApproval ? " (approval required)" : ""}`);
+      }
+      return;
+    }
+    const project = loadAideProject(projectDir);
+    const report = runCoworkerPipeline(project, goal);
+    if (asJson) console.log(JSON.stringify(report, null, 2));
+    else {
+      console.log(`Coworker Run ${report.runId}: ${report.readiness.toUpperCase()}`);
+      for (const s of report.steps) console.log(`  [${s.status}] ${s.role}: ${s.title}`);
+    }
+    return;
+  }
+
+  if (cmd === "integrations") {
+    if (sub === "list") {
+      if (asJson) console.log(JSON.stringify(ENTERPRISE_CONNECTOR_CATALOG, null, 2));
+      else {
+        console.log(`Enterprise Connector Hub (${ENTERPRISE_CONNECTOR_CATALOG.length}):`);
+        for (const c of ENTERPRISE_CONNECTOR_CATALOG) {
+          console.log(`  - ${c.id.padEnd(12)} [${c.category}] ${c.airGapSafe ? "airgap-safe" : "remote     "} — ${c.name}`);
+        }
+      }
+      return;
+    }
+    const project = loadAideProject(projectDir);
+    const audit = auditEnterpriseConnectorHub(project);
+    if (asJson) console.log(JSON.stringify(audit, null, 2));
+    else {
+      console.log(`Integrations Audit (network=${audit.networkMode}, catalog=${audit.totalCatalog}):`);
+      for (const r of audit.rows.filter((x) => x.declared)) {
+        console.log(`  [${r.status}] ${r.id} (missingEnv=${r.missingEnv.join(",") || "none"})`);
+      }
     }
     return;
   }

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aide": {
+      "command": "node",
+      "args": ["../../cli/dist/index.js", "mcp", "server"],
+      "env": {
+        "AIDE_MCP_READONLY": "true"
+      }
+    }
+  }
+}

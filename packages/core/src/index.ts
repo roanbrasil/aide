@@ -112,6 +112,8 @@ export * from "./security/enterprise.js";
 export * from "./devex/productivity.js";
 export * from "./agents/orchestration.js";
 export * from "./agents/mission-control.js";
+export * from "./agents/coworker.js";
+export * from "./connectors/hub.js";
 export * from "./mlops/distill.js";
 export * from "./security/container-sandbox.js";
 export * from "./evals/metrics.js";

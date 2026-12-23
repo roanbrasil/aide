@@ -427,6 +427,8 @@ import {
   setupPythonEnv,
   runFile,
   checkCrate,
+  runCoworkerPipeline,
+  auditEnterpriseConnectorHub,
   probeNotebookRuntimes,
   NotebookKernel,
   chat,
@@ -598,6 +600,13 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await run(projectDir, body.path));
       }
 
+      if (pathname === "/api/coworker/run" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as { goal?: string };
+        return sendJson(res, 200, runCoworkerPipeline(loadAideProject(projectDir), body.goal));
+      }
+      if (pathname === "/api/integrations/hub" && req.method === "GET") {
+        return sendJson(res, 200, auditEnterpriseConnectorHub(loadAideProject(projectDir)));
+      }
       if (pathname === "/api/notebook/runtimes" && req.method === "GET") {
         return sendJson(res, 200, probeNotebookRuntimes());
       }
