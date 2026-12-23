@@ -7,6 +7,8 @@
  * 3. Security hardening (origin check & path traversal blocking)
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,8 +19,8 @@ const REPO = path.resolve(__dirname, "..");
 const EXAMPLE = path.join(REPO, "examples/insurance-claims-agent");
 const CLI = path.join(REPO, "packages/cli/dist/index.js");
 
-function runCli(args) {
-  return execFileSync("node", [CLI, ...args, "--project", EXAMPLE], {
+function runCli(args, project = EXAMPLE) {
+  return execFileSync("node", [CLI, ...args, "--project", project], {
     encoding: "utf8",
   });
 }
@@ -34,7 +36,14 @@ async function main() {
   assert.match(runCli(["search", "lookup_policy"]), /claims_agent\.py/);
   assert.match(runCli(["flow", "run", "claim-escalation"]), /COMPLETED/);
   assert.match(runCli(["hooks", "trigger", "eval.failed"]), /jira\.create_ticket|Created Jira ticket/);
-  assert.match(runCli(["deploy", "pack", "--target", "client-vpc"]), /PACKAGED/);
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "aide-cli-pack-"));
+  try {
+    fs.cpSync(EXAMPLE, fixture, { recursive: true, filter: file => path.basename(file) !== ".aide" });
+    runCli(["deploy", "approve", "--target", "client-vpc", "--by", "fixture-reviewer"], fixture);
+    assert.match(runCli(["deploy", "pack", "--target", "client-vpc"], fixture), /PACKAGED/);
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
   console.log("  ✔ All 8 CLI commands passed!");
 
   console.log("=== 2. Verifying Live Studio Server API & Security ===");

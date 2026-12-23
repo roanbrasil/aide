@@ -126,6 +126,7 @@ import {
   runFlow,
   triggerHooks,
   packDeployBundle,
+  recordDeployApproval,
   createDefaultPluginRegistry,
   assertEndpointAllowed,
   runAgentGraph,
@@ -256,8 +257,15 @@ agent.connect("triage", "respond")
     assert.equal(hookResults[0].actionType, "jira.create_ticket");
   });
 
-  it("passes all release gates and packages deployment bundle cleanly", async () => {
-    const project = loadAideProject(EXAMPLE_PROJECT);
+  it("passes release gates only after a test approval", async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-pack-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.cpSync(EXAMPLE_PROJECT, dir, { recursive: true, filter: file => path.basename(file) !== ".aide" });
+    const project = loadAideProject(dir);
+    const blocked = await packDeployBundle(project, "client-vpc");
+    assert.equal(blocked.status, "blocked_by_gates");
+    assert.ok(blocked.gates.some(g => g.name === "human_approval" && !g.passed));
+    recordDeployApproval(project, "client-vpc", "fixture-reviewer");
     const packaged = await packDeployBundle(project, "client-vpc");
     assert.equal(packaged.status, "packaged");
     assert.ok(packaged.gates.every((g) => g.passed));
@@ -2033,6 +2041,7 @@ agent.connect("branch_b", "safety_gate")
     try {
       const project = loadAideProject(tmpDir);
 
+      recordDeployApproval(project, "client-vpc", "fixture-reviewer");
       // 1. Deliver v1 to test
       const test1 = await deliverToTest(project, { actor: "alice" });
       assert.equal(test1.ok, true);
