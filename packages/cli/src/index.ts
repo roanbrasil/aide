@@ -324,6 +324,8 @@ import {
   generateSignedEvidenceBundle,
   runCiComplianceGate,
   generateCloudflareWorkerTarget,
+  buildAideMcpServerManifest,
+  scanClientSystemDiscovery,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3773,6 +3775,16 @@ async function main(): Promise<void> {
 
   if (cmd === "deploy-cf") {
     console.log(JSON.stringify(generateCloudflareWorkerTarget(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "discover") {
+    console.log(JSON.stringify(scanClientSystemDiscovery(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "mcp-server-manifest") {
+    console.log(JSON.stringify(buildAideMcpServerManifest(), null, 2));
     return;
   }
 
