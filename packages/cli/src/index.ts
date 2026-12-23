@@ -319,6 +319,7 @@ import {
   runRegressionWatchdog,
   PROJECT_TYPE_CATALOG,
   runTabularAutoMl,
+  evaluateOnboardingReadiness,
   buildContainerSandboxSpec,
   type ExternalAgentDriverId,
   type ResidencyPolicy,
@@ -3736,6 +3737,11 @@ async function main(): Promise<void> {
 
   if (cmd === "catalog") {
     console.log(JSON.stringify(PROJECT_TYPE_CATALOG, null, 2));
+    return;
+  }
+
+  if (cmd === "onboarding") {
+    console.log(JSON.stringify(evaluateOnboardingReadiness(projectDir), null, 2));
     return;
   }
 
