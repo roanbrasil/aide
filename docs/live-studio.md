@@ -4,7 +4,7 @@ Open **Run → Agent Live Studio** in a loopback Studio session. The command
 palette also lists Agent Live Studio. The panel runs a linear sequence of
 one to six tasks, separate from the BPMN editor.
 
-![Reviewing a local model response before handoff](../assets/live-studio.png)
+![Reviewing a local model response before handoff](assets/live-studio.png)
 
 ## Run locally
 

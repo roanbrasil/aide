@@ -86,6 +86,7 @@ nav:
   - Plugin SDK & Webhooks: PLUGINS.md
   - CLI & API Reference: reference.md
   - Feature Status & Roadmap: status.md
+  - Agent Live Studio: live-studio.md
   - AI Assistant Design: design/ai-assistant.md
   - Ayllu Mission Control: design/ayllu-mission-control.md
   - Launch Article: launch-article.md
