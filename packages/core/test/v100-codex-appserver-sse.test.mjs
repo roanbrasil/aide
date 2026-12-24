@@ -87,7 +87,7 @@ rl.on("line", (line) => {
     setTimeout(() => ac.abort(), 150);
     await assert.rejects(() => hangPromise, /interrupted/i);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });
 
