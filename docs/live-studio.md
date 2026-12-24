@@ -6,6 +6,13 @@ one to six tasks, separate from the BPMN editor.
 
 ![Reviewing a local model response before handoff](assets/live-studio.png)
 
+The run is drawn as a flow graph: one node per step and one edge per handoff. A node shows
+its state (pending, running, review output, needs approval, completed, failed or cancelled),
+its tool calls and output tokens. A dashed edge with a moving dot means the output is going
+into the next step; a dotted amber edge means the output is held until you approve it. Select
+a node to read its task and output. The screenshot above is a real two-step run with a local
+model, stopped at the review before the handoff.
+
 ## Run locally
 
 1. Start Ollama on 127.0.0.1:11434 with a locally installed generation model.

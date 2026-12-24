@@ -1,3 +1,4 @@
+import { flowModel, renderFlow } from "/live-flow.js";
 const el = (id) => document.getElementById(id);
 const make = (tag, text) => {
   const node = document.createElement(tag);
@@ -97,32 +98,15 @@ function draw() {
   }
   el("cancel").hidden = !(waiting || active || approvalReq);
   el("clear").hidden = waiting || active || approvalReq;
-  el("flow").replaceChildren();
-  r.steps.forEach((s, i) => {
-    if (i) {
-      const edge = make("i");
-      if (i === r.step && active) edge.className = "pulse";
-      el("flow").append(edge);
-    }
-    const button = make("button", i + 1 + " · " + names[s.agent]);
-    button.append(
-      make(
-        "span",
-        i < r.step
-          ? "Completed"
-          : i === r.step
-            ? el("status").textContent
-            : "Pending",
-      ),
-    );
-    if (r.step === i) button.className = "active";
-    button.setAttribute("aria-pressed", i === selected);
-    button.onclick = () => {
+  renderFlow(
+    el("flow"),
+    flowModel(r, selected),
+    (i) => {
       selected = i;
       draw();
-    };
-    el("flow").append(button);
-  });
+    },
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   const s = r.steps[selected];
   el("selected").textContent =
     names[s.agent] +
