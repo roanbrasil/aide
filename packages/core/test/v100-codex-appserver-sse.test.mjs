@@ -3,14 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 
 test("codex app-server stdio JSON-RPC client handles handshake, tool approval, streaming deltas & turn/interrupt", async () => {
   const { runCodexAppServer } = await import(
-    path.join(REPO_ROOT, "packages/studio/dist/codex-app-server.js")
+    pathToFileURL(path.join(REPO_ROOT, "packages/studio/dist/codex-app-server.js")).href
   );
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aide-codex-rpc-"));
   const serverScript = path.join(tmp, "fake-app-server.mjs");
@@ -93,7 +93,7 @@ rl.on("line", (line) => {
 
 test("Studio /api/live/stream emits authenticated SSE snapshot frame", async () => {
   const { startStudioServer } = await import(
-    path.join(REPO_ROOT, "packages/studio/dist/server.js")
+    pathToFileURL(path.join(REPO_ROOT, "packages/studio/dist/server.js")).href
   );
   const sampleDir = path.join(REPO_ROOT, "examples", "insurance-claims-agent");
   const { server, url } = await startStudioServer({ projectDir: sampleDir, port: 0 });
