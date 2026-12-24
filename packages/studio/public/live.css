@@ -89,51 +89,33 @@ nav {
 #flow {
   border-radius: 12px;
   overflow: auto;
-  padding: 36px 18px;
+  padding: 12px 0;
   background: radial-gradient(#344254 1px, transparent 1px) 0 0/17px 17px;
 }
-#flow button {
-  text-align: left;
-  min-width: 155px;
-  flex: 1;
-  background: #1c2531;
-}
-#flow span {
-  display: block;
-  color: #b2c4da;
-  margin-top: 6px;
-  font-size: 13px;
-}
-#flow .active {
-  box-shadow: 0 0 0 2px #75dfca;
-}
-#flow .active span {
-  color: #75dfca;
-}
-i {
-  position: relative;
-  min-width: 32px;
-  height: 2px;
-  background: #526882;
-}
-i.pulse:before {
-  content: "";
-  background: #7de2cb;
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  top: -3px;
-  animation: move 1.25s infinite linear;
-}
-@keyframes move {
-  from {
-    left: 0;
-  }
-  to {
-    left: 92%;
-  }
-}
+.flow-graph { display: block; margin: 0 auto; }
+.flow-graph .arrow { fill: #526882; }
+.flow-graph .edge line { stroke: #526882; stroke-width: 2; }
+.flow-graph .edge.sent line { stroke: #75dfca; }
+.flow-graph .edge.moving line { stroke: #75dfca; stroke-dasharray: 6 5; }
+.flow-graph .edge.held line { stroke: #f2c46d; stroke-dasharray: 3 4; }
+.flow-graph .packet { fill: #7de2cb; }
+.flow-graph .gate { fill: #f2c46d; }
+.flow-graph .edge-label { fill: #f2c46d; font-size: 11px; }
+.flow-graph .node { cursor: pointer; outline: none; }
+.flow-graph .node rect { fill: #1c2531; stroke: #34465c; stroke-width: 1.5; }
+.flow-graph .node text { fill: #eef3fa; }
+.flow-graph .node .title { font-size: 14px; font-weight: 600; }
+.flow-graph .node .state { font-size: 13px; fill: #b2c4da; }
+.flow-graph .node .detail { font-size: 12px; fill: #8fa3bb; }
+.flow-graph .node.selected rect { stroke: #75dfca; stroke-width: 2.5; }
+.flow-graph .node:focus-visible rect { stroke: #fff; stroke-width: 3; }
+.flow-graph .node.running rect { stroke: #75dfca; }
+.flow-graph .node.running .state, .flow-graph .node.done .state { fill: #75dfca; }
+.flow-graph .node.waiting rect, .flow-graph .node.approval rect { stroke: #f2c46d; }
+.flow-graph .node.waiting .state, .flow-graph .node.approval .state { fill: #f2c46d; }
+.flow-graph .node.failed rect { stroke: #ff8a80; }
+.flow-graph .node.failed .state { fill: #ff8a80; }
+.flow-graph .node.cancelled .state { fill: #8fa3bb; }
 #panels {
   display: grid;
   grid-template-columns: 3fr 2fr;
@@ -180,7 +162,5 @@ pre {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  i.pulse:before {
-    animation: none;
-  }
+  .flow-graph .packet animate { display: none; }
 }
