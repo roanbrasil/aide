@@ -75,10 +75,15 @@ export async function runCodexAppServer(opts: CodexAppServerOptions): Promise<{ 
     pending.clear();
     turnDoneReject(err);
   });
-  child.once("close", (code) => {
-    for (const p of pending.values()) p.reject(new Error(`codex app-server exited (${code ?? "signal"})`));
-    pending.clear();
-    turnDoneReject(new Error(`codex app-server closed (${code ?? "signal"})`));
+  let closed = false;
+  const closedPromise = new Promise<void>((resolve) => {
+    child.once("close", (code) => {
+      closed = true;
+      for (const p of pending.values()) p.reject(new Error(`codex app-server closed (${code ?? "signal"})`));
+      pending.clear();
+      turnDoneReject(new Error(`codex app-server closed (${code ?? "signal"})`));
+      resolve();
+    });
   });
 
   const rl = createInterface({ input: child.stdout });
@@ -172,6 +177,9 @@ export async function runCodexAppServer(opts: CodexAppServerOptions): Promise<{ 
   } finally {
     opts.signal.removeEventListener("abort", onAbort);
     rl.close();
-    if (child.exitCode === null && !child.killed) child.kill("SIGKILL");
+    if (!closed && child.exitCode === null) {
+      child.kill("SIGKILL");
+      await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 1500))]);
+    }
   }
 }
