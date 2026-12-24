@@ -37,7 +37,14 @@ Codex and Antigravity. Blank model fields use CLI defaults. Enabling these
 options allows anyone with the session token to run the CLIs under that
 account. Providers may retain data, call tools and charge for usage.
 
-Codex uses ephemeral JSON execution with a read-only sandbox. Antigravity
+Codex runs through `codex app-server` (JSON-RPC over stdio) with an ephemeral
+thread, a read-only sandbox and the `on-request` approval policy. Text arrives as it is
+written, tool calls appear on the flow graph, and each command or file change the agent
+asks for stops the run until you approve or decline it in the panel. Cancelling sends
+`turn/interrupt` and ends the process. Set `AIDE_LIVE_CODEX_TRANSPORT=exec` to use the
+older `codex exec --json` path instead (read-only sandbox, user config ignored, no live
+approvals). The app-server path reads your Codex configuration, which `exec` ignores,
+so review it before enabling the CLIs. Antigravity
 uses agy print mode with sandboxing and stream-json. The adapters supply
 prompts on stdin and use fresh temporary working directories. These are
 not isolated OS accounts. Use dedicated low-privilege credentials, review

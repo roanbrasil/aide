@@ -48,6 +48,7 @@ export async function runCodexAppServer(opts: CodexAppServerOptions): Promise<{ 
 
   const rpc = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
     new Promise((resolve, reject) => {
+      if (opts.signal.aborted) return reject(new Error("Turn interrupted"));
       const id = nextId++;
       pending.set(id, { resolve, reject });
       send({ jsonrpc: "2.0", id, method, params });
@@ -59,15 +60,22 @@ export async function runCodexAppServer(opts: CodexAppServerOptions): Promise<{ 
     turnDoneResolve = resolve;
     turnDoneReject = reject;
   });
+  // A cancel can land while the handshake is still running, before anything awaits `turnDone`.
+  // Without this the rejection is unhandled and ends the whole Studio process.
+  turnDone.catch(() => {});
 
   const onAbort = () => {
     if (threadId && turnId) {
       send({ jsonrpc: "2.0", id: nextId++, method: "turn/interrupt", params: { threadId, turnId } });
     }
     if (child.exitCode === null && !child.killed) child.kill("SIGKILL");
-    turnDoneReject(new Error("Turn interrupted"));
+    const interrupted = new Error("Turn interrupted");
+    for (const p of pending.values()) p.reject(interrupted);
+    pending.clear();
+    turnDoneReject(interrupted);
   };
   opts.signal.addEventListener("abort", onAbort, { once: true });
+  if (opts.signal.aborted) onAbort();
 
   child.stdin.on("error", () => {});
   child.once("error", (err) => {
@@ -160,6 +168,11 @@ export async function runCodexAppServer(opts: CodexAppServerOptions): Promise<{ 
 
     const threadRes = (await rpc("thread/start", {
       cwd: opts.cwd,
+      // Same posture as `codex exec --ephemeral --sandbox read-only`: nothing is written outside
+      // the temporary directory and every command or file change asks the human first.
+      sandbox: "read-only",
+      approvalPolicy: "on-request",
+      ephemeral: true,
       ...(opts.model ? { model: opts.model } : {}),
     })) as Record<string, unknown>;
     const thread = (threadRes?.thread ?? threadRes) as Record<string, unknown>;

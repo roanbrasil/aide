@@ -27,6 +27,8 @@ globalThis.fetch = async (url, opts) => {
   return new Response('{"response":"42","done":true,"eval_count":1}\n');
 };
 process.env.AIDE_LIVE_CLI = "1";
+// The codex stand-in below speaks the `codex exec --json` format, so pin that transport.
+process.env.AIDE_LIVE_CODEX_TRANSPORT = "exec";
 process.env.PATH = dir + delimiter + process.env.PATH;
 for (const [name, lines] of Object.entries({
   codex: [
