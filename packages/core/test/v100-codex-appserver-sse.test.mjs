@@ -25,6 +25,7 @@ const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
 rl.on("line", (line) => {
   const m = JSON.parse(line);
   if (m.method === "initialize") return send({ jsonrpc: "2.0", id: m.id, result: { ok: true } });
+  if (m.method === "thread/start") fs.writeFileSync(${JSON.stringify(path.join(tmp,"thread-params.json"))}, JSON.stringify(m.params));
   if (m.method === "thread/start") return send({ jsonrpc: "2.0", id: m.id, result: { thread: { id: "th_1" } } });
   if (m.method === "turn/start") {
     send({ jsonrpc: "2.0", id: m.id, result: { turn: { id: "tu_1" } } });
@@ -70,6 +71,10 @@ rl.on("line", (line) => {
     assert.equal(tools, 1);
     assert.equal(approvalSeen?.command, "echo ok");
     assert.equal(res.tokens, 7);
+    const params = JSON.parse(fs.readFileSync(path.join(tmp, "thread-params.json"), "utf8"));
+    assert.equal(params.sandbox, "read-only");
+    assert.equal(params.approvalPolicy, "on-request");
+    assert.equal(params.ephemeral, true);
     assert.match(fs.readFileSync(logFile, "utf8"), /accept/);
 
     // Verify abort sends turn/interrupt
@@ -86,6 +91,49 @@ rl.on("line", (line) => {
     });
     setTimeout(() => ac.abort(), 150);
     await assert.rejects(() => hangPromise, /interrupted/i);
+
+    // A cancel during the handshake (server never answers `initialize`) must reject cleanly and
+    // must not leave an unhandled rejection behind.
+    const unhandled = [];
+    const onUnhandled = (e) => unhandled.push(e);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const silent = path.join(tmp, "silent-server.mjs");
+      fs.writeFileSync(silent, "setInterval(() => {}, 1000);\n", "utf8");
+      const early = new AbortController();
+      const earlyRun = runCodexAppServer({
+        cwd: tmp,
+        prompt: "x",
+        command: process.execPath,
+        args: [silent],
+        signal: early.signal,
+        onDelta: () => {},
+        onTool: () => {},
+        onApprovalRequired: async () => "decline",
+      });
+      setTimeout(() => early.abort(), 50);
+      await assert.rejects(() => earlyRun, /interrupted/i);
+      const pre = new AbortController();
+      pre.abort();
+      await assert.rejects(
+        () =>
+          runCodexAppServer({
+            cwd: tmp,
+            prompt: "x",
+            command: process.execPath,
+            args: [silent],
+            signal: pre.signal,
+            onDelta: () => {},
+            onTool: () => {},
+            onApprovalRequired: async () => "decline",
+          }),
+        /interrupted/i,
+      );
+      await new Promise((r) => setTimeout(r, 100));
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }

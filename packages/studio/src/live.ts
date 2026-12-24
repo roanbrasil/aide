@@ -117,7 +117,7 @@ async function execute(
   try {
     signal.throwIfAborted();
     const codex = s.agent === "codex";
-    if (codex && process.env.AIDE_LIVE_CODEX_TRANSPORT === "app-server") {
+    if (codex && process.env.AIDE_LIVE_CODEX_TRANSPORT !== "exec") {
       const res = await runCodexAppServer({
         cwd,
         prompt: input,
