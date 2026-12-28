@@ -11,6 +11,7 @@ export function installRunner(
   savedXml,
 ) {
   const canvas = modeler.get("canvas");
+  const overlays = modeler.get("overlays");
   const panel = $("run-panel");
   const trace = $("trace");
   const controls = $("run-actions");
@@ -25,16 +26,85 @@ export function installRunner(
       (!m.capabilities?.length || m.capabilities.includes("chat")),
   );
   let active;
+  let activeStartedAt = 0;
+  const runOverlayIds = new Map();
+  const nodeStats = new Map();
+  const markedDone = new Set();
+  const markedFailed = new Set();
+  function updateMetricOverlay(nodeId, label, isFail) {
+    const prev = runOverlayIds.get(nodeId);
+    if (prev) {
+      try {
+        overlays.remove(prev);
+      } catch {
+        // ignore removed element
+      }
+    }
+    const id = overlays.add(nodeId, "aide-metric", {
+      position: { bottom: 6, right: 6 },
+      html: h(
+        "div",
+        { class: "bpmn-overlay-badge bpmn-overlay-metric" + (isFail ? " fail" : "") },
+        label,
+      ),
+    });
+    runOverlayIds.set(nodeId, id);
+  }
+  function clearRunOverlays() {
+    for (const id of runOverlayIds.values()) {
+      try {
+        overlays.remove(id);
+      } catch {
+        // ignore
+      }
+    }
+    runOverlayIds.clear();
+    nodeStats.clear();
+    for (const elId of markedDone) canvas.removeMarker(elId, "process-done");
+    for (const elId of markedFailed) canvas.removeMarker(elId, "process-failed");
+    markedDone.clear();
+    markedFailed.clear();
+  }
   function clearMarker() {
     if (active) canvas.removeMarker(active, "process-active");
     active = null;
   }
   function report(node, phase, value) {
     if (phase === "Active") {
+      if (active && active !== node.id) {
+        const elapsed = Math.max(0, Date.now() - activeStartedAt);
+        const prev = nodeStats.get(active) ?? { count: 0, totalMs: 0 };
+        prev.count++;
+        prev.totalMs += elapsed;
+        nodeStats.set(active, prev);
+        if (!markedFailed.has(active)) {
+          canvas.addMarker(active, "process-done");
+          markedDone.add(active);
+          updateMetricOverlay(active, `${prev.count}× · ${prev.totalMs}ms`, false);
+        }
+      }
       clearMarker();
       active = node.id;
+      activeStartedAt = Date.now();
       canvas.addMarker(active, "process-active");
       canvas.scrollToElement(active);
+    } else if (phase === "failed" || phase === "Rejected" || phase === "Model failed") {
+      canvas.removeMarker(node.id, "process-done");
+      markedDone.delete(node.id);
+      canvas.addMarker(node.id, "process-failed");
+      markedFailed.add(node.id);
+      updateMetricOverlay(node.id, phase === "Rejected" ? "REJ" : "FAIL", true);
+    } else if (phase === "completed" || phase === "Approved" || String(phase).startsWith("Selected ")) {
+      const elapsed = node.id === active ? Math.max(0, Date.now() - activeStartedAt) : 0;
+      const cur = nodeStats.get(node.id) ?? { count: 0, totalMs: 0 };
+      if (node.id === active) {
+        cur.count++;
+        cur.totalMs += elapsed;
+        nodeStats.set(node.id, cur);
+      }
+      canvas.addMarker(node.id, "process-done");
+      markedDone.add(node.id);
+      updateMetricOverlay(node.id, cur.count ? `${cur.count}× · ${cur.totalMs}ms` : "OK", false);
     }
     const title = node.label + (node.agent ? " · " + node.agent : "");
     const row = h(
@@ -81,6 +151,7 @@ export function installRunner(
   }
   function back() {
     clearMarker();
+    clearRunOverlays();
     trace.replaceChildren();
     $("run-state").textContent = "";
     comparisons.replaceChildren();

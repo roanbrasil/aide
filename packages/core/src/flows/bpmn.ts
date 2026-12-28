@@ -280,3 +280,349 @@ export function bpmnXmlToFlow(xml: string, flowId = "imported-process", flowName
     edges,
   };
 }
+
+export interface BpmnLintIssue {
+  elementId: string | null;
+  severity: "error" | "warning";
+  rule: string;
+  message: string;
+}
+
+export interface BpmnLintResult {
+  valid: boolean;
+  errors: number;
+  warnings: number;
+  issues: BpmnLintIssue[];
+}
+
+/**
+ * Headless static linter for BPMN 2.0 XML files combining bpmnlint structural checks
+ * with Camunda 8 AI-agent governance rules. Never evaluates expressions or runs agents.
+ */
+export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintResult {
+  const issues: BpmnLintIssue[] = [];
+  if (!/<bpmn:process\b/i.test(xml)) {
+    return {
+      valid: false,
+      errors: 1,
+      warnings: 0,
+      issues: [
+        {
+          elementId: null,
+          severity: "error",
+          rule: "missing-process",
+          message: "Diagram must contain a <bpmn:process> element.",
+        },
+      ],
+    };
+  }
+
+  const nodeRe =
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|exclusiveGateway|inclusiveGateway|intermediateThrowEvent)\b([^>]*?)(?:\/>|>)/g;
+  const nodes = new Map<
+    string,
+    { id: string; tag: string; name: string; attrs: Record<string, string>; incoming: number; outgoing: string[] }
+  >();
+  let m: RegExpExecArray | null;
+  while ((m = nodeRe.exec(xml))) {
+    const tag = m[1];
+    const attrs = parseAttrs(m[2]);
+    if (!attrs.id) continue;
+    const name = (attrs.name ?? "").trim();
+    nodes.set(attrs.id, { id: attrs.id, tag, name, attrs, incoming: 0, outgoing: [] });
+
+    if (["serviceTask", "userTask", "task", "exclusiveGateway"].includes(tag) && !name) {
+      issues.push({
+        elementId: attrs.id,
+        severity: "warning",
+        rule: "missing-label",
+        message: `${tag} "${attrs.id}" has no label (explicit names improve LLM & human auditability).`,
+      });
+    }
+
+    if (tag === "serviceTask") {
+      const agentRef = (attrs["aide:agentRef"] ?? "").trim();
+      const prompt = (attrs["aide:prompt"] ?? "").trim();
+      if (agentRef && prompt) {
+        issues.push({
+          elementId: attrs.id,
+          severity: "error",
+          rule: "ambiguous-agent-binding",
+          message: `"${name || attrs.id}" sets both aide:agentRef and aide:prompt; keep only one.`,
+        });
+      } else if (!agentRef && !prompt) {
+        issues.push({
+          elementId: attrs.id,
+          severity: "error",
+          rule: "unassigned-agent-task",
+          message: `ServiceTask "${name || attrs.id}" needs aide:agentRef or aide:prompt.`,
+        });
+      } else if (agentRef && knownAgents.length > 0 && !knownAgents.includes(agentRef)) {
+        issues.push({
+          elementId: attrs.id,
+          severity: "error",
+          rule: "unknown-agent-ref",
+          message: `Agent "${agentRef}" on "${name || attrs.id}" is not declared in aide.yaml.`,
+        });
+      } else if (prompt && prompt.length > 4096) {
+        issues.push({
+          elementId: attrs.id,
+          severity: "error",
+          rule: "prompt-too-long",
+          message: `Prompt on "${name || attrs.id}" exceeds 4096 characters.`,
+        });
+      }
+    }
+  }
+
+  const edgeRe = /<bpmn:sequenceFlow\b([^>]*?)(?:\/>|>)/g;
+  const edgeMeta: Array<{ id: string; source: string; target: string; name: string }> = [];
+  while ((m = edgeRe.exec(xml))) {
+    const attrs = parseAttrs(m[1]);
+    const src = attrs.sourceRef ? nodes.get(attrs.sourceRef) : undefined;
+    const tgt = attrs.targetRef ? nodes.get(attrs.targetRef) : undefined;
+    if (!src || !tgt) {
+      issues.push({
+        elementId: attrs.id ?? null,
+        severity: "error",
+        rule: "broken-sequence-flow",
+        message: `SequenceFlow "${attrs.id ?? "?"}" is missing a valid sourceRef or targetRef.`,
+      });
+      continue;
+    }
+    src.outgoing.push(tgt.id);
+    tgt.incoming++;
+    edgeMeta.push({ id: attrs.id ?? "", source: src.id, target: tgt.id, name: (attrs.name ?? "").trim() });
+  }
+
+  const starts = [...nodes.values()].filter((n) => n.tag === "startEvent");
+  const ends = [...nodes.values()].filter((n) => n.tag === "endEvent");
+  if (starts.length === 0) {
+    issues.push({
+      elementId: null,
+      severity: "error",
+      rule: "no-start-event",
+      message: "Add a StartEvent to define where the process begins.",
+    });
+  } else if (starts.length > 1) {
+    issues.push({
+      elementId: starts[1].id,
+      severity: "error",
+      rule: "multiple-start-events",
+      message: `Found ${starts.length} StartEvents; keep exactly one for deterministic execution.`,
+    });
+  }
+  if (ends.length === 0) {
+    issues.push({
+      elementId: null,
+      severity: "warning",
+      rule: "missing-end-event",
+      message: "Add an EndEvent so the process terminates explicitly.",
+    });
+  }
+
+  let serviceTasks = 0;
+  let userTasks = 0;
+  for (const n of nodes.values()) {
+    if (n.tag === "serviceTask") serviceTasks++;
+    if (n.tag === "userTask") userTasks++;
+    if (n.tag !== "startEvent" && n.incoming === 0) {
+      issues.push({
+        elementId: n.id,
+        severity: "error",
+        rule: "disconnected-element",
+        message: `"${n.name || n.id}" has no incoming sequence flow.`,
+      });
+    }
+    if (n.tag !== "endEvent" && n.outgoing.length === 0) {
+      issues.push({
+        elementId: n.id,
+        severity: "error",
+        rule: "dead-end-element",
+        message: `"${n.name || n.id}" has no outgoing sequence flow.`,
+      });
+    }
+    if (n.tag === "exclusiveGateway") {
+      if (n.outgoing.length < 2) {
+        issues.push({
+          elementId: n.id,
+          severity: "warning",
+          rule: "gateway-needs-branch",
+          message: `Gateway "${n.name || n.id}" has fewer than 2 outgoing branches.`,
+        });
+      }
+      for (const e of edgeMeta.filter((x) => x.source === n.id)) {
+        if (!e.name) {
+          issues.push({
+            elementId: e.id || n.id,
+            severity: "warning",
+            rule: "unlabeled-gateway-flow",
+            message: `Branch "${e.id}" from "${n.name || n.id}" has no condition label.`,
+          });
+        }
+      }
+    }
+  }
+
+  if (serviceTasks >= 2 && userTasks === 0) {
+    issues.push({
+      elementId: null,
+      severity: "warning",
+      rule: "hitl-recommended",
+      message: `Process chains ${serviceTasks} agent tasks with no UserTask approval gate (HITL recommended).`,
+    });
+  }
+
+  // Kahn's algorithm cycle detection
+  const inDegree = new Map<string, number>();
+  for (const [id, n] of nodes.entries()) inDegree.set(id, n.incoming);
+  const queue = [...nodes.values()].filter((n) => n.incoming === 0).map((n) => n.id);
+  let visited = 0;
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    visited++;
+    const n = nodes.get(id)!;
+    for (const tgtId of n.outgoing) {
+      const nextDeg = (inDegree.get(tgtId) ?? 0) - 1;
+      inDegree.set(tgtId, nextDeg);
+      if (nextDeg === 0) queue.push(tgtId);
+    }
+  }
+  if (nodes.size > 0 && visited < nodes.size) {
+    issues.push({
+      elementId: null,
+      severity: "error",
+      rule: "cycle-detected",
+      message: "Process graph contains a cycle; add explicit loop bounds or remove the back-edge.",
+    });
+  }
+
+  const errors = issues.filter((i) => i.severity === "error").length;
+  const warnings = issues.filter((i) => i.severity === "warning").length;
+  return { valid: errors === 0, errors, warnings, issues };
+}
+
+export interface BpmnTemplateInfo {
+  id: "hitl-review" | "model-compare" | "error-fallback";
+  name: string;
+  description: string;
+}
+
+export const BPMN_TEMPLATES: BpmnTemplateInfo[] = [
+  {
+    id: "hitl-review",
+    name: "HITL Agent Review",
+    description: "Agent analysis gated by ExclusiveGateway confidence check and Human UserTask approval",
+  },
+  {
+    id: "model-compare",
+    name: "Multi-Model A/B Compare",
+    description: "Prompt comparison ServiceTask across 1–4 models followed by human selection gate",
+  },
+  {
+    id: "error-fallback",
+    name: "Primary + Escalation Agent",
+    description: "Two-agent orchestration with ExclusiveGateway escalation and human review",
+  },
+];
+
+/**
+ * Generates a bpmn-js-ready BPMN 2.0 XML starter template using `urn:aide:bpmn:v1` bindings
+ * so it opens cleanly with zero import warnings in Process Studio.
+ */
+export function createBpmnTemplateXml(
+  templateId: BpmnTemplateInfo["id"],
+  agentId = "primary-agent"
+): string {
+  const safeAgent = xmlEscape(agentId);
+  let nodes: DiagramNode[];
+  let edges: DiagramEdge[];
+  let name: string;
+
+  if (templateId === "model-compare") {
+    name = "Multi-Model A/B Compare";
+    nodes = [
+      { id: "Start_1", name: "Request", tag: "startEvent", x: 120, y: 182, width: 36, height: 36 },
+      {
+        id: "Task_Compare",
+        name: "Compare Models",
+        tag: "serviceTask",
+        x: 220,
+        y: 160,
+        width: 120,
+        height: 80,
+        attrs: { "aide:prompt": "Classify the request priority and summarize the key risk." },
+      },
+      { id: "Task_Review", name: "Human Sign-Off", tag: "userTask", x: 410, y: 160, width: 120, height: 80 },
+      { id: "End_1", name: "Done", tag: "endEvent", x: 600, y: 182, width: 36, height: 36 },
+    ];
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Task_Compare" },
+      { id: "Flow_2", source: "Task_Compare", target: "Task_Review" },
+      { id: "Flow_3", source: "Task_Review", target: "End_1" },
+    ];
+  } else if (templateId === "error-fallback") {
+    name = "Primary + Escalation Agent";
+    nodes = [
+      { id: "Start_1", name: "Trigger", tag: "startEvent", x: 100, y: 182, width: 36, height: 36 },
+      {
+        id: "Task_Primary",
+        name: "Primary Agent",
+        tag: "serviceTask",
+        x: 190,
+        y: 160,
+        width: 120,
+        height: 80,
+        attrs: { "aide:agentRef": safeAgent },
+      },
+      { id: "Gw_Check", name: "Resolved?", tag: "exclusiveGateway", x: 370, y: 175, width: 50, height: 50 },
+      {
+        id: "Task_Escalate",
+        name: "Human Escalation",
+        tag: "userTask",
+        x: 490,
+        y: 260,
+        width: 120,
+        height: 80,
+      },
+      { id: "End_1", name: "Complete", tag: "endEvent", x: 670, y: 182, width: 36, height: 36 },
+    ];
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Task_Primary" },
+      { id: "Flow_2", source: "Task_Primary", target: "Gw_Check" },
+      { id: "Flow_3", source: "Gw_Check", target: "End_1", name: "yes" },
+      { id: "Flow_4", source: "Gw_Check", target: "Task_Escalate", name: "needs review" },
+      { id: "Flow_5", source: "Task_Escalate", target: "End_1" },
+    ];
+  } else {
+    name = "HITL Agent Review";
+    nodes = [
+      { id: "Start_1", name: "Incoming Case", tag: "startEvent", x: 100, y: 182, width: 36, height: 36 },
+      {
+        id: "Task_Analyze",
+        name: "Analyze with Agent",
+        tag: "serviceTask",
+        x: 190,
+        y: 160,
+        width: 120,
+        height: 80,
+        attrs: { "aide:agentRef": safeAgent },
+      },
+      { id: "Gw_Risk", name: "High Risk?", tag: "exclusiveGateway", x: 370, y: 175, width: 50, height: 50 },
+      { id: "Task_Approve", name: "Approve Decision", tag: "userTask", x: 480, y: 260, width: 120, height: 80 },
+      { id: "End_1", name: "Closed", tag: "endEvent", x: 660, y: 182, width: 36, height: 36 },
+    ];
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Task_Analyze" },
+      { id: "Flow_2", source: "Task_Analyze", target: "Gw_Risk" },
+      { id: "Flow_3", source: "Gw_Risk", target: "End_1", name: "low risk" },
+      { id: "Flow_4", source: "Gw_Risk", target: "Task_Approve", name: "high risk" },
+      { id: "Flow_5", source: "Task_Approve", target: "End_1" },
+    ];
+  }
+
+  return renderBpmnXml(templateId, name, nodes, edges).replace(
+    'xmlns:aide="https://aide-ide.dev/schema/bpmn"',
+    'xmlns:aide="urn:aide:bpmn:v1"'
+  );
+}

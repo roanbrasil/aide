@@ -391,6 +391,9 @@ import {
   flowToBpmnXml,
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
+  lintBpmnXml,
+  BPMN_TEMPLATES,
+  createBpmnTemplateXml,
   probeNotebookRuntimes,
   planCoworkerGoal,
   runCoworkerPipeline,
@@ -1258,7 +1261,41 @@ async function main(): Promise<void> {
       else console.log(`Imported BPMN "${arg3}" -> ${outRel} (${flow.nodes.length} nodes, ${flow.edges.length} edges)`);
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>> [--out <path>]");
+    if (sub === "lint") {
+      if (!arg3) throw new Error("Usage: aide bpmn lint <file.bpmn> [--json]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const agents = project.manifest.agents.map((a) => a.id);
+      const report = lintBpmnXml(xml, agents);
+      if (asJson) console.log(JSON.stringify(report, null, 2));
+      else {
+        console.log(`BPMN Lint (${arg3}): ${report.valid ? "OK" : "FAILED"} (${report.errors} error(s), ${report.warnings} warning(s))`);
+        for (const i of report.issues) console.log(`  [${i.severity}] (${i.rule}) ${i.elementId ? i.elementId + ": " : ""}${i.message}`);
+      }
+      if (!report.valid) process.exitCode = 1;
+      return;
+    }
+    if (sub === "templates") {
+      if (asJson) console.log(JSON.stringify({ templates: BPMN_TEMPLATES }, null, 2));
+      else for (const t of BPMN_TEMPLATES) console.log(`  ${t.id.padEnd(16)} ${t.name} — ${t.description}`);
+      return;
+    }
+    if (sub === "new") {
+      const tpl = (arg3 ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback";
+      if (!BPMN_TEMPLATES.some((t) => t.id === tpl)) {
+        throw new Error(`Unknown BPMN template "${tpl}". Choose: ${BPMN_TEMPLATES.map((t) => t.id).join(", ")}`);
+      }
+      const agentId = typeof flags.agent === "string" ? flags.agent : project.manifest.agents[0]?.id ?? "primary-agent";
+      const xml = createBpmnTemplateXml(tpl, agentId);
+      const outRel = typeof flags.out === "string" ? flags.out : `processes/${tpl}.bpmn`;
+      const outAbs = path.resolve(projectDir, outRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.writeFileSync(outAbs, xml, "utf8");
+      if (asJson) console.log(JSON.stringify({ template: tpl, agentId, out: outRel, bytes: xml.length }, null, 2));
+      else console.log(`Created BPMN template "${tpl}" -> ${outRel} (agent=${agentId})`);
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {

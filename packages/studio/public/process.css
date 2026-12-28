@@ -165,6 +165,93 @@ main.testing {
   stroke-width: 4px !important;
   fill: #e7e1ff !important;
 }
+.process-done .djs-visual > :first-child {
+  stroke: #10b981 !important;
+  stroke-width: 3px !important;
+  fill: #d1fae5 !important;
+}
+.process-failed .djs-visual > :first-child {
+  stroke: #ef4444 !important;
+  stroke-width: 3px !important;
+  fill: #fee2e2 !important;
+}
+.bpmn-overlay-badge {
+  font: 700 11px/1 system-ui;
+  padding: 3px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.bpmn-overlay-error {
+  background: #ef4444;
+  color: #fff;
+}
+.bpmn-overlay-warning {
+  background: #f59e0b;
+  color: #1f1402;
+}
+.bpmn-overlay-metric {
+  background: #0f172a;
+  color: #5eead4;
+  border: 1px solid #2dd4bf;
+  cursor: default;
+}
+.bpmn-overlay-metric.fail {
+  background: #450a0a;
+  color: #fecaca;
+  border-color: #ef4444;
+}
+.lint-pill {
+  font: 600 11px/1 system-ui;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.lint-pill.ok {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+.lint-pill.warn {
+  background: #78350f;
+  color: #fde68a;
+}
+.lint-pill.err {
+  background: #7f1d1d;
+  color: #fecaca;
+}
+#lint-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#lint-list li {
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #303747;
+  background: #10151e;
+}
+#lint-list li.error {
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+#lint-list li.warning {
+  border-color: #78350f;
+  color: #fcd34d;
+}
+#lint-list li button {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  text-align: left;
+}
 #model-options input {
   display: inline;
   width: auto;

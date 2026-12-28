@@ -1,6 +1,7 @@
 import { installRunner } from "./process-panel.js";
 import { $, api, h } from "./ui.js";
 import { checkProcess } from "./process-check.js";
+import { lintProcessDefinitions } from "./process-lint.js";
 
 const extension = {
   name: "AIDE",
@@ -35,6 +36,102 @@ window.loadProcess = async (path, agents, close, models) => {
   const modeling = modeler.get("modeling");
   const commands = modeler.get("commandStack");
   const canvas = modeler.get("canvas");
+  const overlays = modeler.get("overlays");
+  const elementRegistry = modeler.get("elementRegistry");
+  const lintOverlayIds = [];
+  let lintTimer = null;
+
+  function clearLintOverlays() {
+    for (const id of lintOverlayIds.splice(0)) {
+      try {
+        overlays.remove(id);
+      } catch {
+        // Element may have been deleted
+      }
+    }
+  }
+
+  function focusElement(elementId) {
+    if (!elementId) return;
+    const el = elementRegistry.get(elementId);
+    if (!el) return;
+    modeler.get("selection").select(el);
+    canvas.scrollToElement(el);
+  }
+
+  function runLint() {
+    clearLintOverlays();
+    const list = $("lint-list");
+    const pill = $("lint-summary");
+    if (!list || !pill) return;
+    let issues = [];
+    try {
+      issues = lintProcessDefinitions(modeler.getDefinitions(), agents);
+    } catch {
+      return;
+    }
+    const errors = issues.filter((i) => i.severity === "error").length;
+    const warnings = issues.filter((i) => i.severity === "warning").length;
+    pill.hidden = false;
+    pill.className = "lint-pill " + (errors ? "err" : warnings ? "warn" : "ok");
+    pill.textContent = errors
+      ? `${errors} error(s)` + (warnings ? ` · ${warnings} warn` : "")
+      : warnings
+      ? `${warnings} warning(s)`
+      : "OK";
+
+    const byEl = new Map();
+    for (const issue of issues) {
+      if (!issue.elementId || !elementRegistry.get(issue.elementId)) continue;
+      const cur = byEl.get(issue.elementId);
+      if (!cur || (cur.severity === "warning" && issue.severity === "error")) {
+        byEl.set(issue.elementId, issue);
+      }
+    }
+    for (const [elId, issue] of byEl.entries()) {
+      const badge = h(
+        "button",
+        {
+          class:
+            "bpmn-overlay-badge " +
+            (issue.severity === "error"
+              ? "bpmn-overlay-error"
+              : "bpmn-overlay-warning"),
+          title: `[${issue.rule}] ${issue.message}`,
+          onclick: (e) => {
+            e.stopPropagation();
+            focusElement(elId);
+          },
+        },
+        issue.severity === "error" ? "!" : "?",
+      );
+      lintOverlayIds.push(
+        overlays.add(elId, "aide-lint", {
+          position: { top: -10, right: 10 },
+          html: badge,
+        }),
+      );
+    }
+
+    list.replaceChildren(
+      ...issues.map((issue) =>
+        h(
+          "li",
+          { class: issue.severity },
+          h(
+            "button",
+            { onclick: () => focusElement(issue.elementId) },
+            `[${issue.rule}] ${issue.message}`,
+          ),
+        ),
+      ),
+    );
+  }
+
+  function scheduleLint() {
+    clearTimeout(lintTimer);
+    lintTimer = setTimeout(runLint, 250);
+  }
   const discard = () => {
     if (busy) return;
     if (changed && !$("discard")) {
@@ -123,6 +220,7 @@ window.loadProcess = async (path, agents, close, models) => {
     $("steps").replaceChildren();
     status("Unsaved changes");
     inspect(modeler.get("selection").get()[0]);
+    scheduleLint();
   });
   $("name").onchange = () => {
     if (selected) modeling.updateLabel(selected, $("name").value);
@@ -146,6 +244,44 @@ window.loadProcess = async (path, agents, close, models) => {
       ...($("agent").value ? { "aide:prompt": undefined } : {}),
     });
   $("preview").disabled = false;
+  if ($("export-svg")) {
+    $("export-svg").onclick = async () => {
+      try {
+        const { svg } = await modeler.saveSVG();
+        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+        const link = h("a", {
+          href: URL.createObjectURL(blob),
+          download: path.replace(/.*\//, "").replace(/\.bpmn$/i, "") + ".svg",
+        });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        status("Exported vector SVG diagram.");
+      } catch (error) {
+        status("SVG export failed: " + error.message);
+      }
+    };
+  }
+  if ($("export-flow")) {
+    $("export-flow").onclick = async () => {
+      if (busy) return;
+      if (changed) {
+        status("Save the BPMN diagram first before converting to Flow YAML.");
+        return;
+      }
+      try {
+        const res = await api("/api/bpmn/convert", {
+          mode: "import",
+          filePath: path,
+        });
+        status(
+          `Converted to ${res.outPath} (${res.nodes} nodes, ${res.edges} edges).`,
+        );
+      } catch (error) {
+        status("Flow YAML conversion failed: " + error.message);
+      }
+    };
+  }
+  runLint();
   installRunner(
     modeler,
     agents,
