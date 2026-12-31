@@ -432,6 +432,8 @@ import {
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
   bpmnXmlToMermaid,
+  bpmnXmlToRunbookMarkdown,
+  simulateBpmnXml,
   diffBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
@@ -646,14 +648,45 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/bpmn/convert" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
-          mode?: "flow" | "agent" | "import" | "mermaid" | "template";
+          mode?: "flow" | "agent" | "import" | "mermaid" | "runbook" | "simulate" | "template";
           id?: string;
           filePath?: string;
           outPath?: string;
           xml?: string;
           agentId?: string;
+          branchIndex?: number;
+          triggerError?: boolean;
+          maxSteps?: number;
         };
         const project = loadAideProject(projectDir);
+        if (body.mode === "runbook") {
+          const xml = body.xml
+            ? body.xml
+            : body.filePath
+            ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+            : "";
+          if (!xml) return sendJson(res, 400, { error: "Provide xml or filePath" });
+          const markdown = bpmnXmlToRunbookMarkdown(
+            xml,
+            undefined,
+            project.manifest.agents.map((a) => a.id)
+          );
+          return sendJson(res, 200, { ok: true, mode: "runbook", markdown });
+        }
+        if (body.mode === "simulate") {
+          const xml = body.xml
+            ? body.xml
+            : body.filePath
+            ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+            : "";
+          if (!xml) return sendJson(res, 400, { error: "Provide xml or filePath" });
+          const result = simulateBpmnXml(xml, {
+            branchIndex: body.branchIndex,
+            triggerError: body.triggerError,
+            maxSteps: body.maxSteps,
+          });
+          return sendJson(res, 200, { ok: true, mode: "simulate", ...result });
+        }
         if (body.mode === "mermaid") {
           const xml = body.xml
             ? body.xml

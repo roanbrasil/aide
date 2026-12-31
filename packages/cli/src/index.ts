@@ -392,6 +392,8 @@ import {
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
   bpmnXmlToMermaid,
+  bpmnXmlToRunbookMarkdown,
+  simulateBpmnXml,
   diffBpmnXml,
   lintBpmnXml,
   BPMN_TEMPLATES,
@@ -441,10 +443,11 @@ const BOOLEAN_FLAGS = new Set([
   "save",
   "ack",
   "watch",
+  "trigger-error",
 ]);
 
 const KNOWN_FLAGS = new Set([
-  "account","ack","action","actor","against","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","type","url","usd","user","value","vars","version","video","watch","write","yes",
+  "account","ack","action","actor","against","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","branch","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","max-steps","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","trigger-error","type","url","usd","user","value","vars","version","video","watch","write","yes",
 ]);
 
 function parseArgs(argv: string[]) {
@@ -1361,7 +1364,44 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
+    if (sub === "runbook") {
+      if (!arg3) throw new Error("Usage: aide bpmn runbook <file.bpmn> [--out <runbook.md>] [--json]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const knownAgents = project.manifest.agents.map((a) => a.id);
+      const md = bpmnXmlToRunbookMarkdown(xml, undefined, knownAgents);
+      if (typeof flags.out === "string") {
+        const outAbs = path.resolve(projectDir, flags.out);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        fs.writeFileSync(outAbs, md, "utf8");
+        if (asJson) console.log(JSON.stringify({ out: flags.out, bytes: md.length }, null, 2));
+        else console.log(`Exported BPMN runbook -> ${flags.out}`);
+      } else if (asJson) {
+        console.log(JSON.stringify({ markdown: md }, null, 2));
+      } else {
+        process.stdout.write(md);
+      }
+      return;
+    }
+    if (sub === "simulate") {
+      if (!arg3) throw new Error("Usage: aide bpmn simulate <file.bpmn> [--branch <idx>] [--trigger-error] [--max-steps <n>] [--json]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const result = simulateBpmnXml(xml, {
+        branchIndex: typeof flags.branch === "string" ? Number(flags.branch) : 0,
+        triggerError: flags["trigger-error"] === true,
+        maxSteps: typeof flags["max-steps"] === "string" ? Number(flags["max-steps"]) : 50,
+      });
+      if (asJson) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(`Simulation ${result.completed ? "COMPLETED" : "STOPPED"} in ${result.steps} step(s):`);
+        for (const line of result.trace) console.log(`  - ${line}`);
+      }
+      if (!result.completed) process.exitCode = 1;
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {
