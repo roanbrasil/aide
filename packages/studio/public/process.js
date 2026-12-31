@@ -449,6 +449,28 @@ window.loadProcess = async (path, agents, close, models) => {
       }
     };
   }
+  if ($("codegen-select")) {
+    $("codegen-select").onchange = async () => {
+      const target = $("codegen-select").value;
+      $("codegen-select").value = "";
+      if (!target) return;
+      try {
+        const { xml } = await modeler.saveXML({ format: true });
+        const res = await api("/api/bpmn/convert", { mode: "codegen", target, xml });
+        const blob = new Blob([res.yaml], { type: "application/yaml;charset=utf-8" });
+        const base = path.replace(/.*\//, "").replace(/\.bpmn$/i, "");
+        const link = h("a", {
+          href: URL.createObjectURL(blob),
+          download: `${base}.${res.filename}`,
+        });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        status(`Generated ${res.target.toUpperCase()} spec (${base}.${res.filename}).`);
+      } catch (error) {
+        status("Spec codegen failed: " + error.message);
+      }
+    };
+  }
   if ($("export-runbook")) {
     $("export-runbook").onclick = async () => {
       try {

@@ -24,6 +24,12 @@
       ><button id="export-svg" title="Download vector SVG diagram">Export SVG</button
       ><button id="export-mermaid" title="Copy Mermaid flowchart for GitHub PRs and docs">Copy Mermaid</button
       ><button id="export-runbook" title="Download Markdown runbook with Mermaid diagram and step specs">Runbook MD</button
+      ><select id="codegen-select" title="Generate GitHub Actions, AsyncAPI 3.0, or OpenAPI 3.1 YAML">
+        <option value="">Export spec…</option>
+        <option value="gha">GitHub Actions YAML</option>
+        <option value="asyncapi">AsyncAPI 3.0 YAML</option>
+        <option value="openapi">OpenAPI 3.1 YAML</option>
+      </select
       ><button id="diff-toggle" title="Compare current diagram against a Git commit">Compare Git</button
       ><button id="sim-toggle" title="Run dry-run token simulation without executing agents">Simulate</button
       ><button id="export-flow" title="Convert this BPMN diagram into an executable flows/*.yaml">→ Flow YAML</button

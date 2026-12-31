@@ -434,6 +434,7 @@ import {
   bpmnXmlToMermaid,
   bpmnXmlToRunbookMarkdown,
   simulateBpmnXml,
+  bpmnCodegen,
   diffBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
@@ -648,7 +649,7 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       }
       if (pathname === "/api/bpmn/convert" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
-          mode?: "flow" | "agent" | "import" | "mermaid" | "runbook" | "simulate" | "template";
+          mode?: "flow" | "agent" | "import" | "mermaid" | "runbook" | "simulate" | "codegen" | "template";
           id?: string;
           filePath?: string;
           outPath?: string;
@@ -657,8 +658,22 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           branchIndex?: number;
           triggerError?: boolean;
           maxSteps?: number;
+          target?: "gha" | "asyncapi" | "openapi";
         };
         const project = loadAideProject(projectDir);
+        if (body.mode === "codegen") {
+          const target = body.target;
+          if (!target || !["gha", "asyncapi", "openapi"].includes(target)) {
+            return sendJson(res, 400, { error: "Provide target: gha | asyncapi | openapi" });
+          }
+          const xml = body.xml
+            ? body.xml
+            : body.filePath
+            ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+            : "";
+          if (!xml) return sendJson(res, 400, { error: "Provide xml or filePath" });
+          return sendJson(res, 200, { ok: true, mode: "codegen", ...bpmnCodegen(xml, target) });
+        }
         if (body.mode === "runbook") {
           const xml = body.xml
             ? body.xml

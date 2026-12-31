@@ -394,6 +394,7 @@ import {
   bpmnXmlToMermaid,
   bpmnXmlToRunbookMarkdown,
   simulateBpmnXml,
+  bpmnCodegen,
   diffBpmnXml,
   lintBpmnXml,
   BPMN_TEMPLATES,
@@ -1401,7 +1402,28 @@ async function main(): Promise<void> {
       if (!result.completed) process.exitCode = 1;
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
+    if (sub === "codegen") {
+      const target = typeof flags.target === "string" ? flags.target.trim().toLowerCase() : "";
+      if (!arg3 || !["gha", "asyncapi", "openapi"].includes(target)) {
+        throw new Error("Usage: aide bpmn codegen <file.bpmn> --target <gha|asyncapi|openapi> [--out <path>] [--json]");
+      }
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const gen = bpmnCodegen(xml, target as "gha" | "asyncapi" | "openapi");
+      if (typeof flags.out === "string") {
+        const outAbs = path.resolve(projectDir, flags.out);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        fs.writeFileSync(outAbs, gen.yaml, "utf8");
+        if (asJson) console.log(JSON.stringify({ target: gen.target, out: flags.out, bytes: gen.yaml.length }, null, 2));
+        else console.log(`Generated ${gen.target} spec -> ${flags.out}`);
+      } else if (asJson) {
+        console.log(JSON.stringify(gen, null, 2));
+      } else {
+        process.stdout.write(gen.yaml);
+      }
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <gha|asyncapi|openapi>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {
