@@ -51,7 +51,39 @@ interface DiagramEdge {
   onError?: boolean;
 }
 
-function renderBpmnXml(processId: string, processName: string, nodes: DiagramNode[], edges: DiagramEdge[]): string {
+export interface BpmnLane {
+  id: string;
+  name: string;
+  nodeIds: string[];
+}
+
+const ROUNDTRIP_AIDE_KEYS = [
+  "endpoint",
+  "method",
+  "topic",
+  "eventType",
+  "dlq",
+  "correlationKey",
+  "runtime",
+  "command",
+  "maxRetries",
+  "backoffMs",
+  "timeoutMs",
+  "fallbackRef",
+  "piiPolicy",
+  "approvalRole",
+  "slaMs",
+  "inputSchema",
+  "outputSchema",
+] as const;
+
+function renderBpmnXml(
+  processId: string,
+  processName: string,
+  nodes: DiagramNode[],
+  edges: DiagramEdge[],
+  lanes?: BpmnLane[]
+): string {
   const pid = safeId(processId);
   const lines: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -65,6 +97,18 @@ function renderBpmnXml(processId: string, processName: string, nodes: DiagramNod
     `  targetNamespace="https://aide-ide.dev/bpmn">`,
     `  <bpmn:process id="Process_${pid}" name="${xmlEscape(processName)}" isExecutable="true">`,
   ];
+
+  if (lanes && lanes.length > 0) {
+    lines.push(`    <bpmn:laneSet id="LaneSet_${pid}">`);
+    for (const lane of lanes) {
+      lines.push(`      <bpmn:lane id="${safeId(lane.id)}" name="${xmlEscape(lane.name)}">`);
+      for (const nid of lane.nodeIds) {
+        lines.push(`        <bpmn:flowNodeRef>${safeId(nid)}</bpmn:flowNodeRef>`);
+      }
+      lines.push(`      </bpmn:lane>`);
+    }
+    lines.push(`    </bpmn:laneSet>`);
+  }
 
   for (const n of nodes) {
     const extra = n.attrs
@@ -93,6 +137,22 @@ function renderBpmnXml(processId: string, processName: string, nodes: DiagramNod
   );
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  if (lanes && lanes.length > 0 && nodes.length > 0) {
+    const minX = Math.min(...nodes.map((n) => n.x)) - 60;
+    const maxX = Math.max(...nodes.map((n) => n.x + n.width)) + 40;
+    const width = Math.max(400, maxX - minX);
+    for (const lane of lanes) {
+      const laneNodes = lane.nodeIds.map((id) => byId.get(id)).filter((n): n is DiagramNode => Boolean(n));
+      if (!laneNodes.length) continue;
+      const top = Math.min(...laneNodes.map((n) => n.y)) - 25;
+      const bottom = Math.max(...laneNodes.map((n) => n.y + n.height)) + 25;
+      lines.push(
+        `      <bpmndi:BPMNShape id="${safeId(lane.id)}_di" bpmnElement="${safeId(lane.id)}" isHorizontal="true">`,
+        `        <dc:Bounds x="${minX}" y="${top}" width="${width}" height="${Math.max(120, bottom - top)}" />`,
+        `      </bpmndi:BPMNShape>`
+      );
+    }
+  }
   for (const n of nodes) {
     lines.push(
       `      <bpmndi:BPMNShape id="${n.id}_di" bpmnElement="${n.id}">`,
@@ -271,6 +331,14 @@ export function flowToBpmnXml(flow: FlowSpec): string {
     const attrs: Record<string, string> = { "aide:nodeType": n.type };
     if (n.action) attrs["aide:action"] = n.action;
     if (n.expression) attrs["aide:expression"] = n.expression;
+    if (n.config && typeof n.config === "object") {
+      for (const k of ROUNDTRIP_AIDE_KEYS) {
+        const val = n.config[k];
+        if (val !== undefined && val !== null && val !== "") {
+          attrs[`aide:${k}`] = String(val);
+        }
+      }
+    }
     const x = n.position?.x ?? 120 + idx * 180;
     const y = n.position?.y ?? 160 + (n.type === "error_handler" ? 130 : 0);
     return {
@@ -385,12 +453,20 @@ export function bpmnXmlToFlow(xml: string, flowId = "imported-process", flowName
     if (!attrs.id) continue;
     const explicitType = attrs["aide:nodeType"] as FlowNodeType | undefined;
     const type: FlowNodeType = explicitType ?? tagMap[tag] ?? "action";
+    const config: Record<string, unknown> = {};
+    for (const k of ROUNDTRIP_AIDE_KEYS) {
+      const val = attrs[`aide:${k}`];
+      if (val !== undefined && val !== "") {
+        config[k] = val;
+      }
+    }
     nodes.push({
       id: attrs.id,
       type,
       label: attrs.name || attrs.id,
       ...(attrs["aide:action"] ? { action: attrs["aide:action"] } : type === "action" ? { action: "log" } : {}),
       ...(attrs["aide:expression"] ? { expression: attrs["aide:expression"] } : {}),
+      ...(Object.keys(config).length > 0 ? { config } : {}),
       position: { x: 120 + idx * 180, y: 160 },
     });
     idx++;
@@ -696,7 +772,8 @@ export type BpmnTemplateId =
   | "ml-pipeline"
   | "rag-multi-agent"
   | "sre-runbook"
-  | "compliance-audit";
+  | "compliance-audit"
+  | "swimlanes-fullstack";
 
 export type BpmnTemplateCategory =
   | "AI / Agents"
@@ -781,6 +858,12 @@ export const BPMN_TEMPLATES: BpmnTemplateInfo[] = [
     name: "Compliance / LGPD Audit",
     description: "PII redaction, policy guardrail scan, dual human sign-off, and signed audit log",
   },
+  {
+    id: "swimlanes-fullstack",
+    category: "Backend / Microservices",
+    name: "Multi-Lane Fullstack + AI + Ops",
+    description: "Three horizontal swimlanes separating API Gateway, AI/Messaging, and Human Ops review",
+  },
 ];
 
 /**
@@ -794,6 +877,7 @@ export function createBpmnTemplateXml(
   const safeAgent = xmlEscape(agentId);
   let nodes: DiagramNode[];
   let edges: DiagramEdge[];
+  let lanes: BpmnLane[] | undefined;
   let name: string;
 
   if (templateId === "model-compare") {
@@ -1225,6 +1309,64 @@ export function createBpmnTemplateXml(
       ],
       edges
     );
+  } else if (templateId === "swimlanes-fullstack") {
+    name = "Multi-Lane Fullstack + AI + Ops";
+    nodes = [
+      { id: "Start_1", name: "HTTP Request", tag: "startEvent", x: 140, y: 92, width: 36, height: 36 },
+      {
+        id: "Task_Api",
+        name: "Validate API Request",
+        tag: "serviceTask",
+        x: 230,
+        y: 70,
+        width: 120,
+        height: 80,
+        attrs: { "aide:endpoint": "POST /api/cases", "aide:method": "POST" },
+      },
+      {
+        id: "Task_Publish",
+        name: "Emit Case Event",
+        tag: "sendTask",
+        x: 410,
+        y: 220,
+        width: 120,
+        height: 80,
+        attrs: { "aide:topic": "cases.submitted", "aide:eventType": "CaseSubmitted.v1" },
+      },
+      {
+        id: "Task_Agent",
+        name: "AI Analysis",
+        tag: "serviceTask",
+        x: 590,
+        y: 220,
+        width: 120,
+        height: 80,
+        attrs: { "aide:agentRef": safeAgent },
+      },
+      {
+        id: "Task_Ops",
+        name: "Ops Approval",
+        tag: "userTask",
+        x: 770,
+        y: 370,
+        width: 120,
+        height: 80,
+        attrs: { "aide:approvalRole": "ops-lead" },
+      },
+      { id: "End_1", name: "Closed", tag: "endEvent", x: 950, y: 392, width: 36, height: 36 },
+    ];
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Task_Api" },
+      { id: "Flow_2", source: "Task_Api", target: "Task_Publish" },
+      { id: "Flow_3", source: "Task_Publish", target: "Task_Agent" },
+      { id: "Flow_4", source: "Task_Agent", target: "Task_Ops" },
+      { id: "Flow_5", source: "Task_Ops", target: "End_1" },
+    ];
+    lanes = [
+      { id: "Lane_Api", name: "API & Gateway", nodeIds: ["Start_1", "Task_Api"] },
+      { id: "Lane_Ai", name: "AI & Messaging", nodeIds: ["Task_Publish", "Task_Agent"] },
+      { id: "Lane_Ops", name: "Human Ops", nodeIds: ["Task_Ops", "End_1"] },
+    ];
   } else {
     name = "HITL Agent Review";
     nodes = [
@@ -1252,7 +1394,7 @@ export function createBpmnTemplateXml(
     ];
   }
 
-  return renderBpmnXml(templateId, name, nodes, edges);
+  return renderBpmnXml(templateId, name, nodes, edges, lanes);
 }
 
 function mermaidLabel(raw: string): string {
@@ -1320,6 +1462,21 @@ export function bpmnXmlToMermaid(xml: string): string {
     }
   }
 
+  const laneGroups: Array<{ id: string; name: string; refs: string[] }> = [];
+  const laneRe = /<bpmn:lane\b([^>]*)>([\s\S]*?)<\/bpmn:lane>/gi;
+  let ln: RegExpExecArray | null;
+  while ((ln = laneRe.exec(xml))) {
+    const la = parseAttrs(ln[1]);
+    if (!la.id) continue;
+    const refs: string[] = [];
+    const refRe = /<bpmn:flowNodeRef>([^<]+)<\/bpmn:flowNodeRef>/g;
+    let rf: RegExpExecArray | null;
+    while ((rf = refRe.exec(ln[2]))) refs.push(rf[1].trim());
+    if (refs.length > 0) {
+      laneGroups.push({ id: safeId(la.id), name: mermaidLabel(la.name || la.id), refs });
+    }
+  }
+
   for (const s of subgraphs) {
     lines.push(`  subgraph ${s.id}["${s.name} (~)"]`);
     if (s.inner.length === 0) {
@@ -1327,6 +1484,12 @@ export function bpmnXmlToMermaid(xml: string): string {
     } else {
       for (const item of s.inner) lines.push(`    ${item.id}["${item.label}"]`);
     }
+    lines.push(`  end`);
+  }
+
+  for (const lane of laneGroups) {
+    lines.push(`  subgraph ${lane.id}["${lane.name}"]`);
+    for (const r of lane.refs) lines.push(`    ${safeId(r)}`);
     lines.push(`  end`);
   }
 

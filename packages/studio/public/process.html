@@ -24,6 +24,7 @@
       ><button id="export-svg" title="Download vector SVG diagram">Export SVG</button
       ><button id="export-mermaid" title="Copy Mermaid flowchart for GitHub PRs and docs">Copy Mermaid</button
       ><button id="diff-toggle" title="Compare current diagram against a Git commit">Compare Git</button
+      ><button id="sim-toggle" title="Run dry-run token simulation without executing agents">Simulate</button
       ><button id="export-flow" title="Convert this BPMN diagram into an executable flows/*.yaml">→ Flow YAML</button
       ><button id="run-process" disabled>Test process</button
       ><button id="save">Save BPMN</button><button id="close">Close</button>
@@ -138,6 +139,12 @@
           </p>
           <ol id="steps"></ol>
           <ul id="lint-list"></ul>
+        </section>
+        <section id="sim-panel" hidden>
+          <h2>Token simulation <span id="sim-badge" class="lint-pill ok" hidden>Dry-run</span></h2>
+          <p id="sim-status">Step through tokens visually without executing agents.</p>
+          <div id="sim-actions" class="diff-actions"></div>
+          <ol id="sim-log"></ol>
         </section>
         <section id="diff-panel" hidden>
           <h2>Git compare <span id="diff-summary" class="lint-pill" hidden></span></h2>

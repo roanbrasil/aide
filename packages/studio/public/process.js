@@ -2,6 +2,11 @@ import { installRunner } from "./process-panel.js";
 import { $, api, h } from "./ui.js";
 import { checkProcess } from "./process-check.js";
 import { lintProcessDefinitions } from "./process-lint.js";
+import {
+  createTokenSimulation,
+  stepSimulation,
+  inspectActiveToken,
+} from "./process-sim.js";
 
 const extension = {
   name: "AIDE",
@@ -175,9 +180,52 @@ window.loadProcess = async (path, agents, close, models) => {
       );
     }
 
+  function applyQuickFix(issue) {
+    if (issue.rule === "missing-label" && issue.elementId) {
+      const el = elementRegistry.get(issue.elementId);
+      if (!el) return;
+      modeling.updateLabel(el, el.id.replace(/[_-]+/g, " "));
+      status(`Labeled "${el.id}".`);
+      return;
+    }
+    if (issue.rule === "unassigned-agent-task" && issue.elementId && agents.length > 0) {
+      const el = elementRegistry.get(issue.elementId);
+      if (!el) return;
+      modeling.updateProperties(el, { "aide:agentRef": agents[0] });
+      status(`Bound "${el.id}" to agent "${agents[0]}".`);
+      return;
+    }
+    if (issue.rule === "hitl-recommended") {
+      const proc = modeler.getDefinitions().rootElements?.find((r) => r.$type === "bpmn:Process");
+      const endEl = (proc?.flowElements ?? []).find((e) => e.$type === "bpmn:EndEvent");
+      if (!endEl) return;
+      const endShape = elementRegistry.get(endEl.id);
+      const incoming = endShape?.incoming?.[0];
+      if (!endShape || !incoming?.source) return;
+      const srcShape = incoming.source;
+      const x = Math.round((srcShape.x + endShape.x) / 2);
+      const y = Math.round((srcShape.y + endShape.y) / 2);
+      const gate = modeling.createShape({ type: "bpmn:UserTask" }, { x, y }, endShape.parent);
+      modeling.updateLabel(gate, "Human Approval");
+      modeling.reconnectEnd(incoming, gate, { x: gate.x, y: Math.round(gate.y + gate.height / 2) });
+      modeling.connect(gate, endShape);
+      status("Inserted Human Approval (HITL) UserTask before EndEvent.");
+    }
+  }
+
     list.replaceChildren(
-      ...issues.map((issue) =>
-        h(
+      ...issues.map((issue) => {
+        const canFix =
+          (issue.rule === "missing-label" && Boolean(issue.elementId)) ||
+          (issue.rule === "unassigned-agent-task" && Boolean(issue.elementId) && agents.length > 0) ||
+          issue.rule === "hitl-recommended";
+        const fixLabel =
+          issue.rule === "missing-label"
+            ? "Fix: Add label"
+            : issue.rule === "unassigned-agent-task"
+            ? `Fix: Bind ${agents[0]}`
+            : "Fix: Add HITL gate";
+        return h(
           "li",
           { class: issue.severity },
           h(
@@ -185,8 +233,21 @@ window.loadProcess = async (path, agents, close, models) => {
             { onclick: () => focusElement(issue.elementId) },
             `[${issue.rule}] ${issue.message}`,
           ),
-        ),
-      ),
+          canFix
+            ? h(
+                "button",
+                {
+                  class: "lint-fix-btn",
+                  onclick: (e) => {
+                    e.stopPropagation();
+                    applyQuickFix(issue);
+                  },
+                },
+                fixLabel,
+              )
+            : null,
+        );
+      }),
     );
   }
 
@@ -424,6 +485,119 @@ window.loadProcess = async (path, agents, close, models) => {
         status(`Loaded template "${id}". Save BPMN to persist.`);
       } catch (error) {
         status("Template load failed: " + error.message);
+      }
+    };
+  }
+  if ($("sim-toggle") && $("sim-panel")) {
+    let simState = null;
+    const simMarked = [];
+    const clearSimMarkers = () => {
+      for (const [id, cls] of simMarked.splice(0)) {
+        try {
+          canvas.removeMarker(id, cls);
+        } catch {
+          // Element may have been removed
+        }
+      }
+    };
+    const renderSim = () => {
+      clearSimMarkers();
+      const statusEl = $("sim-status");
+      const actionsEl = $("sim-actions");
+      const logEl = $("sim-log");
+      const badgeEl = $("sim-badge");
+      if (!simState) return;
+      badgeEl.hidden = false;
+      for (const id of simState.visited) {
+        if (elementRegistry.get(id)) {
+          canvas.addMarker(id, "process-sim-visited");
+          simMarked.push([id, "process-sim-visited"]);
+        }
+      }
+      for (const id of simState.active) {
+        if (elementRegistry.get(id)) {
+          canvas.addMarker(id, "process-sim-active");
+          simMarked.push([id, "process-sim-active"]);
+        }
+      }
+      const info = inspectActiveToken(simState);
+      if (simState.done) {
+        statusEl.textContent = `Simulation finished in ${simState.steps} step(s).`;
+        actionsEl.replaceChildren(
+          h("button", { onclick: startSim }, "Restart"),
+        );
+      } else {
+        const names = simState.active
+          .map((id) => simState.graph.nodes.get(id)?.name || id)
+          .join(", ");
+        statusEl.textContent = `Step ${simState.steps} · Active token(s): ${names}`;
+        const btns = [];
+        if (info.branches.length > 0) {
+          for (const br of info.branches) {
+            btns.push(
+              h(
+                "button",
+                {
+                  onclick: () => {
+                    simState = stepSimulation(simState, { choiceIndex: br.index });
+                    renderSim();
+                  },
+                },
+                `Take: ${br.label}`,
+              ),
+            );
+          }
+        } else {
+          btns.push(
+            h(
+              "button",
+              {
+                onclick: () => {
+                  simState = stepSimulation(simState);
+                  renderSim();
+                },
+              },
+              "Step",
+            ),
+          );
+        }
+        if (info.canTriggerError) {
+          btns.push(
+            h(
+              "button",
+              {
+                onclick: () => {
+                  simState = stepSimulation(simState, { triggerError: true });
+                  renderSim();
+                },
+              },
+              "Trigger Error",
+            ),
+          );
+        }
+        btns.push(h("button", { onclick: startSim }, "Reset"));
+        actionsEl.replaceChildren(...btns);
+      }
+      logEl.replaceChildren(
+        ...simState.log.map((line) => h("li", {}, line)),
+      );
+    };
+    const startSim = () => {
+      try {
+        simState = createTokenSimulation(modeler.getDefinitions());
+        renderSim();
+      } catch (err) {
+        $("sim-status").textContent = "Simulation failed: " + err.message;
+      }
+    };
+    $("sim-toggle").onclick = () => {
+      const panel = $("sim-panel");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        startSim();
+      } else {
+        clearSimMarkers();
+        simState = null;
       }
     };
   }
