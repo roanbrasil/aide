@@ -20,6 +20,12 @@ Before opening a pull request, please ensure your contribution respects AIDE's c
 3. **Plugin API**: Prefer implementing new evaluators, connectors, and lifecycle extensions via `PluginRegistry` in `@aide-ide/core`.
 4. **Air-gap safety**: Never introduce mandatory external network calls or telemetry.
 
+## Where the code lives
+
+- CLI commands: `packages/cli/src/commands/`, one file per area.
+- Studio API routes: `packages/studio/src/routes/`, one file per area. Put an exact path before a route that matches its prefix.
+- A core function that nothing calls yet needs an `@experimental` tag. A test checks this.
+
 ## Pull Request Process
 
 1. Fork the repository and create a feature branch (`feat/...`, `fix/...`, or `docs/...`).
