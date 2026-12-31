@@ -449,6 +449,24 @@ window.loadProcess = async (path, agents, close, models) => {
       }
     };
   }
+  if ($("export-runbook")) {
+    $("export-runbook").onclick = async () => {
+      try {
+        const { xml } = await modeler.saveXML({ format: true });
+        const res = await api("/api/bpmn/convert", { mode: "runbook", xml });
+        const blob = new Blob([res.markdown], { type: "text/markdown;charset=utf-8" });
+        const link = h("a", {
+          href: URL.createObjectURL(blob),
+          download: path.replace(/.*\//, "").replace(/\.bpmn$/i, "") + ".runbook.md",
+        });
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        status("Exported Markdown runbook.");
+      } catch (error) {
+        status("Runbook export failed: " + error.message);
+      }
+    };
+  }
   if ($("template-select")) {
     api("/api/bpmn/templates")
       .then((res) => {

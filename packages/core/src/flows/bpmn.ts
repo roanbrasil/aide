@@ -1685,3 +1685,249 @@ export function diffBpmnXml(baseXml: string, targetXml: string): BpmnDiffResult 
     summary.modifiedEdges === 0;
   return { equal, summary, nodes, edges };
 }
+
+export interface BpmnSimulationOptions {
+  branchIndex?: number;
+  triggerError?: boolean;
+  maxSteps?: number;
+}
+
+export interface BpmnSimulationResult {
+  completed: boolean;
+  steps: number;
+  visited: string[];
+  active: string[];
+  endEvents: string[];
+  trace: string[];
+}
+
+/**
+ * Headless deterministic token simulation for BPMN 2.0 XML (dry-run only; never runs agents).
+ */
+export function simulateBpmnXml(
+  xml: string,
+  options: BpmnSimulationOptions = {}
+): BpmnSimulationResult {
+  const maxSteps = Math.max(1, Math.min(200, options.maxSteps ?? 50));
+  const branchIndex = options.branchIndex ?? 0;
+  let errorConsumed = false;
+
+  const nodes = new Map<string, { id: string; tag: string; name: string; attachedTo?: string }>();
+  const outgoing = new Map<string, Array<{ target: string; name: string }>>();
+  const boundaryByHost = new Map<string, string[]>();
+
+  const innerIds = new Set<string>();
+  const containerRe = /<bpmn:(adHocSubProcess|subProcess)\b[^>]*>([\s\S]*?)<\/bpmn:\1>/gi;
+  let cm: RegExpExecArray | null;
+  while ((cm = containerRe.exec(xml))) {
+    const innerRe = /<bpmn:(serviceTask|userTask|task|scriptTask|sendTask|receiveTask)\b([^>]*?)(?:\/>|>)/g;
+    let inn: RegExpExecArray | null;
+    while ((inn = innerRe.exec(cm[2]))) {
+      const a = parseAttrs(inn[2]);
+      if (a.id) innerIds.add(a.id);
+    }
+  }
+
+  const nodeRe =
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|sendTask|receiveTask|exclusiveGateway|parallelGateway|inclusiveGateway|intermediateThrowEvent|intermediateCatchEvent|boundaryEvent|subProcess|adHocSubProcess|callActivity)\b([^>]*?)(?:\/>|>)/g;
+  let m: RegExpExecArray | null;
+  while ((m = nodeRe.exec(xml))) {
+    const tag = m[1];
+    const attrs = parseAttrs(m[2]);
+    if (!attrs.id || innerIds.has(attrs.id)) continue;
+    nodes.set(attrs.id, {
+      id: attrs.id,
+      tag,
+      name: attrs.name || attrs.id,
+      attachedTo: attrs.attachedToRef,
+    });
+    outgoing.set(attrs.id, []);
+    if (tag === "boundaryEvent" && attrs.attachedToRef) {
+      const list = boundaryByHost.get(attrs.attachedToRef) ?? [];
+      list.push(attrs.id);
+      boundaryByHost.set(attrs.attachedToRef, list);
+    }
+  }
+
+  const edgeRe = /<bpmn:sequenceFlow\b([^>]*?)(?:\/>|>)/g;
+  while ((m = edgeRe.exec(xml))) {
+    const attrs = parseAttrs(m[1]);
+    if (!attrs.sourceRef || !attrs.targetRef) continue;
+    if (!nodes.has(attrs.sourceRef) || !nodes.has(attrs.targetRef)) continue;
+    outgoing.get(attrs.sourceRef)!.push({
+      target: attrs.targetRef,
+      name: attrs.name || attrs.targetRef,
+    });
+  }
+
+  const start = [...nodes.values()].find((n) => n.tag === "startEvent");
+  if (!start) {
+    return {
+      completed: false,
+      steps: 0,
+      visited: [],
+      active: [],
+      endEvents: [],
+      trace: ["No startEvent found in BPMN diagram."],
+    };
+  }
+
+  const active: string[] = [start.id];
+  const visited: string[] = [];
+  const endEvents: string[] = [];
+  const trace: string[] = [`Start token at "${start.name}" (${start.id})`];
+  let steps = 0;
+
+  while (active.length > 0 && steps < maxSteps) {
+    const curId = active.shift()!;
+    const node = nodes.get(curId);
+    if (!node) continue;
+    if (!visited.includes(curId)) visited.push(curId);
+    steps++;
+
+    const boundaries = boundaryByHost.get(curId) ?? [];
+    if (options.triggerError && !errorConsumed && boundaries.length > 0) {
+      errorConsumed = true;
+      const bId = boundaries[0];
+      active.unshift(bId);
+      trace.push(`Error triggered on "${node.name}" -> boundaryEvent "${nodes.get(bId)?.name || bId}"`);
+      continue;
+    }
+
+    const outs = outgoing.get(curId) ?? [];
+    if (node.tag === "endEvent" || outs.length === 0) {
+      if (node.tag === "endEvent" && !endEvents.includes(curId)) endEvents.push(curId);
+      trace.push(`Finished at ${node.tag} "${node.name}"`);
+      continue;
+    }
+
+    if (node.tag === "parallelGateway" || node.tag === "inclusiveGateway") {
+      for (const e of outs) {
+        if (!active.includes(e.target)) active.push(e.target);
+      }
+      trace.push(`${node.tag} "${node.name}" -> [${outs.map((e) => e.target).join(", ")}]`);
+    } else if (node.tag === "exclusiveGateway" && outs.length > 1) {
+      const idx = Math.max(0, Math.min(outs.length - 1, branchIndex));
+      const chosen = outs[idx];
+      if (!active.includes(chosen.target)) active.unshift(chosen.target);
+      trace.push(`Gateway "${node.name}" chose "${chosen.name}" -> ${chosen.target}`);
+    } else {
+      const next = outs[0];
+      if (!active.includes(next.target)) active.push(next.target);
+      trace.push(`${node.tag} "${node.name}" -> ${next.target}`);
+    }
+  }
+
+  return {
+    completed: active.length === 0,
+    steps,
+    visited,
+    active,
+    endEvents,
+    trace,
+  };
+}
+
+function mdCell(raw: string): string {
+  return String(raw ?? "")
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, " ")
+    .trim();
+}
+
+/**
+ * Generates an engineering Markdown runbook from a BPMN 2.0 XML diagram,
+ * embedding a Mermaid flowchart, swimlane ownership, step specifications, and lint status.
+ */
+export function bpmnXmlToRunbookMarkdown(
+  xml: string,
+  title?: string,
+  knownAgents: string[] = []
+): string {
+  const procMatch = /<bpmn:process\b([^>]*)/i.exec(xml);
+  const procAttrs = procMatch ? parseAttrs(procMatch[1]) : {};
+  const docTitle = title || procAttrs.name || procAttrs.id || "BPMN Process Runbook";
+  const lint = lintBpmnXml(xml, knownAgents);
+  const mermaid = bpmnXmlToMermaid(xml).trimEnd();
+
+  const lines: string[] = [
+    `# ${docTitle}`,
+    "",
+    `- **Process ID**: \`${procAttrs.id || "unknown"}\``,
+    `- **Lint Status**: ${lint.valid ? "PASS" : "FAIL"} (${lint.errors} error(s), ${lint.warnings} warning(s))`,
+    "",
+    "## Flow Diagram",
+    "",
+    "```mermaid",
+    mermaid,
+    "```",
+    "",
+  ];
+
+  const laneRe = /<bpmn:lane\b([^>]*)>([\s\S]*?)<\/bpmn:lane>/gi;
+  const lanes: Array<{ name: string; refs: string[] }> = [];
+  let lm: RegExpExecArray | null;
+  while ((lm = laneRe.exec(xml))) {
+    const la = parseAttrs(lm[1]);
+    const refs: string[] = [];
+    const rfRe = /<bpmn:flowNodeRef>([^<]+)<\/bpmn:flowNodeRef>/g;
+    let rm: RegExpExecArray | null;
+    while ((rm = rfRe.exec(lm[2]))) refs.push(rm[1].trim());
+    lanes.push({ name: la.name || la.id || "Lane", refs });
+  }
+  if (lanes.length > 0) {
+    lines.push("## Swimlanes / Ownership", "", "| Lane | Steps |", "| --- | --- |");
+    for (const lane of lanes) {
+      lines.push(`| ${mdCell(lane.name)} | ${lane.refs.map((r) => `\`${mdCell(r)}\``).join(", ")} |`);
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    "## Step Specifications",
+    "",
+    "| ID | Type | Name | Binding / Target | Resilience & Governance |",
+    "| --- | --- | --- | --- | --- |"
+  );
+
+  const nodeRe =
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|sendTask|receiveTask|exclusiveGateway|parallelGateway|inclusiveGateway|intermediateThrowEvent|intermediateCatchEvent|boundaryEvent|subProcess|adHocSubProcess|callActivity)\b([^>]*?)(?:\/>|>)/g;
+  let nm: RegExpExecArray | null;
+  while ((nm = nodeRe.exec(xml))) {
+    const tag = nm[1];
+    const attrs = parseAttrs(nm[2]);
+    if (!attrs.id) continue;
+    const bindingParts: string[] = [];
+    if (attrs["aide:agentRef"]) bindingParts.push(`agent=\`${attrs["aide:agentRef"]}\``);
+    if (attrs["aide:prompt"]) bindingParts.push(`prompt (${attrs["aide:prompt"].length} chars)`);
+    if (attrs["aide:endpoint"]) bindingParts.push(`endpoint=\`${attrs["aide:endpoint"]}\``);
+    if (attrs["aide:topic"]) bindingParts.push(`topic=\`${attrs["aide:topic"]}\``);
+    if (attrs["aide:command"]) bindingParts.push(`cmd=\`${attrs["aide:command"]}\``);
+    if (attrs["aide:runtime"]) bindingParts.push(`runtime=\`${attrs["aide:runtime"]}\``);
+    if (attrs.attachedToRef) bindingParts.push(`attachedTo=\`${attrs.attachedToRef}\``);
+
+    const govParts: string[] = [];
+    if (attrs["aide:maxRetries"]) govParts.push(`retries=${attrs["aide:maxRetries"]}`);
+    if (attrs["aide:timeoutMs"]) govParts.push(`timeout=${attrs["aide:timeoutMs"]}ms`);
+    if (attrs["aide:dlq"]) govParts.push(`dlq=\`${attrs["aide:dlq"]}\``);
+    if (attrs["aide:piiPolicy"]) govParts.push(`pii=${attrs["aide:piiPolicy"]}`);
+    if (attrs["aide:approvalRole"]) govParts.push(`role=\`${attrs["aide:approvalRole"]}\``);
+    if (attrs["aide:slaMs"]) govParts.push(`sla=${attrs["aide:slaMs"]}ms`);
+    if (attrs["aide:outputSchema"]) govParts.push(`schema=\`${attrs["aide:outputSchema"]}\``);
+
+    lines.push(
+      `| \`${mdCell(attrs.id)}\` | ${tag} | ${mdCell(attrs.name || "")} | ${mdCell(bindingParts.join(", ") || "—")} | ${mdCell(govParts.join(", ") || "—")} |`
+    );
+  }
+  lines.push("");
+
+  if (lint.issues.length > 0) {
+    lines.push("## Lint Findings", "");
+    for (const i of lint.issues) {
+      lines.push(`- **${i.severity.toUpperCase()}** \`${i.rule}\`${i.elementId ? ` (\`${i.elementId}\`)` : ""}: ${i.message}`);
+    }
+    lines.push("");
+  }
+
+  return `${lines.join("\n")}\n`;
+}
