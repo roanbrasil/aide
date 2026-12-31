@@ -21,6 +21,7 @@ export async function coworkerPage() {
   });
   const reportHost = h("div", { class: "stack", style: "gap:10px;" }, h("div", { class: "dim small" }, "Click Run Coworker Audit to execute real validation, policy, eval trace, and ops checks."));
   const hubHost = h("div", { class: "stack", style: "gap:8px;" }, h("div", { class: "dim small" }, "Loading connector hub..."));
+  const kalmarHost = h("div", { class: "stack", style: "gap:8px;" }, h("div", { class: "dim small" }, "Loading Kalmar runs..."));
   const nbHost = h("div", { class: "row", style: "gap:8px;" });
 
   const renderReport = (report) => {
@@ -111,7 +112,53 @@ export async function coworkerPage() {
     }
   };
 
+  const loadKalmar = async () => {
+    try {
+      const data = await api("/api/kalmar/runs");
+      const runs = data.runs ?? [];
+      if (!runs.length) {
+        kalmarHost.replaceChildren(
+          h("div", { class: "dim small" }, "No runs found in .kalmar/runs.jsonl yet."),
+        );
+        return;
+      }
+      const entries = Object.entries(data.summary ?? {});
+      kalmarHost.replaceChildren(
+        h("div", { class: "small dim" }, `${runs.length} run(s) across ${entries.length} experiment(s)`),
+        h(
+          "div",
+          { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;" },
+          runs
+            .slice(-12)
+            .reverse()
+            .map((r) =>
+              h(
+                "div",
+                { class: "card", style: "padding:10px;border:1px solid var(--border);border-radius:8px;" },
+                h(
+                  "div",
+                  { class: "row", style: "justify-content:space-between;align-items:center;" },
+                  h("strong", { class: "small" }, r.experiment),
+                  badge(r.id, "ok")
+                ),
+                h(
+                  "div",
+                  { class: "small dim", style: "margin-top:4px;" },
+                  Object.entries(r.metrics ?? {})
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(" · ") || "no metrics"
+                )
+              )
+            )
+        )
+      );
+    } catch (err) {
+      kalmarHost.replaceChildren(h("div", { class: "err small" }, err.message));
+    }
+  };
+
   void loadHub();
+  void loadKalmar();
   void loadRuntimes();
 
   return [
@@ -146,6 +193,17 @@ export async function coworkerPage() {
           button("Refresh", loadHub)
         ),
         hubHost
+      ),
+      h(
+        "section",
+        { class: "stack", style: "gap:10px;" },
+        h(
+          "div",
+          { class: "row", style: "justify-content:space-between;align-items:center;" },
+          h("h3", { style: "margin:0;" }, "Kalmar Experiment Runs"),
+          button("Refresh", loadKalmar)
+        ),
+        kalmarHost
       )
     ),
   ];

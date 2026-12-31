@@ -431,6 +431,9 @@ import {
   flowToBpmnXml,
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
+  bpmnXmlToMermaid,
+  BPMN_TEMPLATES,
+  createBpmnTemplateXml,
   runCoworkerPipeline,
   auditEnterpriseConnectorHub,
   probeNotebookRuntimes,
@@ -608,14 +611,36 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await run(projectDir, body.path));
       }
 
+      if (pathname === "/api/bpmn/templates" && req.method === "GET") {
+        return sendJson(res, 200, { templates: BPMN_TEMPLATES });
+      }
       if (pathname === "/api/bpmn/convert" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
-          mode?: "flow" | "agent" | "import";
+          mode?: "flow" | "agent" | "import" | "mermaid" | "template";
           id?: string;
           filePath?: string;
           outPath?: string;
+          xml?: string;
+          agentId?: string;
         };
         const project = loadAideProject(projectDir);
+        if (body.mode === "mermaid") {
+          const xml = body.xml
+            ? body.xml
+            : body.filePath
+            ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+            : "";
+          if (!xml) return sendJson(res, 400, { error: "Provide xml or filePath" });
+          return sendJson(res, 200, { ok: true, mode: "mermaid", mermaid: bpmnXmlToMermaid(xml) });
+        }
+        if (body.mode === "template") {
+          const tplId = (body.id ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback" | "agent-toolbox";
+          if (!BPMN_TEMPLATES.some((t) => t.id === tplId)) {
+            return sendJson(res, 400, { error: `Unknown BPMN template "${tplId}"` });
+          }
+          const agentId = body.agentId || project.manifest.agents[0]?.id || "primary-agent";
+          return sendJson(res, 200, { ok: true, mode: "template", id: tplId, xml: createBpmnTemplateXml(tplId, agentId) });
+        }
         if (body.mode === "flow") {
           const flow = project.flows.find((f) => f.id === body.id) ?? project.flows[0];
           if (!flow) return sendJson(res, 404, { error: "Flow not found" });
