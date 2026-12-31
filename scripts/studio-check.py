@@ -89,6 +89,8 @@ def check(browser, url, project, output, width, height):
         page.wait_for_timeout(300)
         assert rail.locator(".station.on").inner_text() == label
         assert page.locator("#toolbar #collab-bar").count() == 1
+        if label == "Factory":
+            page.locator("#page .factory-canvas-card").wait_for()
         if label == "Arena Lab":
             page.locator("#page").get_by_text("No data", exact=True).first.wait_for()
         bounds = page.evaluate("""() => ['#toolbar','#rail','#page'].map(s=>{

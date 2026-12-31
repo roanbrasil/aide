@@ -278,6 +278,14 @@ html[data-theme="light"] .factory-pill.done {
   margin-top: 4px;
   font-family: ui-monospace, monospace;
 }
+.factory-node .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: normal;
+}
 .factory-gates-col {
   display: flex;
   flex-direction: column;
