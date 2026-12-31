@@ -47,7 +47,7 @@ test("CLI aide bpmn mermaid & Studio /api/bpmn/templates + mermaid/template conv
     assert.match(JSON.parse(cliOut.stdout).mermaid, /^flowchart LR/m);
 
     const tpls = await (await fetch(`${parsed.origin}/api/bpmn/templates`, { headers })).json();
-    assert.equal(tpls.templates.length, 4);
+    assert.ok(tpls.templates.length >= 11);
 
     const generated = await (
       await fetch(`${parsed.origin}/api/bpmn/convert`, {

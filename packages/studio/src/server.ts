@@ -664,12 +664,12 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           return sendJson(res, 200, { ok: true, mode: "mermaid", mermaid: bpmnXmlToMermaid(xml) });
         }
         if (body.mode === "template") {
-          const tplId = (body.id ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback" | "agent-toolbox";
-          if (!BPMN_TEMPLATES.some((t) => t.id === tplId)) {
-            return sendJson(res, 400, { error: `Unknown BPMN template "${tplId}"` });
+          const tpl = BPMN_TEMPLATES.find((t) => t.id === (body.id ?? "hitl-review"));
+          if (!tpl) {
+            return sendJson(res, 400, { error: `Unknown BPMN template "${body.id}"` });
           }
           const agentId = body.agentId || project.manifest.agents[0]?.id || "primary-agent";
-          return sendJson(res, 200, { ok: true, mode: "template", id: tplId, xml: createBpmnTemplateXml(tplId, agentId) });
+          return sendJson(res, 200, { ok: true, mode: "template", id: tpl.id, xml: createBpmnTemplateXml(tpl.id, agentId) });
         }
         if (body.mode === "flow") {
           const flow = project.flows.find((f) => f.id === body.id) ?? project.flows[0];

@@ -17,7 +17,7 @@ const CLI_BIN = path.join(REPO_ROOT, "packages", "cli", "dist", "index.js");
 const SAMPLE_PROJECT = path.join(REPO_ROOT, "examples", "insurance-claims-agent");
 
 test("BPMN templates generate clean urn:aide:bpmn:v1 XML passing lintBpmnXml with 0 errors and 0 warnings", () => {
-  assert.equal(BPMN_TEMPLATES.length, 4);
+  assert.ok(BPMN_TEMPLATES.length >= 11);
   for (const tpl of BPMN_TEMPLATES) {
     const xml = createBpmnTemplateXml(tpl.id, "claims-agent");
     assert.match(xml, /xmlns:aide="urn:aide:bpmn:v1"/);
@@ -120,7 +120,7 @@ test("CLI aide bpmn templates/new/lint works end-to-end", () => {
       { encoding: "utf8" }
     );
     assert.equal(tpls.status, 0, tpls.stderr);
-    assert.equal(JSON.parse(tpls.stdout).templates.length, 4);
+    assert.ok(JSON.parse(tpls.stdout).templates.length >= 11);
 
     const outPath = path.join(tmp, "hitl.bpmn");
     const created = spawnSync(

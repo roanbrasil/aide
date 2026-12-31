@@ -1279,22 +1279,22 @@ async function main(): Promise<void> {
     }
     if (sub === "templates") {
       if (asJson) console.log(JSON.stringify({ templates: BPMN_TEMPLATES }, null, 2));
-      else for (const t of BPMN_TEMPLATES) console.log(`  ${t.id.padEnd(16)} ${t.name} — ${t.description}`);
+      else for (const t of BPMN_TEMPLATES) console.log(`  ${t.id.padEnd(20)} [${t.category}] ${t.name} — ${t.description}`);
       return;
     }
     if (sub === "new") {
-      const tpl = (arg3 ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback" | "agent-toolbox";
-      if (!BPMN_TEMPLATES.some((t) => t.id === tpl)) {
-        throw new Error(`Unknown BPMN template "${tpl}". Choose: ${BPMN_TEMPLATES.map((t) => t.id).join(", ")}`);
+      const tpl = BPMN_TEMPLATES.find((t) => t.id === (arg3 ?? "hitl-review"));
+      if (!tpl) {
+        throw new Error(`Unknown BPMN template "${arg3}". Choose: ${BPMN_TEMPLATES.map((t) => t.id).join(", ")}`);
       }
       const agentId = typeof flags.agent === "string" ? flags.agent : project.manifest.agents[0]?.id ?? "primary-agent";
-      const xml = createBpmnTemplateXml(tpl, agentId);
-      const outRel = typeof flags.out === "string" ? flags.out : `processes/${tpl}.bpmn`;
+      const xml = createBpmnTemplateXml(tpl.id, agentId);
+      const outRel = typeof flags.out === "string" ? flags.out : `processes/${tpl.id}.bpmn`;
       const outAbs = path.resolve(projectDir, outRel);
       fs.mkdirSync(path.dirname(outAbs), { recursive: true });
       fs.writeFileSync(outAbs, xml, "utf8");
-      if (asJson) console.log(JSON.stringify({ template: tpl, agentId, out: outRel, bytes: xml.length }, null, 2));
-      else console.log(`Created BPMN template "${tpl}" -> ${outRel} (agent=${agentId})`);
+      if (asJson) console.log(JSON.stringify({ template: tpl.id, agentId, out: outRel, bytes: xml.length }, null, 2));
+      else console.log(`Created BPMN template "${tpl.id}" (${tpl.category}) -> ${outRel} (agent=${agentId})`);
       return;
     }
     if (sub === "mermaid") {
