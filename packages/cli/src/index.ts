@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   loadAideProject,
   validateAideProject,
@@ -392,6 +392,7 @@ import {
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
   bpmnXmlToMermaid,
+  diffBpmnXml,
   lintBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
@@ -443,7 +444,7 @@ const BOOLEAN_FLAGS = new Set([
 ]);
 
 const KNOWN_FLAGS = new Set([
-  "account","ack","action","actor","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","type","url","usd","user","value","vars","version","video","watch","write","yes",
+  "account","ack","action","actor","against","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","type","url","usd","user","value","vars","version","video","watch","write","yes",
 ]);
 
 function parseArgs(argv: string[]) {
@@ -1314,7 +1315,53 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|templates|new <tpl>> [--out <path>]");
+    if (sub === "diff") {
+      if (!arg3 || typeof flags.against !== "string" || !flags.against.trim()) {
+        throw new Error("Usage: aide bpmn diff <file.bpmn> --against <other.bpmn|git-ref> [--json]");
+      }
+      const targetAbs = path.resolve(projectDir, arg3);
+      const targetXml = fs.readFileSync(targetAbs, "utf8");
+      const against = flags.against.trim();
+      const candidatePath = path.resolve(projectDir, against);
+      let baseXml: string;
+      if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+        baseXml = fs.readFileSync(candidatePath, "utf8");
+      } else {
+        if (against.startsWith("-") || against.includes("..") || against.includes("@{") || !/^[A-Za-z0-9._/~^-]+$/.test(against)) {
+          throw new Error(`Invalid Git ref "${against}"`);
+        }
+        const prefix = execFileSync("git", ["rev-parse", "--show-prefix"], { cwd: projectDir, encoding: "utf8" }).replace(/\r?\n$/, "");
+        const relPath = path.relative(projectDir, targetAbs).replace(/\\/g, "/");
+        baseXml = execFileSync("git", ["--no-pager", "--literal-pathspecs", "show", `${against}:${prefix}${relPath}`], {
+          cwd: projectDir,
+          encoding: "utf8",
+          maxBuffer: 4 * 1024 * 1024,
+        });
+      }
+      const diff = diffBpmnXml(baseXml, targetXml);
+      if (asJson) {
+        console.log(JSON.stringify({ file: arg3, against, ...diff }, null, 2));
+      } else if (diff.equal) {
+        console.log(`No semantic BPMN changes between ${against} and ${arg3}.`);
+      } else {
+        const s = diff.summary;
+        console.log(
+          `BPMN diff (${against} → ${arg3}): nodes +${s.addedNodes}/-${s.removedNodes}/~${s.modifiedNodes}, edges +${s.addedEdges}/-${s.removedEdges}/~${s.modifiedEdges}`
+        );
+        for (const n of diff.nodes) {
+          const sym = n.change === "added" ? "+" : n.change === "removed" ? "-" : "~";
+          const extra = n.details?.length ? ` (${n.details.join("; ")})` : "";
+          console.log(`  ${sym} [${n.tag}] ${n.id}${n.name ? ` "${n.name}"` : ""}${extra}`);
+        }
+        for (const e of diff.edges) {
+          const sym = e.change === "added" ? "+" : e.change === "removed" ? "-" : "~";
+          const extra = e.details?.length ? ` (${e.details.join("; ")})` : "";
+          console.log(`  ${sym} [sequenceFlow] ${e.id} ${e.source}→${e.target}${e.name ? ` "${e.name}"` : ""}${extra}`);
+        }
+      }
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {

@@ -22,6 +22,7 @@ export async function coworkerPage() {
   const reportHost = h("div", { class: "stack", style: "gap:10px;" }, h("div", { class: "dim small" }, "Click Run Coworker Audit to execute real validation, policy, eval trace, and ops checks."));
   const hubHost = h("div", { class: "stack", style: "gap:8px;" }, h("div", { class: "dim small" }, "Loading connector hub..."));
   const kalmarHost = h("div", { class: "stack", style: "gap:8px;" }, h("div", { class: "dim small" }, "Loading Kalmar runs..."));
+  const kalmarDiffHost = h("div", { class: "stack", style: "gap:8px;" });
   const nbHost = h("div", { class: "row", style: "gap:8px;" });
 
   const renderReport = (report) => {
@@ -112,10 +113,80 @@ export async function coworkerPage() {
     }
   };
 
+  const renderKalmarDiff = (diff) => {
+    const metricRows = (diff.metrics ?? []).map((m) => {
+      const deltaText =
+        m.delta === null
+          ? "—"
+          : `${m.delta > 0 ? "+" : ""}${m.delta}${m.pct !== null ? ` (${m.pct > 0 ? "+" : ""}${m.pct}%)` : ""}`;
+      const cls = m.delta === null || m.delta === 0 ? "" : m.delta > 0 ? "ok" : "warn";
+      return h(
+        "tr",
+        {},
+        h("td", { class: "small", style: "padding:4px 8px;" }, m.key),
+        h("td", { class: "small", style: "padding:4px 8px;" }, m.base === null ? "—" : String(m.base)),
+        h("td", { class: "small", style: "padding:4px 8px;" }, m.candidate === null ? "—" : String(m.candidate)),
+        h("td", { class: "small", style: "padding:4px 8px;" }, cls ? badge(deltaText, cls) : deltaText)
+      );
+    });
+    const changedParams = (diff.params ?? []).filter((p) => p.changed);
+    const changedTags = (diff.tags ?? []).filter((t) => t.changed);
+    kalmarDiffHost.replaceChildren(
+      h(
+        "div",
+        { class: "card", style: "padding:10px;border:1px solid var(--border);border-radius:8px;overflow:auto;" },
+        h(
+          "div",
+          { class: "row", style: "gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;" },
+          h("strong", { class: "small" }, `Delta: ${diff.baseId} → ${diff.candidateId}`),
+          diff.baseExperiment !== diff.candidateExperiment
+            ? badge(`${diff.baseExperiment} → ${diff.candidateExperiment}`, "warn")
+            : badge(diff.baseExperiment)
+        ),
+        metricRows.length
+          ? h(
+              "table",
+              { style: "width:100%;border-collapse:collapse;text-align:left;" },
+              h(
+                "thead",
+                {},
+                h(
+                  "tr",
+                  { style: "border-bottom:1px solid var(--border);" },
+                  h("th", { class: "small dim", style: "padding:4px 8px;" }, "Metric"),
+                  h("th", { class: "small dim", style: "padding:4px 8px;" }, diff.baseId),
+                  h("th", { class: "small dim", style: "padding:4px 8px;" }, diff.candidateId),
+                  h("th", { class: "small dim", style: "padding:4px 8px;" }, "Delta")
+                )
+              ),
+              h("tbody", {}, ...metricRows)
+            )
+          : h("div", { class: "small dim" }, "No shared or reported metrics between these runs."),
+        changedParams.length
+          ? h(
+              "div",
+              { class: "small", style: "margin-top:8px;" },
+              h("strong", {}, "Changed params: "),
+              changedParams.map((p) => `${p.key}: ${p.base ?? "—"} → ${p.candidate ?? "—"}`).join(" · ")
+            )
+          : null,
+        changedTags.length
+          ? h(
+              "div",
+              { class: "small dim", style: "margin-top:4px;" },
+              h("strong", {}, "Changed tags: "),
+              changedTags.map((t) => `${t.key}: ${t.base ?? "—"} → ${t.candidate ?? "—"}`).join(" · ")
+            )
+          : null
+      )
+    );
+  };
+
   const loadKalmar = async () => {
     try {
       const data = await api("/api/kalmar/runs");
       const runs = data.runs ?? [];
+      kalmarDiffHost.replaceChildren();
       if (!runs.length) {
         kalmarHost.replaceChildren(
           h("div", { class: "dim small" }, "No runs found in .kalmar/runs.jsonl yet."),
@@ -123,8 +194,44 @@ export async function coworkerPage() {
         return;
       }
       const entries = Object.entries(data.summary ?? {});
+      const controls = [];
+      if (runs.length >= 2) {
+        const baseSel = h("select", { style: "max-width:220px;" });
+        const candSel = h("select", { style: "max-width:220px;" });
+        for (const r of runs) {
+          const label = `${r.id} (${r.experiment})`;
+          baseSel.append(new Option(label, r.id));
+          candSel.append(new Option(label, r.id));
+        }
+        baseSel.value = runs[runs.length - 2].id;
+        candSel.value = runs[runs.length - 1].id;
+        const compare = async () => {
+          try {
+            const diff = await api(
+              `/api/kalmar/diff?base=${encodeURIComponent(baseSel.value)}&candidate=${encodeURIComponent(candSel.value)}`
+            );
+            renderKalmarDiff(diff);
+          } catch (err) {
+            kalmarDiffHost.replaceChildren(h("div", { class: "err small" }, err.message));
+          }
+        };
+        controls.push(
+          h(
+            "div",
+            { class: "row", style: "gap:8px;align-items:center;flex-wrap:wrap;" },
+            h("span", { class: "small dim" }, "Compare:"),
+            baseSel,
+            h("span", { class: "small dim" }, "→"),
+            candSel,
+            button("Compare Runs", compare)
+          )
+        );
+        void compare();
+      }
       kalmarHost.replaceChildren(
         h("div", { class: "small dim" }, `${runs.length} run(s) across ${entries.length} experiment(s)`),
+        ...controls,
+        kalmarDiffHost,
         h(
           "div",
           { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;" },

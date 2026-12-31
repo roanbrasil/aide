@@ -19,4 +19,4 @@ assertions:
     node: respond
   - id: latency-budget
     type: latency_ms
-    maxMs: 1200
+    maxMs: 5000

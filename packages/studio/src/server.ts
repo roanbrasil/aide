@@ -1,7 +1,7 @@
 import { liveStudio } from "./live.js";
 import { processCheckpoint } from "./process-checkpoint.js";
 import { gitPanel } from "./git.js";
-import { readKalmarRuns, summarizeKalmarRuns } from "./kalmar.js";
+import { readKalmarRuns, summarizeKalmarRuns, diffKalmarRuns } from "./kalmar.js";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -432,6 +432,7 @@ import {
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
   bpmnXmlToMermaid,
+  diffBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
   runCoworkerPipeline,
@@ -614,6 +615,35 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/bpmn/templates" && req.method === "GET") {
         return sendJson(res, 200, { templates: BPMN_TEMPLATES });
       }
+      if (pathname === "/api/bpmn/diff" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          filePath?: string;
+          ref?: string;
+          xml?: string;
+          baseXml?: string;
+        };
+        const currentXml =
+          typeof body.xml === "string" && body.xml
+            ? body.xml
+            : body.filePath
+            ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+            : "";
+        if (!currentXml) return sendJson(res, 400, { error: "Provide xml or filePath" });
+        let baseXml = typeof body.baseXml === "string" ? body.baseXml : "";
+        let ref = typeof body.ref === "string" && body.ref.trim() ? body.ref.trim() : "HEAD";
+        if (!baseXml) {
+          if (!body.filePath) return sendJson(res, 400, { error: "Provide baseXml or filePath + ref" });
+          resolveInProject(projectDir, body.filePath);
+          const loaded = (await gitPanel(projectDir, {
+            action: "showAtRef",
+            file: body.filePath,
+            ref,
+          })) as { content: string; ref: string };
+          baseXml = loaded.content;
+          ref = loaded.ref;
+        }
+        return sendJson(res, 200, { ok: true, ref, ...diffBpmnXml(baseXml, currentXml) });
+      }
       if (pathname === "/api/bpmn/convert" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as {
           mode?: "flow" | "agent" | "import" | "mermaid" | "template";
@@ -682,6 +712,17 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/kalmar/runs" && req.method === "GET") {
         const runs = readKalmarRuns(projectDir);
         return sendJson(res, 200, { runs, summary: summarizeKalmarRuns(runs) });
+      }
+      if (pathname === "/api/kalmar/diff" && req.method === "GET") {
+        const baseId = urlObj.searchParams.get("base") ?? "";
+        const candidateId = urlObj.searchParams.get("candidate") ?? "";
+        const runs = readKalmarRuns(projectDir);
+        const base = runs.find((r) => r.id === baseId);
+        const candidate = runs.find((r) => r.id === candidateId);
+        if (!base || !candidate) {
+          return sendJson(res, 404, { error: "Run not found for comparison" });
+        }
+        return sendJson(res, 200, diffKalmarRuns(base, candidate));
       }
       if (pathname === "/api/integrations/hub" && req.method === "GET") {
         return sendJson(res, 200, auditEnterpriseConnectorHub(loadAideProject(projectDir)));

@@ -761,3 +761,183 @@ export function bpmnXmlToMermaid(xml: string): string {
 
   return `${lines.join("\n")}\n`;
 }
+
+export interface BpmnDiffNodeChange {
+  id: string;
+  change: "added" | "removed" | "modified";
+  tag: string;
+  name: string;
+  details?: string[];
+}
+
+export interface BpmnDiffEdgeChange {
+  id: string;
+  change: "added" | "removed" | "modified";
+  source: string;
+  target: string;
+  name: string;
+  details?: string[];
+}
+
+export interface BpmnDiffResult {
+  equal: boolean;
+  summary: {
+    addedNodes: number;
+    removedNodes: number;
+    modifiedNodes: number;
+    addedEdges: number;
+    removedEdges: number;
+    modifiedEdges: number;
+  };
+  nodes: BpmnDiffNodeChange[];
+  edges: BpmnDiffEdgeChange[];
+}
+
+interface ParsedBpmnSnapshotNode {
+  id: string;
+  tag: string;
+  name: string;
+  agentRef: string;
+  prompt: string;
+  parent: string;
+}
+
+interface ParsedBpmnSnapshotEdge {
+  id: string;
+  source: string;
+  target: string;
+  name: string;
+}
+
+function parseBpmnSnapshot(xml: string): {
+  nodes: Map<string, ParsedBpmnSnapshotNode>;
+  edges: Map<string, ParsedBpmnSnapshotEdge>;
+} {
+  const nodes = new Map<string, ParsedBpmnSnapshotNode>();
+  const edges = new Map<string, ParsedBpmnSnapshotEdge>();
+  const innerParents = new Map<string, string>();
+
+  const adHocRe = /<bpmn:adHocSubProcess\b([^>]*)>([\s\S]*?)<\/bpmn:adHocSubProcess>/gi;
+  let sg: RegExpExecArray | null;
+  while ((sg = adHocRe.exec(xml))) {
+    const sgAttrs = parseAttrs(sg[1]);
+    if (!sgAttrs.id) continue;
+    nodes.set(sgAttrs.id, {
+      id: sgAttrs.id,
+      tag: "adHocSubProcess",
+      name: sgAttrs.name ?? "",
+      agentRef: sgAttrs["aide:agentRef"] ?? "",
+      prompt: sgAttrs["aide:prompt"] ?? "",
+      parent: "",
+    });
+    const innerRe = /<bpmn:(serviceTask|userTask|task|scriptTask)\b([^>]*?)(?:\/>|>)/g;
+    let inn: RegExpExecArray | null;
+    while ((inn = innerRe.exec(sg[2]))) {
+      const a = parseAttrs(inn[2]);
+      if (!a.id) continue;
+      innerParents.set(a.id, sgAttrs.id);
+    }
+  }
+
+  const nodeRe =
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|exclusiveGateway|inclusiveGateway|parallelGateway|intermediateThrowEvent|intermediateCatchEvent|boundaryEvent|subProcess)\b([^>]*?)(?:\/>|>)/g;
+  let m: RegExpExecArray | null;
+  while ((m = nodeRe.exec(xml))) {
+    const tag = m[1];
+    const attrs = parseAttrs(m[2]);
+    if (!attrs.id) continue;
+    nodes.set(attrs.id, {
+      id: attrs.id,
+      tag,
+      name: attrs.name ?? "",
+      agentRef: attrs["aide:agentRef"] ?? "",
+      prompt: attrs["aide:prompt"] ?? "",
+      parent: innerParents.get(attrs.id) ?? "",
+    });
+  }
+
+  const edgeRe = /<bpmn:sequenceFlow\b([^>]*?)(?:\/>|>)/g;
+  while ((m = edgeRe.exec(xml))) {
+    const attrs = parseAttrs(m[1]);
+    if (!attrs.id) continue;
+    edges.set(attrs.id, {
+      id: attrs.id,
+      source: attrs.sourceRef ?? "",
+      target: attrs.targetRef ?? "",
+      name: attrs.name ?? "",
+    });
+  }
+
+  return { nodes, edges };
+}
+
+/**
+ * Computes a semantic diff between two BPMN 2.0 XML documents (ignoring DI coordinates/formatting).
+ * Reports added, removed, and modified nodes (including `aide:agentRef`, `aide:prompt`, and
+ * `adHocSubProcess` membership) and sequence flows.
+ */
+export function diffBpmnXml(baseXml: string, targetXml: string): BpmnDiffResult {
+  const base = parseBpmnSnapshot(baseXml);
+  const target = parseBpmnSnapshot(targetXml);
+  const nodes: BpmnDiffNodeChange[] = [];
+  const edges: BpmnDiffEdgeChange[] = [];
+
+  for (const [id, t] of target.nodes.entries()) {
+    const b = base.nodes.get(id);
+    if (!b) {
+      nodes.push({ id, change: "added", tag: t.tag, name: t.name });
+      continue;
+    }
+    const details: string[] = [];
+    if (b.tag !== t.tag) details.push(`type: ${b.tag} → ${t.tag}`);
+    if (b.name !== t.name) details.push(`name: "${b.name}" → "${t.name}"`);
+    if (b.agentRef !== t.agentRef) details.push(`agentRef: "${b.agentRef}" → "${t.agentRef}"`);
+    if (b.prompt !== t.prompt) details.push(`prompt changed`);
+    if (b.parent !== t.parent) details.push(`parent: "${b.parent}" → "${t.parent}"`);
+    if (details.length > 0) {
+      nodes.push({ id, change: "modified", tag: t.tag, name: t.name, details });
+    }
+  }
+  for (const [id, b] of base.nodes.entries()) {
+    if (!target.nodes.has(id)) {
+      nodes.push({ id, change: "removed", tag: b.tag, name: b.name });
+    }
+  }
+
+  for (const [id, t] of target.edges.entries()) {
+    const b = base.edges.get(id);
+    if (!b) {
+      edges.push({ id, change: "added", source: t.source, target: t.target, name: t.name });
+      continue;
+    }
+    const details: string[] = [];
+    if (b.source !== t.source) details.push(`source: ${b.source} → ${t.source}`);
+    if (b.target !== t.target) details.push(`target: ${b.target} → ${t.target}`);
+    if (b.name !== t.name) details.push(`label: "${b.name}" → "${t.name}"`);
+    if (details.length > 0) {
+      edges.push({ id, change: "modified", source: t.source, target: t.target, name: t.name, details });
+    }
+  }
+  for (const [id, b] of base.edges.entries()) {
+    if (!target.edges.has(id)) {
+      edges.push({ id, change: "removed", source: b.source, target: b.target, name: b.name });
+    }
+  }
+
+  const summary = {
+    addedNodes: nodes.filter((n) => n.change === "added").length,
+    removedNodes: nodes.filter((n) => n.change === "removed").length,
+    modifiedNodes: nodes.filter((n) => n.change === "modified").length,
+    addedEdges: edges.filter((e) => e.change === "added").length,
+    removedEdges: edges.filter((e) => e.change === "removed").length,
+    modifiedEdges: edges.filter((e) => e.change === "modified").length,
+  };
+  const equal =
+    summary.addedNodes === 0 &&
+    summary.removedNodes === 0 &&
+    summary.modifiedNodes === 0 &&
+    summary.addedEdges === 0 &&
+    summary.removedEdges === 0 &&
+    summary.modifiedEdges === 0;
+  return { equal, summary, nodes, edges };
+}
