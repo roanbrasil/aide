@@ -32,7 +32,8 @@ Set `approvalTimeoutMs: 60000` in the SDK runtime to give each queued gate
 one minute from creation. An approved gate must also resume before its deadline.
 Omitting this option retains the default without expiration.
 
-For Studio, use GET `/api/approvals`, POST `/api/approvals/decide` with
+In Studio, open **Guard** and use **Approvals** to approve or reject a request, then
+select **Resume flow**. For the API, use GET `/api/approvals`, POST `/api/approvals/decide` with
 `{"id":"<approvalId>","decision":"approved","reviewer":"<name>"}`, then POST
 `/api/flow/resume` with `{"approvalId":"<approvalId>"}`. In the SDK opt into
 `queueApprovals: true` and supply the executor again to

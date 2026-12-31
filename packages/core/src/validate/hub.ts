@@ -100,9 +100,9 @@ export async function runValidation(project: LoadedAideProject, options: Validat
     checks.push(
       await timed(base, async () => {
         const r = await runEvalSuite(project, suite.id);
-        return r.passRate >= r.passThreshold
+        return r.status === "passed"
           ? { status: "passed", detail: `${r.passed}/${r.total} passed (required ${Math.round(r.passThreshold * 100)}%)` }
-          : { status: "failed", detail: `${r.passed}/${r.total} passed (required ${Math.round(r.passThreshold * 100)}%)` };
+          : { status: "failed", detail: r.statusReason ?? `${r.passed}/${r.total} passed (required ${Math.round(r.passThreshold * 100)}%)` };
       })
     );
   }

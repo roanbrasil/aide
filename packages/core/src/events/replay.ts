@@ -39,6 +39,7 @@ export interface ReplayDiffSummary {
   avgLatencyDeltaMs: number;
   regressions: string[]; // eventIds that passed in baseline and failed in candidate
   improvements: string[]; // eventIds that failed in baseline and passed in candidate
+  missingEvents: string[]; // eventIds in the baseline that the candidate never replayed
 }
 
 function loadJsonlEvents(filePath: string, limit?: number): EventEnvelope[] {
@@ -142,7 +143,7 @@ export async function replayEventsThroughEval(
     total,
     passed,
     failed,
-    passRate: total === 0 ? 1 : passed / total,
+    passRate: total === 0 ? 0 : passed / total,
     avgLatencyMs: total === 0 ? 0 : Math.round(totalLatency / total),
     policyViolations: totalViolations,
     outcomes,
@@ -171,6 +172,8 @@ export function diffReplayRuns(baseline: ReplayEvalReport, candidate: ReplayEval
     if (!base.passed && cand.passed) improvements.push(cand.eventId);
   }
 
+  const replayed = new Set(candidate.outcomes.map((o) => o.eventId));
+
   return {
     baselineId: baseline.replayId,
     candidateId: candidate.replayId,
@@ -178,5 +181,6 @@ export function diffReplayRuns(baseline: ReplayEvalReport, candidate: ReplayEval
     avgLatencyDeltaMs: candidate.avgLatencyMs - baseline.avgLatencyMs,
     regressions,
     improvements,
+    missingEvents: [...baseById.keys()].filter((id) => !replayed.has(id)),
   };
 }

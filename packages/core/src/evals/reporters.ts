@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { EvalRunResult } from "../types.js";
-import { diffEvalRuns, type EvalDiffReport } from "./diff.js";
+import { diffEvalRuns, type EvalDiffOptions, type EvalDiffReport } from "./diff.js";
 
 export interface ConfidenceInterval {
   lower: number;
@@ -71,7 +71,8 @@ export function loadEvalBaseline(rootDir: string, suiteId: string): EvalRunResul
 export function checkAgainstEvalBaseline(
   rootDir: string,
   suiteId: string,
-  candidate: EvalRunResult
+  candidate: EvalRunResult,
+  opts: Pick<EvalDiffOptions, "allowRemovedCases"> = {}
 ): { baselinePath: string; diff: EvalDiffReport } {
   const baseline = loadEvalBaseline(rootDir, suiteId);
   if (!baseline) {
@@ -81,7 +82,7 @@ export function checkAgainstEvalBaseline(
   }
   return {
     baselinePath: path.join(rootDir, "evals", "baselines", `${suiteId}.json`),
-    diff: diffEvalRuns(baseline, candidate, { failOnRegression: true }),
+    diff: diffEvalRuns(baseline, candidate, { ...opts, failOnRegression: true }),
   };
 }
 
@@ -120,14 +121,28 @@ function escapeXml(raw: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** Problems of the whole run or comparison, which no single case result shows. */
+function runLevelProblems(run: EvalRunResult, diff?: EvalDiffReport): Array<{ ruleId: string; name: string; message: string }> {
+  return [
+    ...(run.statusReason ? [{ ruleId: "eval_no_cases", name: "suite", message: run.statusReason }] : []),
+    ...(diff && !diff.passedGate
+      ? [
+          ...diff.removedCases.map((id) => ({ ruleId: "eval_case_removed", name: id, message: "[REMOVED] The case is in the baseline but not in this run" })),
+          ...diff.duplicateCaseIds.map((id) => ({ ruleId: "eval_case_duplicate", name: id, message: "[DUPLICATE] The case ID is used more than once" })),
+        ]
+      : []),
+  ];
+}
+
 /**
  * Exports an EvalRunResult as JUnit XML for CI test reporters.
  */
 export function evalRunToJUnit(run: EvalRunResult, diff?: EvalDiffReport): string {
   const regressed = new Set(diff?.regressedCases ?? []);
+  const problems = runLevelProblems(run, diff);
   const lines = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<testsuite name="${escapeXml(run.suiteName)}" tests="${run.total}" failures="${run.failed}" time="${(
+    `<testsuite name="${escapeXml(run.suiteName)}" tests="${run.total + problems.length}" failures="${run.failed + problems.length}" time="${(
       run.totalLatencyMs / 1000
     ).toFixed(3)}">`,
   ];
@@ -145,6 +160,13 @@ export function evalRunToJUnit(run: EvalRunResult, diff?: EvalDiffReport): strin
         `  </testcase>`
       );
     }
+  }
+  for (const p of problems) {
+    lines.push(
+      `  <testcase classname="${escapeXml(run.suiteId)}" name="${escapeXml(p.name)}" time="0.000">`,
+      `    <failure message="${escapeXml(p.message)}">${escapeXml(p.message)}</failure>`,
+      `  </testcase>`
+    );
   }
   lines.push(`</testsuite>`);
   return `${lines.join("\n")}\n`;
@@ -167,26 +189,33 @@ export function evalRunToSarif(run: EvalRunResult, diff?: EvalDiffReport): Recor
             rules: [
               { id: "eval_case_failed", shortDescription: { text: "Eval case failed assertions" } },
               { id: "eval_regression", shortDescription: { text: "Eval case regressed against baseline" } },
+              { id: "eval_no_cases", shortDescription: { text: "Eval suite has no cases" } },
+              { id: "eval_case_removed", shortDescription: { text: "Eval case is missing from the candidate run" } },
+              { id: "eval_case_duplicate", shortDescription: { text: "Eval case ID is used more than once" } },
             ],
           },
         },
-        results: run.cases
-          .filter((c) => !c.passed)
-          .map((c) => ({
-            ruleId: regressed.has(c.caseId) ? "eval_regression" : "eval_case_failed",
-            level: "error",
-            message: {
+        results: [
+          ...run.cases
+            .filter((c) => !c.passed)
+            .map((c) => ({
+              ruleId: regressed.has(c.caseId) ? "eval_regression" : "eval_case_failed",
               text: `[${run.suiteId}/${c.caseId}] node=${c.failedNode ?? "unknown"}: ${c.failureReason ?? "Assertion failed"}`,
-            },
-            locations: [
-              {
-                physicalLocation: {
-                  artifactLocation: { uri: `evals/${run.suiteId}.yaml` },
-                  region: { startLine: 1, startColumn: 1 },
-                },
+            })),
+          ...runLevelProblems(run, diff).map((p) => ({ ruleId: p.ruleId, text: `[${run.suiteId}/${p.name}] ${p.message}` })),
+        ].map(({ ruleId, text }) => ({
+          ruleId,
+          level: "error",
+          message: { text },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: { uri: `evals/${run.suiteId}.yaml` },
+                region: { startLine: 1, startColumn: 1 },
               },
-            ],
-          })),
+            },
+          ],
+        })),
       },
     ],
   };
@@ -209,13 +238,18 @@ export function evalRunToMarkdown(run: EvalRunResult, diff?: EvalDiffReport): st
     `| Total Latency | ${run.totalLatencyMs} ms |`,
     `| Est. Cost | $${run.totalCostUsd} |`,
   ];
+  if (run.statusReason) lines.push("", `**${run.statusReason}**`);
   if (diff) {
+    const list = (label: string, ids: string[]) => `- ${label} (${ids.length}): ${ids.length ? ids.map((x) => `\`${x}\``).join(", ") : "none"}`;
     lines.push(
       "",
-      `### Baseline Diff (${diff.passedGate ? "PASS" : "REGRESSION DETECTED"})`,
+      `### Baseline Diff (${diff.passedGate ? "PASS" : diff.regressedCases.length ? "REGRESSION DETECTED" : "NOT COMPARABLE"})`,
       `- Delta: **${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%** (${(diff.baselinePassRate * 100).toFixed(1)}% → ${(diff.candidatePassRate * 100).toFixed(1)}%)`,
-      `- Regressed cases (${diff.regressedCases.length}): ${diff.regressedCases.length ? diff.regressedCases.map((x) => `\`${x}\``).join(", ") : "none"}`,
-      `- Improved cases (${diff.improvedCases.length}): ${diff.improvedCases.length ? diff.improvedCases.map((x) => `\`${x}\``).join(", ") : "none"}`
+      list("Regressed cases", diff.regressedCases),
+      list("Improved cases", diff.improvedCases),
+      list("Added cases", diff.addedCases),
+      list("Removed cases", diff.removedCases),
+      list("Duplicate case IDs", diff.duplicateCaseIds)
     );
   }
   const failedCases = run.cases.filter((c) => !c.passed);

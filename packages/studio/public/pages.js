@@ -1,5 +1,6 @@
 // Full-page workspaces: Home, Evals, Guard and Ship.
 import { h, icon, button, tool, api, jsonTree, ask, toast } from "./ui.js";
+import { approvalsSection } from "./approvals.js";
 
 const head = (title, ...actions) => h("div", { class: "page-head" }, h("h2", {}, title), actions);
 const tile = (label, value, cls = "") => h("div", { class: "tile" }, h("span", { class: "dim small" }, label), h("b", { class: cls }, value));
@@ -259,6 +260,7 @@ export function guardPage(ctx) {
             ]),
           ]
         : h("div", { class: "dim small" }, "Validate all runs every check of the project: governance, security, quality and operations. Planned checks are listed but not counted."),
+      approvalsSection(),
       scan
         ? [
             h("h3", {}, `AI Security Gate: ${scan.passed ? "PASSED" : "FAILED"}`),

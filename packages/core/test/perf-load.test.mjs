@@ -78,7 +78,8 @@ test("Perf load test runs against a fake slow HTTP endpoint and enforces p95 reg
     assert.ok(baseline.latency.p95Ms >= 4);
 
     // Slow down endpoint so p95 clearly regresses
-    delayMs = 120;
+    // The gap is wide so that a busy machine slowing the baseline cannot hide it.
+    delayMs = 600;
     const slower = await runPerfLoadTest(project, {
       name: "slow-candidate",
       targetUrl: url,
