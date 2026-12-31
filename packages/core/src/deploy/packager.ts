@@ -136,18 +136,30 @@ export async function packDeployBundle(
       gates.push({ name: "evals", passed: false, detail: "Evals are required but evals/ has no suite" });
     }
     for (const suite of project.evals) {
-      const evalRes = await runEvalSuite(project, suite.id);
-      evalRunIds.push(evalRes.runId);
-      const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
-      gates.push({
-        name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
-        // A simulated run never executed the agent, so it cannot release anything.
-        passed: !evalRes.simulated && evalRes.passRate >= minRate,
-        simulated: evalRes.simulated,
-        detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
-          evalRes.passRate * 100
-        )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}`,
-      });
+      const gateName = project.evals.length > 1 ? `evals:${suite.id}` : "evals";
+      try {
+        const evalRes = await runEvalSuite(project, suite.id);
+        evalRunIds.push(evalRes.runId);
+        const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
+        const hasCases = evalRes.total > 0;
+        gates.push({
+          name: gateName,
+          // A simulated run never executed the agent and an empty dataset never tested it, so neither can release anything.
+          passed: !evalRes.simulated && hasCases && evalRes.passRate >= minRate,
+          simulated: evalRes.simulated,
+          detail: hasCases
+            ? `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
+                evalRes.passRate * 100
+              )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}`
+            : `Suite "${evalRes.suiteId}": empty dataset (${suite.dataset}) — at least one evaluation case is required`,
+        });
+      } catch (err) {
+        gates.push({
+          name: gateName,
+          passed: false,
+          detail: (err as Error).message,
+        });
+      }
     }
   }
 

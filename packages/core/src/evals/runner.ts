@@ -13,16 +13,21 @@ import { createDefaultPluginRegistry } from "../plugins/builtins.js";
 import { runAgentGraph } from "../harness/run-graph.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 
-function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetCase[] {
+function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: string): EvalDatasetCase[] {
   const abs = path.resolve(rootDir, datasetRelPath);
   if (!fs.existsSync(abs)) {
-    throw new Error(`Eval dataset not found: ${abs}`);
+    throw new Error(`Eval dataset not found for suite "${suiteId}": ${datasetRelPath} (${abs})`);
   }
   const lines = fs
     .readFileSync(abs, "utf8")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
+  if (lines.length === 0) {
+    throw new Error(
+      `Eval suite "${suiteId}" has an empty dataset: ${datasetRelPath} (${abs}). Add at least one evaluation case.`
+    );
+  }
   return lines.map((line) => JSON.parse(line) as EvalDatasetCase);
 }
 
@@ -148,7 +153,7 @@ export async function runEvalSuite(
 
   const graph = project.graphs.find((g) => g.agentId === suite.agent);
   const nodes = graph?.nodes ?? [];
-  const dataset = loadJsonlDataset(project.rootDir, suite.dataset);
+  const dataset = loadJsonlDataset(project.rootDir, suite.dataset, suite.id);
   const runId = `eval_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const simulate = options.simulate === true;
 
@@ -272,7 +277,7 @@ export async function runEvalSuite(
 
   const passed = cases.filter((c) => c.passed).length;
   const failed = cases.length - passed;
-  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 1;
+  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 0;
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
@@ -287,7 +292,7 @@ export async function runEvalSuite(
     failed,
     passRate,
     passThreshold,
-    status: passRate >= passThreshold ? "passed" : "failed",
+    status: cases.length > 0 && passRate >= passThreshold ? "passed" : "failed",
     totalLatencyMs,
     totalCostUsd: Number(totalCostUsd.toFixed(5)),
     failuresByNode,
