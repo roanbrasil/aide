@@ -249,8 +249,20 @@ export async function packDeployBundle(
   }
 
   const allPassed = gates.every((g) => g.passed);
-  const bundleDir = path.join(project.rootDir, "deploy", "bundles", target.id);
   const timestamp = new Date().toISOString();
+  const safeVersion =
+    (project.manifest.version || "0.0.0")
+      .replace(/[^a-zA-Z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "0.0.0";
+  const releaseStamp = timestamp.replace(/[:.]/g, "-");
+  const releaseNonce = crypto.randomBytes(4).toString("hex");
+  const bundleDir = path.join(
+    project.rootDir,
+    "deploy",
+    "bundles",
+    target.id,
+    `${safeVersion}-${releaseStamp}-${releaseNonce}`
+  );
   const forced = Boolean(options.force && !allPassed);
   const forceReason = forced ? (options.forceReason?.trim() || "unspecified") : undefined;
 
@@ -268,7 +280,6 @@ export async function packDeployBundle(
     };
   }
 
-  fs.rmSync(bundleDir, { recursive: true, force: true });
   fs.mkdirSync(bundleDir, { recursive: true });
   const generatedFiles: string[] = [];
 
