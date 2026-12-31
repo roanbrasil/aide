@@ -342,6 +342,13 @@ export async function processRoutes(ctx: RouteContext): Promise<unknown> {
     return sendJson(res, 201, env);
   }
 
+  // Before the topic route below, which matches every other GET under /api/events/.
+  if (pathname === "/api/events/inspect" && req.method === "GET") {
+    const query = urlObj.searchParams.get("query") ?? "";
+    const limit = Number(urlObj.searchParams.get("limit") ?? 50);
+    return sendJson(res, 200, { events: inspectLiveEvents(projectDir, { query, limit }) });
+  }
+
   if (pathname.startsWith("/api/events/") && req.method === "GET") {
     const topic = decodeURIComponent(pathname.slice("/api/events/".length));
     const limit = Number(urlObj.searchParams.get("limit") ?? 50);
@@ -555,12 +562,6 @@ export async function processRoutes(ctx: RouteContext): Promise<unknown> {
   if (pathname === "/api/dag/plan" && req.method === "POST") {
     const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
     return sendJson(res, 200, planTaskDag(Array.isArray(body.tasks) ? (body.tasks as Array<{ id: string; dependsOn?: string[] }>) : []));
-  }
-
-  if (pathname === "/api/events/inspect" && req.method === "GET") {
-    const query = urlObj.searchParams.get("query") ?? "";
-    const limit = Number(urlObj.searchParams.get("limit") ?? 50);
-    return sendJson(res, 200, { events: inspectLiveEvents(projectDir, { query, limit }) });
   }
 
   if (pathname === "/api/approvals/bridge-payload" && req.method === "POST") {
