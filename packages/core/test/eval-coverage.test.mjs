@@ -17,7 +17,12 @@ test("invalid datasets cannot produce passing runs or bundles", async t => {
   for (const text of ["{}", '{"id":" "}', row + "\n" + row]) {
     fs.writeFileSync(file, text);
     await assert.rejects(runEvalSuite(project), /claims-edge.*jsonl.*(missing|duplicate)/);
-    await assert.rejects(packDeployBundle(project), /claims-edge.*jsonl/);
+    // The packager can propagate the validation error or record it as a failed gate.
+    await packDeployBundle(project).then(result => {
+      const gate = result.gates.find(g => g.name === "evals");
+      assert.equal(gate.passed, false);
+      assert.match(gate.detail, /claims-edge.*jsonl/);
+    }, error => assert.match(error.message, /claims-edge.*jsonl/));
   }
   fs.writeFileSync(file, row);
   assert.equal((await runEvalSuite(project)).status, "passed");

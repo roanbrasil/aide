@@ -13,7 +13,7 @@ import { createDefaultPluginRegistry } from "../plugins/builtins.js";
 import { runAgentGraph } from "../harness/run-graph.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 
-function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: string): EvalDatasetCase[] {
+function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetCase[] {
   const abs = path.resolve(rootDir, datasetRelPath);
   if (!fs.existsSync(abs)) {
     throw new Error(`Eval dataset not found: ${abs}`);
@@ -23,17 +23,19 @@ function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: stri
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
-  const context = `Eval suite ${suiteId} (${datasetRelPath})`;
+  return lines.map((line) => JSON.parse(line) as EvalDatasetCase);
+}
+
+function validateCaseIds(dataset: EvalDatasetCase[], suite: EvalSuite): void {
+  const context = `Eval suite ${suite.id} (${suite.dataset})`;
   const ids = new Set<string>();
-  return lines.map((line, index) => {
-    const item = JSON.parse(line) as EvalDatasetCase;
+  for (const [index, item] of dataset.entries()) {
     if (typeof item?.id !== "string" || !item.id.trim()) {
       throw new Error(`${context}: missing case ID at record ${index + 1}`);
     }
     if (ids.has(item.id)) throw new Error(`${context}: duplicate case ID ${item.id}`);
     ids.add(item.id);
-    return item;
-  });
+  }
 }
 
 export interface EvalRunOptions {
@@ -158,10 +160,11 @@ export async function runEvalSuite(
 
   const graph = project.graphs.find((g) => g.agentId === suite.agent);
   const nodes = graph?.nodes ?? [];
-  const dataset = loadJsonlDataset(project.rootDir, suite.dataset, suite.id);
+  const dataset = loadJsonlDataset(project.rootDir, suite.dataset);
   const runId = `eval_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const simulate = options.simulate === true;
 
+  validateCaseIds(dataset, suite);
   const executions = simulate
     ? dataset.map((item) => simulateCase(item, nodes))
     : await mapPool(dataset, options.concurrency ?? 4, (item) =>
