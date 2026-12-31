@@ -1,6 +1,15 @@
 import { stringify as stringifyYaml } from "yaml";
 
-export type BpmnCodegenTarget = "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski";
+export type BpmnCodegenTarget =
+  | "gha"
+  | "asyncapi"
+  | "openapi"
+  | "langgraph"
+  | "k8s"
+  | "chaski"
+  | "terraform"
+  | "crewai"
+  | "temporal";
 
 interface ParsedEl {
   id: string;
@@ -498,6 +507,184 @@ export function bpmnXmlToChaskiSpecYaml(xml: string): string {
   });
 }
 
+/**
+ * Generates a Terraform HCL module skeleton describing AWS/GCP/generic workflow resources
+ * (SQS/PubSub queues for messaging topics + EventBridge/null_resource triggers) from BPMN.
+ */
+export function bpmnXmlToTerraformHcl(xml: string): string {
+  const { processId, processName, nodes } = parseBpmnGraph(xml);
+  const lines: string[] = [
+    `# Generated Terraform skeleton for BPMN process: ${processName} (${processId})`,
+    `terraform {`,
+    `  required_version = ">= 1.6.0"`,
+    `}`,
+    ``,
+    `variable "environment" {`,
+    `  type    = string`,
+    `  default = "dev"`,
+    `}`,
+    ``,
+  ];
+
+  const topics = new Set<string>();
+  const dlqs = new Set<string>();
+  for (const n of nodes.values()) {
+    if (n.attrs["aide:topic"]) topics.add(n.attrs["aide:topic"]);
+    if (n.attrs["aide:dlq"]) dlqs.add(n.attrs["aide:dlq"]);
+  }
+  for (const dlq of dlqs) {
+    const id = slugId(dlq);
+    lines.push(
+      `resource "aws_sqs_queue" "${id}" {`,
+      `  name = "${dlq}-\${var.environment}"`,
+      `  message_retention_seconds = 1209600`,
+      `}`,
+      ``
+    );
+  }
+  for (const topic of topics) {
+    const id = slugId(topic);
+    lines.push(
+      `resource "aws_sqs_queue" "${id}" {`,
+      `  name = "${topic}-\${var.environment}"`,
+      `  visibility_timeout_seconds = 60`,
+      `}`,
+      ``
+    );
+  }
+  for (const n of nodes.values()) {
+    if (n.tag !== "serviceTask" && n.tag !== "scriptTask") continue;
+    const id = slugId(n.id);
+    const desc = n.name.replace(/"/g, "'");
+    lines.push(
+      `# Step: ${desc}`,
+      `output "step_${id}" {`,
+      `  value = "${n.attrs["aide:endpoint"] || n.attrs["aide:agentRef"] || n.attrs["aide:command"] || id}"`,
+      `}`,
+      ``
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Generates a CrewAI Python multi-agent crew skeleton from a BPMN 2.0 XML diagram.
+ */
+export function bpmnXmlToCrewAiPython(xml: string): string {
+  const { processId, processName, nodes } = parseBpmnGraph(xml);
+  const taskNodes = [...nodes.values()].filter((n) =>
+    ["serviceTask", "userTask", "scriptTask"].includes(n.tag)
+  );
+  const py: string[] = [
+    `"""Generated CrewAI crew for: ${processName} (${processId})."""`,
+    `from crewai import Agent, Crew, Process, Task`,
+    ``,
+  ];
+  const agentVars: string[] = [];
+  const taskVars: string[] = [];
+
+  taskNodes.forEach((n, idx) => {
+    const id = slugId(n.id);
+    const safeName = n.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const role = n.attrs["aide:approvalRole"] || n.attrs["aide:agentRef"] || safeName;
+    const aVar = `agent_${idx + 1}_${id}`;
+    const tVar = `task_${idx + 1}_${id}`;
+    agentVars.push(aVar);
+    taskVars.push(tVar);
+    py.push(
+      `${aVar} = Agent(`,
+      `    role="${String(role).replace(/"/g, '\\"')}",`,
+      `    goal="Execute step: ${safeName}",`,
+      `    backstory="Generated from BPMN element ${n.id} (${n.tag}).",`,
+      `    allow_delegation=False,`,
+      `)`,
+      ``,
+      `${tVar} = Task(`,
+      `    description="${safeName}",`,
+      `    expected_output="Structured result for ${safeName}",`,
+      `    agent=${aVar},`,
+      ...(n.tag === "userTask" ? [`    human_input=True,`] : []),
+      `)`,
+      ``
+    );
+  });
+
+  py.push(
+    `def build_crew() -> Crew:`,
+    `    return Crew(`,
+    `        agents=[${agentVars.join(", ")}],`,
+    `        tasks=[${taskVars.join(", ")}],`,
+    `        process=Process.sequential,`,
+    `    )`,
+    ``
+  );
+  return py.join("\n");
+}
+
+/**
+ * Generates a Temporal Python durable workflow skeleton from a BPMN 2.0 XML diagram.
+ */
+export function bpmnXmlToTemporalPython(xml: string): string {
+  const { processId, processName, nodes } = parseBpmnGraph(xml);
+  const wfName = slugId(processId).replace(/[^a-zA-Z0-9]/g, "") || "BpmnWorkflow";
+  const className = wfName.charAt(0).toUpperCase() + wfName.slice(1);
+  const taskNodes = [...nodes.values()].filter((n) =>
+    ["serviceTask", "scriptTask", "sendTask", "receiveTask", "userTask"].includes(n.tag)
+  );
+  const py: string[] = [
+    `"""Generated Temporal durable workflow for: ${processName} (${processId})."""`,
+    `from datetime import timedelta`,
+    `from temporalio import activity, workflow`,
+    `from temporalio.common import RetryPolicy`,
+    ``,
+  ];
+  for (const n of taskNodes) {
+    if (n.tag === "userTask") continue;
+    const fn = slugId(n.id);
+    const safeName = n.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    py.push(
+      `@activity.defn`,
+      `async def ${fn}(payload: dict) -> dict:`,
+      `    """${safeName}."""`,
+      `    return {**payload, "last_step": "${fn}"}`,
+      ``
+    );
+  }
+  py.push(
+    `@workflow.defn`,
+    `class ${className}:`,
+    `    def __init__(self) -> None:`,
+    `        self._approved = False`,
+    ``,
+    `    @workflow.signal`,
+    `    def approve(self) -> None:`,
+    `        self._approved = True`,
+    ``,
+    `    @workflow.run`,
+    `    async def run(self, payload: dict) -> dict:`,
+    `        state = dict(payload)`
+  );
+  for (const n of taskNodes) {
+    const fn = slugId(n.id);
+    if (n.tag === "userTask") {
+      py.push(`        await workflow.wait_condition(lambda: self._approved)`);
+      continue;
+    }
+    const timeoutSec = Math.max(10, Math.ceil(Number(n.attrs["aide:timeoutMs"] ?? 60000) / 1000));
+    const maxAttempts = Math.max(1, Number(n.attrs["aide:maxRetries"] ?? 3));
+    py.push(
+      `        state = await workflow.execute_activity(`,
+      `            ${fn},`,
+      `            state,`,
+      `            start_to_close_timeout=timedelta(seconds=${timeoutSec}),`,
+      `            retry_policy=RetryPolicy(maximum_attempts=${maxAttempts}),`,
+      `        )`
+    );
+  }
+  py.push(`        return state`, ``);
+  return py.join("\n");
+}
+
 export function bpmnCodegen(
   xml: string,
   target: BpmnCodegenTarget
@@ -516,6 +703,15 @@ export function bpmnCodegen(
   }
   if (target === "chaski") {
     return { target, filename: "chaski-topology.yaml", yaml: bpmnXmlToChaskiSpecYaml(xml) };
+  }
+  if (target === "terraform") {
+    return { target, filename: "main.tf", yaml: bpmnXmlToTerraformHcl(xml) };
+  }
+  if (target === "crewai") {
+    return { target, filename: "crew.py", yaml: bpmnXmlToCrewAiPython(xml) };
+  }
+  if (target === "temporal") {
+    return { target, filename: "temporal_workflow.py", yaml: bpmnXmlToTemporalPython(xml) };
   }
   return { target, filename: "openapi.yaml", yaml: bpmnXmlToOpenApiYaml(xml) };
 }

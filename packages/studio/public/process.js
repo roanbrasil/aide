@@ -459,6 +459,8 @@ window.loadProcess = async (path, agents, close, models) => {
         const res = await api("/api/bpmn/convert", { mode: "codegen", target, xml });
         const mime = res.filename.endsWith(".py")
           ? "text/x-python;charset=utf-8"
+          : res.filename.endsWith(".tf")
+          ? "text/plain;charset=utf-8"
           : "application/yaml;charset=utf-8";
         const blob = new Blob([res.yaml], { type: mime });
         const base = path.replace(/.*\//, "").replace(/\.bpmn$/i, "");

@@ -395,6 +395,7 @@ import {
   bpmnXmlToRunbookMarkdown,
   simulateBpmnXml,
   bpmnCodegen,
+  specToBpmnXml,
   diffBpmnXml,
   lintBpmnXml,
   BPMN_TEMPLATES,
@@ -1404,12 +1405,13 @@ async function main(): Promise<void> {
     }
     if (sub === "codegen") {
       const target = typeof flags.target === "string" ? flags.target.trim().toLowerCase() : "";
-      if (!arg3 || !["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski"].includes(target)) {
-        throw new Error("Usage: aide bpmn codegen <file.bpmn> --target <gha|asyncapi|openapi|langgraph|k8s|chaski> [--out <path>] [--json]");
+      const validTargets = ["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski", "terraform", "crewai", "temporal"];
+      if (!arg3 || !validTargets.includes(target)) {
+        throw new Error(`Usage: aide bpmn codegen <file.bpmn> --target <${validTargets.join("|")}> [--out <path>] [--json]`);
       }
       const srcAbs = path.resolve(projectDir, arg3);
       const xml = fs.readFileSync(srcAbs, "utf8");
-      const gen = bpmnCodegen(xml, target as "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski");
+      const gen = bpmnCodegen(xml, target as "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski" | "terraform" | "crewai" | "temporal");
       if (typeof flags.out === "string") {
         const outAbs = path.resolve(projectDir, flags.out);
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
@@ -1423,7 +1425,20 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <gha|asyncapi|openapi|langgraph|k8s|chaski>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
+    if (sub === "import-spec") {
+      if (!arg3) throw new Error("Usage: aide bpmn import-spec <openapi-or-asyncapi.yaml> [--out <file.bpmn>] [--json]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const raw = fs.readFileSync(srcAbs, "utf8");
+      const imported = specToBpmnXml(raw);
+      const outRel = typeof flags.out === "string" ? flags.out : `processes/${path.basename(srcAbs, path.extname(srcAbs))}.bpmn`;
+      const outAbs = path.resolve(projectDir, outRel);
+      fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+      fs.writeFileSync(outAbs, imported.xml, "utf8");
+      if (asJson) console.log(JSON.stringify({ kind: imported.kind, out: outRel, lint: imported.lint, bytes: imported.xml.length }, null, 2));
+      else console.log(`Imported ${imported.kind.toUpperCase()} spec -> ${outRel} (valid=${imported.lint.valid})`);
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|import-spec <spec.yaml>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <target>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {

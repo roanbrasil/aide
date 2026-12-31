@@ -15,6 +15,7 @@ export * from "./policies/engine.js";
 export * from "./flows/engine.js";
 export * from "./flows/bpmn.js";
 export * from "./flows/bpmn-codegen.js";
+export * from "./flows/bpmn-importers.js";
 export * from "./flows/explain.js";
 export * from "./hooks/engine.js";
 export * from "./hooks/webhooks.js";

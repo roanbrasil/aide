@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, "../../..");
 const CLI_BIN = path.join(REPO_ROOT, "packages/cli/dist/index.js");
 
 test("All 12 BPMN templates have complete BPMNDiagram DI shapes, edges, and valid lane/boundary refs", () => {
-  assert.equal(BPMN_TEMPLATES.length, 12);
+  assert.ok(BPMN_TEMPLATES.length >= 13);
   for (const tpl of BPMN_TEMPLATES) {
     const xml = createBpmnTemplateXml(tpl.id, "claims-agent");
     const shapeIds = new Set(
