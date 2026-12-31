@@ -1404,12 +1404,12 @@ async function main(): Promise<void> {
     }
     if (sub === "codegen") {
       const target = typeof flags.target === "string" ? flags.target.trim().toLowerCase() : "";
-      if (!arg3 || !["gha", "asyncapi", "openapi"].includes(target)) {
-        throw new Error("Usage: aide bpmn codegen <file.bpmn> --target <gha|asyncapi|openapi> [--out <path>] [--json]");
+      if (!arg3 || !["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski"].includes(target)) {
+        throw new Error("Usage: aide bpmn codegen <file.bpmn> --target <gha|asyncapi|openapi|langgraph|k8s|chaski> [--out <path>] [--json]");
       }
       const srcAbs = path.resolve(projectDir, arg3);
       const xml = fs.readFileSync(srcAbs, "utf8");
-      const gen = bpmnCodegen(xml, target as "gha" | "asyncapi" | "openapi");
+      const gen = bpmnCodegen(xml, target as "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski");
       if (typeof flags.out === "string") {
         const outAbs = path.resolve(projectDir, flags.out);
         fs.mkdirSync(path.dirname(outAbs), { recursive: true });
@@ -1423,7 +1423,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <gha|asyncapi|openapi>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <gha|asyncapi|openapi|langgraph|k8s|chaski>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {

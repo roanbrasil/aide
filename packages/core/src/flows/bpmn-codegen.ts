@@ -1,6 +1,6 @@
 import { stringify as stringifyYaml } from "yaml";
 
-export type BpmnCodegenTarget = "gha" | "asyncapi" | "openapi";
+export type BpmnCodegenTarget = "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski";
 
 interface ParsedEl {
   id: string;
@@ -262,6 +262,242 @@ export function bpmnXmlToOpenApiYaml(xml: string): string {
   });
 }
 
+/**
+ * Generates a runnable Python LangGraph `StateGraph` skeleton from a BPMN 2.0 XML diagram.
+ * Maps `exclusiveGateway` to `add_conditional_edges` and `userTask` to `interrupt_before` HITL gates.
+ */
+export function bpmnXmlToLangGraphPython(xml: string): string {
+  const { processId, processName, nodes, outgoing } = parseBpmnGraph(xml);
+  const taskTags = new Set([
+    "serviceTask",
+    "scriptTask",
+    "userTask",
+    "sendTask",
+    "receiveTask",
+    "callActivity",
+    "task",
+  ]);
+  const taskNodes = [...nodes.values()].filter((n) => taskTags.has(n.tag));
+  const hitlNodes: string[] = [];
+
+  const pyLines: string[] = [
+    `"""Generated LangGraph workflow for: ${processName} (${processId})."""`,
+    `from typing import Any, TypedDict`,
+    `from langgraph.graph import END, StateGraph`,
+    ``,
+    ``,
+    `class WorkflowState(TypedDict, total=False):`,
+    `    payload: dict[str, Any]`,
+    `    last_step: str`,
+    `    error: str`,
+    ``,
+  ];
+
+  for (const n of taskNodes) {
+    const fn = slugId(n.id);
+    if (n.tag === "userTask") hitlNodes.push(fn);
+    const meta = n.attrs["aide:agentRef"]
+      ? `agent=${n.attrs["aide:agentRef"]}`
+      : n.attrs["aide:endpoint"]
+      ? `endpoint=${n.attrs["aide:endpoint"]}`
+      : n.attrs["aide:topic"]
+      ? `topic=${n.attrs["aide:topic"]}`
+      : n.attrs["aide:command"]
+      ? `cmd=${n.attrs["aide:command"]}`
+      : n.tag;
+    const safeMeta = meta.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const safeName = n.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    pyLines.push(
+      ``,
+      `def ${fn}(state: WorkflowState) -> WorkflowState:`,
+      `    """${safeName} (${safeMeta})."""`,
+      `    return {**state, "last_step": "${fn}"}`,
+      ``
+    );
+  }
+
+  // Router functions for ExclusiveGateways with >1 outgoing edges
+  const routers = [...nodes.values()].filter(
+    (n) => n.tag === "exclusiveGateway" && (outgoing.get(n.id) ?? []).length > 1
+  );
+  for (const gw of routers) {
+    const fn = `route_${slugId(gw.id)}`;
+    const outs = outgoing.get(gw.id) ?? [];
+    const safeGwName = gw.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    pyLines.push(``, `def ${fn}(state: WorkflowState) -> str:`, `    """Branch router for ${safeGwName}."""`);
+    for (const tgtId of outs) {
+      const tgtNode = nodes.get(tgtId);
+      const targetSym = tgtNode?.tag === "endEvent" ? "END" : `"${slugId(tgtId)}"`;
+      pyLines.push(`    if state.get("route") == "${slugId(tgtId)}":`, `        return ${targetSym}`);
+    }
+    const fallbackNode = nodes.get(outs[0]);
+    const fallbackSym = fallbackNode?.tag === "endEvent" ? "END" : `"${slugId(outs[0])}"`;
+    pyLines.push(`    return ${fallbackSym}`, ``);
+  }
+
+  pyLines.push(``, `def build_graph(checkpointer: Any = None):`, `    builder = StateGraph(WorkflowState)`);
+  for (const n of taskNodes) {
+    const fn = slugId(n.id);
+    pyLines.push(`    builder.add_node("${fn}", ${fn})`);
+  }
+
+  const startNode = [...nodes.values()].find((n) => n.tag === "startEvent");
+  if (startNode) {
+    const firstTargets = (outgoing.get(startNode.id) ?? []).filter((id) => nodes.has(id));
+    if (firstTargets[0]) {
+      pyLines.push(`    builder.set_entry_point("${slugId(firstTargets[0])}")`);
+    }
+  }
+
+  const routerSet = new Set(routers.map((r) => r.id));
+  for (const n of taskNodes) {
+    const src = slugId(n.id);
+    for (const tgtId of outgoing.get(n.id) ?? []) {
+      const tgt = nodes.get(tgtId);
+      if (!tgt) continue;
+      if (tgt.tag === "endEvent") {
+        pyLines.push(`    builder.add_edge("${src}", END)`);
+      } else if (routerSet.has(tgtId)) {
+        const dests = (outgoing.get(tgtId) ?? []).map((d) =>
+          nodes.get(d)?.tag === "endEvent" ? "END" : `"${slugId(d)}"`
+        );
+        pyLines.push(`    builder.add_conditional_edges("${src}", route_${slugId(tgtId)}, [${dests.join(", ")}])`);
+      } else if (taskNodes.some((t) => t.id === tgtId)) {
+        pyLines.push(`    builder.add_edge("${src}", "${slugId(tgtId)}")`);
+      }
+    }
+  }
+
+  if (hitlNodes.length > 0) {
+    pyLines.push(
+      `    return builder.compile(checkpointer=checkpointer, interrupt_before=[${hitlNodes.map((h) => `"${h}"`).join(", ")}])`
+    );
+  } else {
+    pyLines.push(`    return builder.compile(checkpointer=checkpointer)`);
+  }
+  pyLines.push(``);
+  return pyLines.join("\n");
+}
+
+/**
+ * Generates a hardened Kubernetes `Job` YAML manifest from a BPMN 2.0 XML diagram.
+ * Derives `backoffLimit` from `aide:maxRetries` and `activeDeadlineSeconds` from `aide:timeoutMs`.
+ */
+export function bpmnXmlToKubernetesManifestYaml(xml: string): string {
+  const { processId, processName, nodes } = parseBpmnGraph(xml);
+  const nameSlug = slugId(processId).replace(/_/g, "-").slice(0, 48);
+  const scriptTasks = [...nodes.values()].filter((n) => n.tag === "scriptTask");
+  const maxRetries = Math.max(
+    0,
+    ...[...nodes.values()].map((n) => Number(n.attrs["aide:maxRetries"] ?? 0)).filter((v) => Number.isFinite(v))
+  );
+  const maxTimeoutMs = Math.max(
+    60000,
+    ...[...nodes.values()].map((n) => Number(n.attrs["aide:timeoutMs"] ?? 0)).filter((v) => Number.isFinite(v))
+  );
+
+  const containers = (scriptTasks.length > 0 ? scriptTasks : [...nodes.values()].filter((n) => n.tag === "serviceTask")).slice(0, 8).map((n) => ({
+    name: slugId(n.id).replace(/_/g, "-").slice(0, 48),
+    image:
+      n.attrs["aide:runtime"] === "python"
+        ? "python:3.11-slim"
+        : n.attrs["aide:runtime"] === "node"
+        ? "node:20-alpine"
+        : "alpine:3.20",
+    command: ["/bin/sh", "-c", n.attrs["aide:command"] || `echo "Run ${n.name}"`],
+    securityContext: {
+      runAsNonRoot: true,
+      allowPrivilegeEscalation: false,
+      readOnlyRootFilesystem: true,
+    },
+  }));
+
+  return stringifyYaml({
+    apiVersion: "batch/v1",
+    kind: "Job",
+    metadata: {
+      name: nameSlug,
+      annotations: {
+        "aide.dev/process-name": processName,
+        "aide.dev/bpmn-namespace": "urn:aide:bpmn:v1",
+      },
+    },
+    spec: {
+      backoffLimit: maxRetries || 3,
+      activeDeadlineSeconds: Math.ceil(maxTimeoutMs / 1000),
+      template: {
+        spec: {
+          restartPolicy: "Never",
+          automountServiceAccountToken: false,
+          containers:
+            containers.length > 0
+              ? containers
+              : [
+                  {
+                    name: "runner",
+                    image: "alpine:3.20",
+                    command: ["/bin/sh", "-c", `echo "Execute ${processName}"`],
+                    securityContext: {
+                      runAsNonRoot: true,
+                      allowPrivilegeEscalation: false,
+                      readOnlyRootFilesystem: true,
+                    },
+                  },
+                ],
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Generates a Chaski event-driven topology YAML specification from BPMN `sendTask`/`receiveTask` nodes.
+ */
+export function bpmnXmlToChaskiSpecYaml(xml: string): string {
+  const { processId, processName, nodes } = parseBpmnGraph(xml);
+  const topicsMap = new Map<string, { name: string; dlq?: string; eventTypes: string[] }>();
+  const producers: Array<Record<string, unknown>> = [];
+  const consumers: Array<Record<string, unknown>> = [];
+
+  for (const n of nodes.values()) {
+    if (n.tag !== "sendTask" && n.tag !== "receiveTask") continue;
+    const topic = n.attrs["aide:topic"] || `${slugId(n.id)}.events`;
+    const cur = topicsMap.get(topic) ?? { name: topic, dlq: n.attrs["aide:dlq"], eventTypes: [] };
+    if (n.attrs["aide:dlq"] && !cur.dlq) cur.dlq = n.attrs["aide:dlq"];
+    if (n.attrs["aide:eventType"] && !cur.eventTypes.includes(n.attrs["aide:eventType"])) {
+      cur.eventTypes.push(n.attrs["aide:eventType"]);
+    }
+    topicsMap.set(topic, cur);
+
+    if (n.tag === "sendTask") {
+      producers.push({ id: n.id, name: n.name, topic, ...(n.attrs["aide:eventType"] ? { eventType: n.attrs["aide:eventType"] } : {}) });
+    } else {
+      consumers.push({
+        id: n.id,
+        name: n.name,
+        topic,
+        retries: n.attrs["aide:maxRetries"] ? Number(n.attrs["aide:maxRetries"]) : 3,
+        backoffMs: n.attrs["aide:backoffMs"] ? Number(n.attrs["aide:backoffMs"]) : 500,
+        ...(cur.dlq ? { dlq: cur.dlq } : {}),
+      });
+    }
+  }
+
+  return stringifyYaml({
+    apiVersion: "chaski/v1",
+    kind: "EventTopology",
+    metadata: {
+      name: slugId(processId),
+      title: processName,
+    },
+    spec: {
+      topics: [...topicsMap.values()],
+      producers,
+      consumers,
+    },
+  });
+}
+
 export function bpmnCodegen(
   xml: string,
   target: BpmnCodegenTarget
@@ -271,6 +507,15 @@ export function bpmnCodegen(
   }
   if (target === "asyncapi") {
     return { target, filename: "asyncapi.yaml", yaml: bpmnXmlToAsyncApiYaml(xml) };
+  }
+  if (target === "langgraph") {
+    return { target, filename: "graph.py", yaml: bpmnXmlToLangGraphPython(xml) };
+  }
+  if (target === "k8s") {
+    return { target, filename: "job.yaml", yaml: bpmnXmlToKubernetesManifestYaml(xml) };
+  }
+  if (target === "chaski") {
+    return { target, filename: "chaski-topology.yaml", yaml: bpmnXmlToChaskiSpecYaml(xml) };
   }
   return { target, filename: "openapi.yaml", yaml: bpmnXmlToOpenApiYaml(xml) };
 }

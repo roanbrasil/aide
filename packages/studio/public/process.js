@@ -457,7 +457,10 @@ window.loadProcess = async (path, agents, close, models) => {
       try {
         const { xml } = await modeler.saveXML({ format: true });
         const res = await api("/api/bpmn/convert", { mode: "codegen", target, xml });
-        const blob = new Blob([res.yaml], { type: "application/yaml;charset=utf-8" });
+        const mime = res.filename.endsWith(".py")
+          ? "text/x-python;charset=utf-8"
+          : "application/yaml;charset=utf-8";
+        const blob = new Blob([res.yaml], { type: mime });
         const base = path.replace(/.*\//, "").replace(/\.bpmn$/i, "");
         const link = h("a", {
           href: URL.createObjectURL(blob),

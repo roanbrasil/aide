@@ -11,6 +11,9 @@ import {
   bpmnXmlToGitHubActionsYaml,
   bpmnXmlToAsyncApiYaml,
   bpmnXmlToOpenApiYaml,
+  bpmnXmlToLangGraphPython,
+  bpmnXmlToKubernetesManifestYaml,
+  bpmnXmlToChaskiSpecYaml,
 } from "../dist/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -107,6 +110,44 @@ test("Process Studio exposes spec codegen selector purely via DOM", () => {
   const html = fs.readFileSync(path.join(REPO_ROOT, "packages/studio/public/process.html"), "utf8");
   const processJs = fs.readFileSync(path.join(REPO_ROOT, "packages/studio/public/process.js"), "utf8");
   assert.match(html, /id="codegen-select"/);
+  assert.match(html, /value="langgraph"/);
+  assert.match(html, /value="k8s"/);
+  assert.match(html, /value="chaski"/);
   assert.match(processJs, /mode: "codegen"/);
   assert.doesNotMatch(processJs, /innerHTML|outerHTML|document\.write/);
+});
+
+test("bpmnXmlToLangGraphPython generates syntactically valid Python with conditional routing and HITL interrupts", () => {
+  const xml = createBpmnTemplateXml("hitl-review", "claims-agent");
+  const py = bpmnXmlToLangGraphPython(xml);
+  assert.match(py, /StateGraph\(WorkflowState\)/);
+  assert.match(py, /add_conditional_edges/);
+  assert.match(py, /interrupt_before=\["task_approve"\]/);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aide-lg-"));
+  const file = path.join(tmp, "graph.py");
+  try {
+    fs.writeFileSync(file, py, "utf8");
+    const chk = spawnSync("python3", ["-m", "py_compile", file], { encoding: "utf8" });
+    assert.equal(chk.status, 0, chk.stderr);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("bpmnXmlToKubernetesManifestYaml and bpmnXmlToChaskiSpecYaml emit valid specs", () => {
+  const cicd = createBpmnTemplateXml("cicd-release-gate", "claims-agent");
+  const k8sDoc = parseYaml(bpmnXmlToKubernetesManifestYaml(cicd));
+  assert.equal(k8sDoc.kind, "Job");
+  assert.equal(k8sDoc.spec.template.spec.automountServiceAccountToken, false);
+  assert.equal(k8sDoc.spec.template.spec.containers[0].securityContext.runAsNonRoot, true);
+  assert.ok(k8sDoc.spec.template.spec.containers.some((c) => c.image === "node:20-alpine"));
+
+  const ev = createBpmnTemplateXml("event-driven-dlq", "claims-agent");
+  const chaskiDoc = parseYaml(bpmnXmlToChaskiSpecYaml(ev));
+  assert.equal(chaskiDoc.apiVersion, "chaski/v1");
+  assert.equal(chaskiDoc.kind, "EventTopology");
+  assert.equal(chaskiDoc.spec.topics[0].name, "orders.created");
+  assert.equal(chaskiDoc.spec.topics[0].dlq, "orders.dlq");
+  assert.equal(chaskiDoc.spec.producers.length, 1);
+  assert.equal(chaskiDoc.spec.consumers.length, 2);
 });

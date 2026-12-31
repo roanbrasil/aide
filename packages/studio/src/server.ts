@@ -658,13 +658,13 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           branchIndex?: number;
           triggerError?: boolean;
           maxSteps?: number;
-          target?: "gha" | "asyncapi" | "openapi";
+          target?: "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski";
         };
         const project = loadAideProject(projectDir);
         if (body.mode === "codegen") {
           const target = body.target;
-          if (!target || !["gha", "asyncapi", "openapi"].includes(target)) {
-            return sendJson(res, 400, { error: "Provide target: gha | asyncapi | openapi" });
+          if (!target || !["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski"].includes(target)) {
+            return sendJson(res, 400, { error: "Provide target: gha | asyncapi | openapi | langgraph | k8s | chaski" });
           }
           const xml = body.xml
             ? body.xml
