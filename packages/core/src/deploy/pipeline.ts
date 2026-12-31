@@ -71,17 +71,62 @@ function saveState(rootDir: string, state: DeliveryPipelineState): void {
   fs.writeFileSync(filePath, JSON.stringify(state, null, 2), "utf8");
 }
 
-function hashBundleDir(bundleDir: string): string {
+/**
+ * Computes a deterministic recursive SHA-256 digest of all files in a bundle directory,
+ * including nested subdirectories such as `app/`.
+ */
+export function hashBundleDir(bundleDir: string): string {
   const h = crypto.createHash("sha256");
-  if (!fs.existsSync(bundleDir)) return h.digest("hex");
-  for (const name of fs.readdirSync(bundleDir).sort()) {
-    const abs = path.join(bundleDir, name);
-    if (fs.statSync(abs).isFile()) {
-      h.update(name);
-      h.update(fs.readFileSync(abs));
+  if (!fs.existsSync(bundleDir) || !fs.statSync(bundleDir).isDirectory()) {
+    return h.digest("hex");
+  }
+  const relFiles: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(abs);
+      } else if (entry.isFile()) {
+        relFiles.push(path.relative(bundleDir, abs).replace(/\\/g, "/"));
+      }
     }
+  };
+  walk(bundleDir);
+  relFiles.sort();
+  for (const rel of relFiles) {
+    h.update(rel);
+    h.update("\0");
+    h.update(fs.readFileSync(path.join(bundleDir, rel)));
+    h.update("\0");
   }
   return h.digest("hex");
+}
+
+function verifyReleaseArtifact(
+  rootDir: string,
+  artifact: ReleaseArtifact
+): { ok: true; absBundleDir: string } | { ok: false; reason: string } {
+  if (!artifact.bundleDir || !artifact.bundleDir.trim()) {
+    return { ok: false, reason: `Artifact "${artifact.artifactId}" has no recorded bundle directory.` };
+  }
+  if (!artifact.sha256 || !/^[0-9a-f]{64}$/i.test(artifact.sha256)) {
+    return { ok: false, reason: `Artifact "${artifact.artifactId}" has an invalid recorded sha256 digest.` };
+  }
+  const absBundleDir = path.resolve(rootDir, artifact.bundleDir);
+  if (!fs.existsSync(absBundleDir) || !fs.statSync(absBundleDir).isDirectory()) {
+    return {
+      ok: false,
+      reason: `Artifact "${artifact.artifactId}" bundle directory is missing: ${artifact.bundleDir}`,
+    };
+  }
+  const actualSha256 = hashBundleDir(absBundleDir);
+  if (actualSha256 !== artifact.sha256) {
+    return {
+      ok: false,
+      reason: `Artifact "${artifact.artifactId}" integrity check failed (expected sha256=${artifact.sha256.slice(0, 12)}, actual=${actualSha256.slice(0, 12)}).`,
+    };
+  }
+  return { ok: true, absBundleDir };
 }
 
 /**
@@ -167,6 +212,10 @@ export function promoteTestToProduction(
   if (!testArtifact || !testArtifact.gatesPassed) {
     return { ok: false, reason: "No verified artifact in test environment to promote.", state };
   }
+  const verification = verifyReleaseArtifact(rootDir, testArtifact);
+  if (!verification.ok) {
+    return { ok: false, reason: verification.reason, state };
+  }
 
   const now = new Date().toISOString();
   state.environments.production = {
@@ -199,6 +248,10 @@ export function rollbackDeliveryEnvironment(
   const target = state.environments[env];
   if (!target.previous) {
     return { ok: false, reason: `No previous artifact recorded in "${env}" to roll back to.`, state };
+  }
+  const verification = verifyReleaseArtifact(rootDir, target.previous);
+  if (!verification.ok) {
+    return { ok: false, reason: verification.reason, state };
   }
 
   const now = new Date().toISOString();

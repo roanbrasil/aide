@@ -134,7 +134,7 @@ export async function runDeliveryCommand(ctx: CommandContext): Promise<unknown> 
 
   if (cmd === "deploy" && sub === "verify") {
     const targetId = typeof flags.target === "string" ? flags.target : undefined;
-    const bundlePath =
+    let bundlePath =
       typeof flags.bundle === "string"
         ? flags.bundle
         : arg3
@@ -142,6 +142,25 @@ export async function runDeliveryCommand(ctx: CommandContext): Promise<unknown> 
         : targetId
         ? path.join(projectDir, "deploy", "bundles", targetId)
         : path.join(projectDir, "deploy", "bundles");
+    if (
+      !flags.bundle &&
+      !arg3 &&
+      targetId &&
+      fs.existsSync(bundlePath) &&
+      !fs.existsSync(path.join(bundlePath, "release-manifest.json"))
+    ) {
+      const releases = fs
+        .readdirSync(bundlePath, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && fs.existsSync(path.join(bundlePath, e.name, "release-manifest.json")))
+        .map((e) => ({
+          dir: path.join(bundlePath, e.name),
+          mtimeMs: fs.statSync(path.join(bundlePath, e.name)).mtimeMs,
+        }))
+        .sort((a, b) => b.mtimeMs - a.mtimeMs || b.dir.localeCompare(a.dir));
+      if (releases.length > 0) {
+        bundlePath = releases[0].dir;
+      }
+    }
     const pubKeyPath = typeof flags["public-key"] === "string" ? flags["public-key"] : undefined;
     const publicKeyPem = pubKeyPath ? fs.readFileSync(pubKeyPath, "utf8") : undefined;
     const res = verifyDeployBundle(bundlePath, { publicKeyPem });
