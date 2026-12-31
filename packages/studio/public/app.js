@@ -435,6 +435,7 @@ const commands = {
   async flow(id = state.flowId) {
     const res = await whileRunning(api("/api/flow/run", { flowId: id, payload: { failed: state.evalRun?.failed ?? 1, suiteId: state.evalRun?.suiteId ?? project().evals[0]?.id } }));
     state.flowId = res.flowId;
+    if (res.status === "waiting_approval") toast("Flow paused for approval. Decide it in Guard.");
     log(`flow ${res.flowId}: ${res.status}, ${res.steps.length} step(s)`);
     await openView(FLOW);
     showRun({

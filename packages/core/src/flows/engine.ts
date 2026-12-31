@@ -97,6 +97,12 @@ export function runFlow(
 }
 
 /** Resume only the reviewed checkpoint. A new gate always gets its own decision. */
+/** True while a paused flow can still be resumed with this approval. */
+export function hasFlowCheckpoint(rootDir: string, approvalId: string): boolean {
+  return /^apr_\d+_[a-f0-9]+$/.test(approvalId) &&
+    fs.existsSync(path.join(rootDir, ".aide", "flow-checkpoints", approvalId + ".json"));
+}
+
 export function resumeFlow(
   project: LoadedAideProject,
   approvalId: string,

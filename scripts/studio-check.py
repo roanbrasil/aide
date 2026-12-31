@@ -17,9 +17,27 @@ console.log(server.url);
 # Every workspace the rail must offer, in order. A new tab is added here on purpose,
 # so the check fails when one disappears or is renamed, not when one is added.
 EXPECTED_TABS = [
-    "Home", "Build", "Mission 3D", "Arena Lab", "Ecosystem", "Coworker", "Board",
+    "Home", "Build", "Factory", "Mission 3D", "Arena Lab", "Ecosystem", "Coworker", "Board",
     "AI Studio", "Plugins", "Ayllu", "Evals", "Guard", "Ship",
 ]
+
+
+def check_approvals(page, project):
+    """Pause the sample flow, then approve and resume it from the Guard page."""
+    run = subprocess.run(["node", "packages/cli/dist/index.js", "flow", "run", "claim-escalation", "--project",
+                          str(project), "--payload", '{"failed":2}', "--simulate", "--json"], capture_output=True, text=True)
+    assert run.returncode == 2, run.stdout + run.stderr
+    page.locator("#rail").get_by_text("Evals", exact=True).click()
+    page.locator("#rail").get_by_text("Guard", exact=True).click()
+    item = page.locator("[data-approval]").first
+    item.get_by_text("Approve", exact=True).click()
+    page.locator("#toasts").get_by_text("Enter your name", exact=False).wait_for()
+    page.locator("#approvals-reviewer").fill("fixture-reviewer")
+    item.get_by_text("Approve", exact=True).click()
+    with page.expect_response(lambda r: r.url.endswith("/api/flow/resume")) as resumed:
+        page.locator("[data-approval]").first.get_by_text("Resume flow", exact=True).click()
+    assert resumed.value.json()["status"] == "completed", resumed.value.json()
+    page.get_by_text("No approvals waiting.", exact=True).wait_for()
 
 
 def check(browser, url, project, output, width, height):
@@ -88,6 +106,8 @@ def check(browser, url, project, output, width, height):
                 with page.expect_response(lambda r: r.url.endswith(endpoint)) as approved:
                     page.locator("#page").get_by_text(button, exact=True).first.click()
                 assert approved.value.json()["status"] == "packaged"
+            if label == "Guard":
+                check_approvals(page, project)
             page.wait_for_timeout(400)
         print(width, label, bounds, flush=True)
         page.screenshot(path=output / f"{width}-{label.replace(' ', '-')}.png")

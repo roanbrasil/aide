@@ -432,6 +432,7 @@ import {
   flowToBpmnXml,
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
+  hasFlowCheckpoint,
   bpmnXmlToMermaid,
   bpmnXmlToRunbookMarkdown,
   simulateBpmnXml,
@@ -1654,7 +1655,12 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/approvals" && req.method === "GET") {
         const status = urlObj.searchParams.get("status") as "pending" | "approved" | "rejected" | "edited" | "expired" | null;
         const queue = new ApprovalQueue(projectDir);
-        return sendJson(res, 200, { approvals: queue.listApprovals(status ?? undefined) });
+        return sendJson(res, 200, {
+          approvals: queue.listApprovals(status ?? undefined).map((item) => ({
+            ...item,
+            resumable: hasFlowCheckpoint(projectDir, item.id),
+          })),
+        });
       }
 
       if (pathname === "/api/approvals" && req.method === "POST") {
