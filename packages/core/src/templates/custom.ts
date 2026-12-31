@@ -46,6 +46,7 @@ export function listCustomTemplates(rootDir: string): CustomProjectTemplate[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function instantiateCustomTemplate(
   rootDir: string,
   templateId: string,

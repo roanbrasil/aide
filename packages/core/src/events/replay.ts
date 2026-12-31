@@ -159,7 +159,10 @@ export async function replayEventsThroughEval(
   return report;
 }
 
-/** Compares two replay runs to highlight regressions, improvements, and latency delta (#164). */
+/**
+ * Compares two replay runs to highlight regressions, improvements, and latency delta (#164).
+ * @experimental Tested, but not used by the CLI or Studio yet.
+ */
 export function diffReplayRuns(baseline: ReplayEvalReport, candidate: ReplayEvalReport): ReplayDiffSummary {
   const baseById = new Map(baseline.outcomes.map((o) => [o.eventId, o]));
   const regressions: string[] = [];

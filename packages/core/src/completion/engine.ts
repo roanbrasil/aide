@@ -50,6 +50,7 @@ function setCache(key: string, value: { suggestion: string; model: string }): vo
   completionCache.set(key, value);
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function clearCompletionCache(): void {
   completionCache.clear();
 }

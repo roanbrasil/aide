@@ -86,6 +86,7 @@ export function loadAuthConfig(rootDir: string): AuthConfig {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function saveAuthConfig(rootDir: string, cfg: AuthConfig): string {
   const file = getAuthConfigPath(rootDir);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -93,6 +94,7 @@ export function saveAuthConfig(rootDir: string, cfg: AuthConfig): string {
   return file;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function resolvePrincipalRole(cfg: AuthConfig, email: string): RbacRole {
   const lower = email.toLowerCase();
   if (cfg.roleBindings[lower]) return cfg.roleBindings[lower];

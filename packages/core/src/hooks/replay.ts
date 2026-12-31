@@ -23,6 +23,7 @@ export function createSignedWebhookPayload(payload: string | Record<string, unkn
 
 /**
  * Constant-time verification of a `X-AIDE-Signature-256` header against a payload and secret.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function verifySignedWebhookPayload(
   payload: string,

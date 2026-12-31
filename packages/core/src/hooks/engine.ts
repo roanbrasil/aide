@@ -116,6 +116,7 @@ export function loadHooksOutbox(rootDir: string): HookOutboxEntry[] {
 
 /**
  * Dispatches a JSON webhook with optional HMAC-SHA256 signature (`X-AIDE-Signature`).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function dispatchWebhookJson(
   url: string,

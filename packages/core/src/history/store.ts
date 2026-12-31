@@ -178,6 +178,7 @@ export function restoreFileSnapshot(
 
 /**
  * Creates a named multi-file checkpoint independent of Git (#128).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function createLocalCheckpoint(
   rootDir: string,
@@ -215,6 +216,7 @@ export function createLocalCheckpoint(
   return record;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function restoreLocalCheckpoint(
   rootDir: string,
   checkpointId: string,

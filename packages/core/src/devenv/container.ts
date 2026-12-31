@@ -109,6 +109,7 @@ export function initDevContainer(
 /**
  * Builds the deterministic container execution command for running inside the DevContainer
  * without requiring host toolchains (#133).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function buildContainerRunCommand(
   project: LoadedAideProject,

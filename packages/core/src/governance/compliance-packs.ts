@@ -558,6 +558,7 @@ export function evaluateCompliancePack(
 /**
  * Computes a structured diff between two versions of a compliance framework pack
  * so teams immediately see newly added, removed, or modified requirements.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function diffCompliancePacks(
   oldPack: ComplianceFrameworkPack,

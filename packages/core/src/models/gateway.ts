@@ -510,6 +510,7 @@ function sleep(ms: number): Promise<void> {
  * - Response cache and record/replay cassettes
  * - Primary + fallback chain with retries and attempt tracing
  * - Optional structured output JSON Schema validation with repair retries
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function callThroughGateway(
   project: LoadedAideProject,

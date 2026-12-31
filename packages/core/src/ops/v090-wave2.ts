@@ -55,6 +55,7 @@ function evaluateAssertion(output: string, a: PromptAbAssertion): string[] {
   return failures;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function runPromptAbMatrix(cases: PromptAbCase[]): PromptAbReport {
   let passA = 0;
   let passB = 0;
@@ -98,6 +99,7 @@ export function estimateTokenCount(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function planContextBudget(blocks: ContextBudgetBlock[], maxTokens: number): ContextBudgetPlan {
   const pinned = blocks.filter((b) => b.pinned);
   const flexible = blocks.filter((b) => !b.pinned).sort((a, b) => b.priority - a.priority);
@@ -147,6 +149,7 @@ export interface ToolValidationResult {
   coercions: string[];
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function validateToolCallArgs(
   rawArgs: Record<string, unknown>,
   schema: ToolParamSchema[]
@@ -293,6 +296,7 @@ export interface ArtifactProvenanceManifest {
   signature: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function signArtifactManifest(input: {
   filePath: string;
   model: string;
@@ -319,6 +323,7 @@ export function signArtifactManifest(input: {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function verifyArtifactManifest(
   manifest: ArtifactProvenanceManifest,
   actualFilePath: string,
@@ -384,6 +389,7 @@ export interface ConventionalCommitDraft {
   header: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function synthesizeConventionalCommit(changedFiles: string[], diffSummary = ""): ConventionalCommitDraft {
   const allDocs = changedFiles.length > 0 && changedFiles.every((f) => /\.md$|docs\//i.test(f));
   const allTests = changedFiles.length > 0 && changedFiles.every((f) => /test|spec/i.test(f));

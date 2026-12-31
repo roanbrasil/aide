@@ -10,6 +10,7 @@ export interface TenantQuotaLimit {
   maxCostUsdPerDay: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createTenantQuotaManager(defaults: TenantQuotaLimit) {
   const usage = new Map<string, { requests: number; tokens: number; costUsd: number }>();
 
@@ -74,6 +75,7 @@ export function estimateModelCost(
 }
 
 // --- 93. SLA Downtime & Error Budget Forecaster ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function forecastBudgetExhaustion(input: {
   remainingBudgetPct: number;
   burnRate: number;
@@ -133,6 +135,7 @@ export interface ControlAttestation {
   sha256: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function recordControlAttestation(
   rootDir: string,
   input: { controlId: string; framework: string; attester: string; evidenceSummary: string }

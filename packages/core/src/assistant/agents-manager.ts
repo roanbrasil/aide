@@ -70,6 +70,7 @@ export function listManagedAgentTasks(rootDir: string): ManagedAgentTask[] {
 /**
  * Starts a coding agent task inside an isolated `git worktree` so parallel agents
  * never overwrite each other or the user's working tree (#126).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function runManagedAgentTask(
   rootDir: string,
@@ -171,17 +172,6 @@ export function discardManagedAgentTask(rootDir: string, taskId: string, actor =
   task.status = "discarded";
   task.updatedAt = now;
   task.comments.push({ ts: now, actor, text: "Discarded isolated worktree and branch" });
-  saveTask(rootDir, task);
-  return task;
-}
-
-export function commentOnManagedTask(rootDir: string, taskId: string, actor: string, text: string): ManagedAgentTask {
-  const tasks = readTasks(rootDir);
-  const task = tasks.find((t) => t.id === taskId);
-  if (!task) throw new Error(`Managed agent task "${taskId}" not found`);
-  const now = new Date().toISOString();
-  task.comments.push({ ts: now, actor, text });
-  task.updatedAt = now;
   saveTask(rootDir, task);
   return task;
 }

@@ -50,6 +50,7 @@ function getMediaDir(rootDir: string): string {
   return path.join(path.resolve(rootDir), "media");
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function saveMediaPipeline(rootDir: string, spec: MediaPipelineSpec): string {
   const dir = getMediaDir(rootDir);
   fs.mkdirSync(dir, { recursive: true });

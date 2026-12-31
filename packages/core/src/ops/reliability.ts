@@ -8,6 +8,7 @@ export interface CircuitBreakerOptions {
   cooldownMs?: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createCircuitBreaker(opts: CircuitBreakerOptions = {}) {
   const failureThreshold = Math.max(1, opts.failureThreshold ?? 3);
   const cooldownMs = Math.max(10, opts.cooldownMs ?? 5000);
@@ -46,6 +47,7 @@ export function createCircuitBreaker(opts: CircuitBreakerOptions = {}) {
 }
 
 // --- 22. Token Bucket Rate Limiter ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createRateLimiter(opts: { capacity: number; refillPerSecond: number }) {
   const capacity = Math.max(1, opts.capacity);
   const refillPerSecond = Math.max(0.1, opts.refillPerSecond);
@@ -77,6 +79,7 @@ export interface SloEvaluationReport {
   compliant: boolean;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateSloBudget(input: {
   totalRequests: number;
   failedRequests: number;
@@ -116,6 +119,7 @@ export interface LatencyAnomalyReport {
   anomalies: Array<{ index: number; valueMs: number; zScore: number }>;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function detectLatencyAnomalies(samplesMs: number[], zThreshold = 2.0): LatencyAnomalyReport {
   if (samplesMs.length === 0) {
     return { meanMs: 0, stdDevMs: 0, thresholdMs: 0, anomalies: [] };
@@ -151,12 +155,14 @@ export interface CanaryDecision {
   p95DeltaMs: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function routeCanaryBucket(requestKey: string, canaryPercent: number): "canary" | "stable" {
   const pct = Math.max(0, Math.min(100, canaryPercent));
   const hash = crypto.createHash("sha256").update(requestKey).digest().readUInt16BE(0) % 100;
   return hash < pct ? "canary" : "stable";
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateCanaryRollout(input: {
   stableErrorRate: number;
   canaryErrorRate: number;

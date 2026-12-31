@@ -222,6 +222,7 @@ export function generateEmbeddableChatWidget(baseUrl: string, agentId: string): 
 
 /**
  * Generates deterministic contract test cases from the agent's OpenAPI & A2A surface.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function generateProtocolContractTests(baseUrl: string, agentId: string): Array<{
   name: string;
@@ -248,6 +249,7 @@ export function generateProtocolContractTests(baseUrl: string, agentId: string):
 /**
  * A2A client helper: discovers an external/peer A2A agent card and submits a task
  * while enforcing AIDE's network policy (`assertEndpointAllowed`).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function callA2aAgent(
   project: LoadedAideProject,

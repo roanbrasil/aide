@@ -46,7 +46,10 @@ export function parseDatasetJsonl(raw: string): EvalDatasetCase[] {
     .map((line) => JSON.parse(line) as EvalDatasetCase);
 }
 
-/** Imports simple CSV (headers: id,input,expected,tags or arbitrary columns) into EvalDatasetCase[]. */
+/**
+ * Imports simple CSV (headers: id,input,expected,tags or arbitrary columns) into EvalDatasetCase[].
+ * @experimental Tested, but not used by the CLI or Studio yet.
+ */
 export function importCsvToDataset(csvText: string): EvalDatasetCase[] {
   const rows = csvText
     .split(/\r?\n/)
@@ -129,20 +132,6 @@ export function auditDataset(cases: EvalDatasetCase[]): DatasetAuditResult {
   }
 
   return { totalCases: cases.length, duplicates, piiHits, findings };
-}
-
-/** Filters dataset by split tag (smoke, regression, adversarial) and optional deterministic sample limit. */
-export function splitAndSampleDataset(
-  cases: EvalDatasetCase[],
-  options: { tag?: string; limit?: number } = {}
-): EvalDatasetCase[] {
-  let list = options.tag
-    ? cases.filter((c) => (c.tags ?? []).includes(options.tag!))
-    : [...cases];
-  if (options.limit && options.limit > 0 && list.length > options.limit) {
-    list = list.slice(0, options.limit);
-  }
-  return list;
 }
 
 /** Persistent annotation queue for subject-matter experts reviewing run outputs (#77). */

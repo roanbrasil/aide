@@ -147,7 +147,10 @@ export function importAssistantYaml(rootDir: string, yamlText: string): CustomAs
   return { ...normalized, file: path.relative(rootDir, target).replace(/\\/g, "/") };
 }
 
-/** Detects `@assistant-id` invocation at the start of a user prompt. */
+/**
+ * Detects `@assistant-id` invocation at the start of a user prompt.
+ * @experimental Tested, but not used by the CLI or Studio yet.
+ */
 export function parseAssistantInvocation(
   rootDir: string,
   prompt: string
@@ -213,8 +216,4 @@ export function loadAgentSquads(rootDir: string): AgentSquadSpec[] {
     });
   }
   return out;
-}
-
-export function getAgentSquad(rootDir: string, id: string): AgentSquadSpec | undefined {
-  return loadAgentSquads(rootDir).find((s) => s.id === id);
 }

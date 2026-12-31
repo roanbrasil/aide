@@ -251,6 +251,7 @@ export interface TraceToEvalResult {
   casesGenerated: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function ingestOtlpTracesToEvals(
   rootDir: string,
   spans: OtlpSpanLike[],

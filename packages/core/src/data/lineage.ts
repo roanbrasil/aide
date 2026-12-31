@@ -93,6 +93,7 @@ export function loadFeatureDefinitions(project: LoadedAideProject): FeatureDefin
  * Point-in-time correct join: for each entity row at `entity.ts`, attaches the
  * latest feature row for the same `entityId` with `feature.ts <= entity.ts`.
  * Strictly prevents future data leakage (#131).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function pointInTimeJoin<T extends PointInTimeRow, F extends PointInTimeRow>(
   entityRows: T[],
