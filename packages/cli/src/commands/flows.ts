@@ -848,8 +848,18 @@ export async function runFlowsCommand(ctx: CommandContext): Promise<unknown> {
       if (!id) throw new Error("Usage: aide schedule run-now <id>");
       const project = loadAideProject(projectDir);
       const rec = await runScheduleNow(project, id);
-      console.log(asJson ? JSON.stringify(rec, null, 2) : `Schedule "${id}" run ${rec.runId}: ok=${rec.ok}${rec.error ? ` err=${rec.error}` : ""}`);
-      if (!rec.ok) process.exitCode = 1;
+      if (asJson) {
+        console.log(JSON.stringify(rec, null, 2));
+      } else {
+        console.log(
+          `Schedule "${id}" run ${rec.runId}: status=${rec.status} ok=${rec.ok}${rec.approvalId ? ` approvalId=${rec.approvalId}` : ""}${rec.error ? ` err=${rec.error}` : ""}`
+        );
+        if (rec.status === "waiting_approval" && rec.approvalId) {
+          console.log(`Review ${rec.approvalId}, then run aide flow resume ${rec.approvalId}`);
+        }
+      }
+      if (rec.status === "waiting_approval") process.exitCode = 2;
+      else if (!rec.ok) process.exitCode = 1;
       return;
     }
     throw new Error("Usage: aide schedule <list|add|remove|run-now>");

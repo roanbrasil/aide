@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import YAML from "yaml";
-import type { LoadedAideProject } from "../types.js";
-import { runAgentGraph } from "../harness/run-graph.js";
-import { runFlow } from "../flows/engine.js";
+import type { FlowRunResult, LoadedAideProject } from "../types.js";
+import { runAgentGraph, type GraphRunResult } from "../harness/run-graph.js";
+import { runFlow, type FlowRuntime } from "../flows/engine.js";
 
 export interface ScheduleSpec {
   id: string;
@@ -16,6 +16,8 @@ export interface ScheduleSpec {
   enabled: boolean;
 }
 
+export type ScheduleRunStatus = "completed" | "failed" | "waiting_approval";
+
 export interface ScheduleRunRecord {
   runId: string;
   scheduleId: string;
@@ -23,9 +25,15 @@ export interface ScheduleRunRecord {
   targetId: string;
   triggeredAt: string;
   finishedAt: string;
+  status: ScheduleRunStatus;
   ok: boolean;
+  approvalId?: string;
   result?: unknown;
   error?: string;
+}
+
+export interface RunScheduleOptions {
+  flowRuntime?: FlowRuntime;
 }
 
 interface ParsedCron {
@@ -139,26 +147,67 @@ export function removeSchedule(rootDir: string, scheduleId: string): boolean {
   return true;
 }
 
+function extractAgentError(res: GraphRunResult, targetId: string): string {
+  const stepError = res.steps?.find((s) => s.status === "error" && s.error)?.error;
+  return res.error || stepError || `Agent "${targetId}" failed`;
+}
+
+function extractFlowError(res: FlowRunResult, targetId: string): string {
+  const stepError =
+    res.steps?.find((s) => s.status === "error" && s.error)?.error ??
+    res.steps?.find((s) => s.error)?.error;
+  return stepError || `Flow "${targetId}" failed`;
+}
+
 export async function runScheduleNow(
   project: LoadedAideProject,
-  scheduleId: string
+  scheduleId: string,
+  options: RunScheduleOptions = {}
 ): Promise<ScheduleRunRecord> {
   const spec = listSchedules(project.rootDir).find((s) => s.id === scheduleId);
   if (!spec) throw new Error(`Schedule "${scheduleId}" not found.`);
 
   const runId = `sched_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const triggeredAt = new Date().toISOString();
+  let status: ScheduleRunStatus = "completed";
   let ok = true;
+  let approvalId: string | undefined;
   let result: unknown;
   let error: string | undefined;
 
   try {
     if (spec.kind === "flow") {
-      result = runFlow(project, spec.targetId, spec.input ?? {});
+      const flowRes = runFlow(project, spec.targetId, spec.input ?? {}, {
+        queueApprovals: true,
+        ...options.flowRuntime,
+      });
+      result = flowRes;
+      if (flowRes.status === "completed") {
+        status = "completed";
+        ok = true;
+      } else if (flowRes.status === "waiting_approval") {
+        status = "waiting_approval";
+        ok = false;
+        approvalId = flowRes.approvalId;
+      } else {
+        status = "failed";
+        ok = false;
+        error = extractFlowError(flowRes, spec.targetId);
+      }
     } else {
-      result = await runAgentGraph(project, spec.targetId, spec.input ?? {});
+      const graphRes = await runAgentGraph(project, spec.targetId, spec.input ?? {});
+      result = graphRes;
+      if (graphRes.status === "completed") {
+        status = "completed";
+        ok = true;
+      } else {
+        status = "failed";
+        ok = false;
+        error = extractAgentError(graphRes, spec.targetId);
+      }
     }
   } catch (err) {
+    status = "failed";
     ok = false;
     error = err instanceof Error ? err.message : String(err);
   }
@@ -170,7 +219,9 @@ export async function runScheduleNow(
     targetId: spec.targetId,
     triggeredAt,
     finishedAt: new Date().toISOString(),
+    status,
     ok,
+    ...(approvalId ? { approvalId } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(error ? { error } : {}),
   };
