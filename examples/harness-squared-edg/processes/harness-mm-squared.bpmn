@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:aide="urn:aide:bpmn:v1"
+  id="Definitions_factory-delivery"
+  targetNamespace="https://aide-ide.dev/bpmn">
+  <bpmn:process id="Process_factory-delivery" name="Agentic Software Factory (4/4 Gate)" isExecutable="true">
+    <bpmn:startEvent id="Start_1" name="Task Claimed" />
+    <bpmn:scriptTask id="Task_Worktree" name="01 Isolar · Worktree" aide:runtime="bash" aide:command="git worktree add -b feat/task .worktrees/task" />
+    <bpmn:serviceTask id="Task_Implement" name="02 Construir · TDD" aide:agentRef="edg-harness-agent" />
+    <bpmn:parallelGateway id="Gw_ProveSplit" name="Prove Split" />
+    <bpmn:scriptTask id="Task_Verify" name="Verificação" aide:runtime="node" aide:command="npm test" />
+    <bpmn:scriptTask id="Task_Code" name="Código" aide:runtime="node" aide:command="npm run build" />
+    <bpmn:scriptTask id="Task_Security" name="Segurança" aide:runtime="bash" aide:command="aide policy check" />
+    <bpmn:scriptTask id="Task_Clean" name="Clean Code" aide:runtime="bash" aide:command="aide eval" />
+    <bpmn:parallelGateway id="Gw_ProveJoin" name="4/4 A FAVOR" />
+    <bpmn:userTask id="Task_Deliver" name="04 Entregar · PR" aide:approvalRole="maintainer" />
+    <bpmn:endEvent id="End_1" name="Merged" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Task_Worktree" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Worktree" targetRef="Task_Implement" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Implement" targetRef="Gw_ProveSplit" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gw_ProveSplit" targetRef="Task_Verify" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Gw_ProveSplit" targetRef="Task_Code" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Gw_ProveSplit" targetRef="Task_Security" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Gw_ProveSplit" targetRef="Task_Clean" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Verify" targetRef="Gw_ProveJoin" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Code" targetRef="Gw_ProveJoin" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_Security" targetRef="Gw_ProveJoin" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Clean" targetRef="Gw_ProveJoin" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Gw_ProveJoin" targetRef="Task_Deliver" />
+    <bpmn:sequenceFlow id="Flow_13" sourceRef="Task_Deliver" targetRef="End_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_factory-delivery">
+    <bpmndi:BPMNPlane id="BPMNPlane_factory-delivery" bpmnElement="Process_factory-delivery">
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="102" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Worktree_di" bpmnElement="Task_Worktree">
+        <dc:Bounds x="235" y="160" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Implement_di" bpmnElement="Task_Implement">
+        <dc:Bounds x="410" y="160" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_ProveSplit_di" bpmnElement="Gw_ProveSplit">
+        <dc:Bounds x="620" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Verify_di" bpmnElement="Task_Verify">
+        <dc:Bounds x="760" y="-35" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Code_di" bpmnElement="Task_Code">
+        <dc:Bounds x="760" y="95" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Security_di" bpmnElement="Task_Security">
+        <dc:Bounds x="760" y="225" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Clean_di" bpmnElement="Task_Clean">
+        <dc:Bounds x="760" y="355" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_ProveJoin_di" bpmnElement="Gw_ProveJoin">
+        <dc:Bounds x="970" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Deliver_di" bpmnElement="Task_Deliver">
+        <dc:Bounds x="1110" y="160" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="1327" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="138" y="200" />
+        <di:waypoint x="235" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="355" y="200" />
+        <di:waypoint x="410" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="530" y="200" />
+        <di:waypoint x="620" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="670" y="200" />
+        <di:waypoint x="715" y="200" />
+        <di:waypoint x="715" y="5" />
+        <di:waypoint x="760" y="5" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="670" y="200" />
+        <di:waypoint x="715" y="200" />
+        <di:waypoint x="715" y="135" />
+        <di:waypoint x="760" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="670" y="200" />
+        <di:waypoint x="715" y="200" />
+        <di:waypoint x="715" y="265" />
+        <di:waypoint x="760" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="670" y="200" />
+        <di:waypoint x="715" y="200" />
+        <di:waypoint x="715" y="395" />
+        <di:waypoint x="760" y="395" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="880" y="5" />
+        <di:waypoint x="925" y="5" />
+        <di:waypoint x="925" y="200" />
+        <di:waypoint x="970" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="880" y="135" />
+        <di:waypoint x="925" y="135" />
+        <di:waypoint x="925" y="200" />
+        <di:waypoint x="970" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="880" y="265" />
+        <di:waypoint x="925" y="265" />
+        <di:waypoint x="925" y="200" />
+        <di:waypoint x="970" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="880" y="395" />
+        <di:waypoint x="925" y="395" />
+        <di:waypoint x="925" y="200" />
+        <di:waypoint x="970" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="1020" y="200" />
+        <di:waypoint x="1110" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13">
+        <di:waypoint x="1230" y="200" />
+        <di:waypoint x="1327" y="200" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

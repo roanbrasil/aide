@@ -1,0 +1,22 @@
+apiVersion: aide/v1
+cards:
+  - id: H2-01
+    title: "Compile Executable Decision Graph (EDG) rules"
+    column: done
+    owner: edg-harness-agent
+  - id: H2-02
+    title: "Add Certified Callback Substitution (CCS) guard checks"
+    column: done
+    owner: edg-harness-agent
+  - id: H2-03
+    title: "Wire Propose-Probe-Compose regression flow"
+    column: in_progress
+    owner: maintainer
+  - id: H2-04
+    title: "Audit token/call ledger inside AIDE Studio & Factory"
+    column: pending
+    owner: reviewer
+  - id: H2-05
+    title: "Promote candidate harness after 4/4 gates & human sign-off"
+    column: deferred
+    owner: release-manager

@@ -1,0 +1,4 @@
+.aide/
+deploy/bundles/
+__pycache__/
+*.pyc

@@ -1,0 +1,22 @@
+apiVersion: aide/v1
+id: default
+name: HarnessMM & Harness^2 Safety Policies
+description: Blocks hardcoded PII, enforces approved MCP tools, closed network mode, and eval coverage
+rules:
+  - id: no-hardcoded-pii
+    type: pii_guard
+    severity: error
+    description: Block secrets, SSNs, CPFs, and API keys in harness code and datasets
+  - id: approved-tools
+    type: tool_allowlist
+    severity: error
+    allowedTools:
+      - ticket_lookup
+      - run_tests
+  - id: require-eval-coverage
+    type: eval_coverage
+    severity: warning
+    minCoverage: 1
+  - id: closed-network
+    type: network_isolation
+    severity: error

@@ -1,0 +1,48 @@
+apiVersion: aide/v1
+name: harness-squared-edg
+version: 0.1.0
+description: Complete Agent Harness sample combining AIDE (Interface Included), HarnessMM (Guarded Decision Reuse / Certified Callback Substitution), and Harness^2 (Propose-Probe-Compose)
+client:
+  name: AIDE Reference Lab
+  environment: vpc
+  ticketPrefix: H2
+network:
+  mode: closed
+  allowedEndpoints:
+    - http://127.0.0.1:11434/v1
+models:
+  - id: local-coder
+    provider: local
+    model: qwen2.5-coder:7b
+    endpoint: http://127.0.0.1:11434/v1
+    temperature: 0.1
+    role: default
+    capabilities:
+      - chat
+      - completion
+      - tools
+agents:
+  - id: edg-harness-agent
+    name: HarnessMM + Harness^2 Agent
+    entry: agents/harness_agent.py
+    runtime: python
+    model: local-coder
+    description: Skips redundant post-tool LLM calls via certified EDG guards (HarnessMM) and tracks harness candidates for Propose-Probe-Compose (Harness^2)
+tools:
+  - id: ticket_lookup
+    type: mcp
+    server: mcp://local.internal/tickets
+    description: Fetches task metadata, risk tier, and verification state locally
+    requiresApproval: false
+  - id: run_tests
+    type: mcp
+    server: mcp://local.internal/tests
+    description: Executes deterministic test checks before Harness^2 promotion
+    requiresApproval: false
+plugins:
+  - "@aide-ide/plugin-discover"
+  - "@aide-ide/plugin-build"
+  - "@aide-ide/plugin-evaluate"
+  - "@aide-ide/plugin-harden"
+  - "@aide-ide/plugin-deploy"
+  - "@aide-ide/plugin-operate"
