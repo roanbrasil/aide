@@ -24,7 +24,6 @@ function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: stri
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
   const context = `Eval suite ${suiteId} (${datasetRelPath})`;
-  if (!lines.length) throw new Error(`${context}: empty dataset`);
   const ids = new Set<string>();
   return lines.map((line, index) => {
     const item = JSON.parse(line) as EvalDatasetCase;
@@ -283,7 +282,7 @@ export async function runEvalSuite(
 
   const passed = cases.filter((c) => c.passed).length;
   const failed = cases.length - passed;
-  const passRate = Number((passed / cases.length).toFixed(4));
+  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 1;
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {

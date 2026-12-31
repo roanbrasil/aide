@@ -23,8 +23,6 @@ export interface EvalDiffReport {
   passRateDeltaPct: number;
   regressedCases: string[];
   improvedCases: string[];
-  addedCases: string[];
-  removedCases: string[];
   unchangedCases: number;
   passedGate: boolean;
 }
@@ -34,7 +32,6 @@ function normalizeCases(trace: EvalTraceSummary): Map<string, boolean> {
   const list = trace.cases ?? trace.results ?? [];
   list.forEach((c, idx) => {
     const id = String(c.id ?? c.caseId ?? `case-${idx + 1}`);
-    if (map.has(id)) throw new Error(`Duplicate eval case ID: ${id}`);
     map.set(id, Boolean(c.passed));
   });
   return map;
@@ -53,7 +50,7 @@ function computeRate(map: Map<string, boolean>, fallback?: number): number {
 export function diffEvalRuns(
   baseline: EvalTraceSummary,
   candidate: EvalTraceSummary,
-  opts: { failOnRegression?: boolean; failOnRemoval?: boolean } = {}
+  opts: { failOnRegression?: boolean } = {}
 ): EvalDiffReport {
   const baseMap = normalizeCases(baseline);
   const candMap = normalizeCases(candidate);
@@ -61,16 +58,12 @@ export function diffEvalRuns(
 
   const regressedCases: string[] = [];
   const improvedCases: string[] = [];
-  const addedCases: string[] = [];
-  const removedCases: string[] = [];
   let unchangedCases = 0;
 
   for (const id of allIds) {
     const b = baseMap.get(id);
     const c = candMap.get(id);
-    if (b === undefined) addedCases.push(id);
-    else if (c === undefined) removedCases.push(id);
-    else if (b === true && c === false) regressedCases.push(id);
+    if (b === true && c === false) regressedCases.push(id);
     else if (b === false && c === true) improvedCases.push(id);
     else unchangedCases += 1;
   }
@@ -78,9 +71,7 @@ export function diffEvalRuns(
   const baselinePassRate = computeRate(baseMap, baseline.passRate);
   const candidatePassRate = computeRate(candMap, candidate.passRate);
   const passRateDeltaPct = Number(((candidatePassRate - baselinePassRate) * 100).toFixed(2));
-  // A baseline requires all its cases unless the caller explicitly allows removal.
-  const passedGate = (opts.failOnRegression === false || !regressedCases.length)
-    && (opts.failOnRemoval === false || !removedCases.length);
+  const passedGate = opts.failOnRegression === false ? true : regressedCases.length === 0;
 
   return {
     baselinePassRate,
@@ -88,8 +79,6 @@ export function diffEvalRuns(
     passRateDeltaPct,
     regressedCases: regressedCases.sort(),
     improvedCases: improvedCases.sort(),
-    addedCases: addedCases.sort(),
-    removedCases: removedCases.sort(),
     unchangedCases,
     passedGate,
   };

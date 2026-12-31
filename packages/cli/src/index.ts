@@ -696,8 +696,6 @@ async function main(): Promise<void> {
       console.log(
         `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) — ${diff.passedGate ? "PASS" : "REGRESSION"}`
       );
-      if (diff.removedCases.length) console.log(`  Removed: ${diff.removedCases.join(", ")}`);
-      if (diff.addedCases.length) console.log(`  Added: ${diff.addedCases.join(", ")}`);
       if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
       if (diff.improvedCases.length) console.log(`  Improved:  ${diff.improvedCases.join(", ")}`);
     }
@@ -727,8 +725,6 @@ async function main(): Promise<void> {
         console.log(
           `Baseline Check (${resolvedSuite}): ${diff.passedGate ? "PASS" : "REGRESSION"} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%)`
         );
-        if (diff.removedCases.length) console.log(`  Removed: ${diff.removedCases.join(", ")}`);
-        if (diff.addedCases.length) console.log(`  Added: ${diff.addedCases.join(", ")}`);
         if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
       }
       if (!diff.passedGate) process.exitCode = 1;
