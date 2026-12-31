@@ -269,11 +269,17 @@ export async function runProjectCommand(ctx: CommandContext): Promise<unknown> {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(
-        `Security Scan: ${res.passed ? "PASSED" : "FAILED"} (${res.scannedFiles} files, ${res.findings.length} finding(s), ${res.suppressions.length} suppressed, debt: ${res.techDebtMinutes}m)`
+        `Security Scan: ${res.passed ? "PASSED" : "FAILED"} (${res.scannedFiles} files, ${res.findings.length} finding(s), ${res.suppressions.length} suppressed, ${res.unanalyzedFiles.length} unanalyzed, debt: ${res.techDebtMinutes}m)`
       );
       for (const f of res.findings) {
         console.log(`  ${f.file}:${f.line}:${f.column} [${f.severity.toUpperCase()}] (${f.ruleId} · ${f.owasp}) ${f.message}`);
         console.log(`    Fix: ${f.fixSuggestion}`);
+      }
+      for (const u of res.unanalyzedFiles) {
+        console.log(`  ${u.file} [UNANALYZED:${u.kind}] ${u.reason}`);
+      }
+      if (res.unanalyzedFiles.some((u) => u.kind === "missing_interpreter")) {
+        console.log(`  Hint: Install Python 3 or set AIDE_PYTHON=/path/to/python3 so AST security checks can run.`);
       }
     }
     if (!res.passed) process.exitCode = 1;

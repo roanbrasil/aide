@@ -46,10 +46,17 @@ export interface SecuritySuppression {
   reason: string;
 }
 
+export interface UnanalyzedFile {
+  file: string;
+  kind: "missing_interpreter" | "timeout" | "syntax_error" | "execution_error";
+  reason: string;
+}
+
 export interface SecurityScanResult {
   passed: boolean;
   failOn: SecuritySeverity;
   scannedFiles: number;
+  unanalyzedFiles: UnanalyzedFile[];
   durationMs: number;
   findings: SecurityFinding[];
   suppressions: SecuritySuppression[];
@@ -180,8 +187,8 @@ src = sys.stdin.read()
 findings = []
 try:
     tree = ast.parse(src)
-except SyntaxError:
-    print("[]")
+except SyntaxError as exc:
+    print(json.dumps({"error": "syntax_error", "message": f"SyntaxError at line {exc.lineno}: {exc.msg}"}))
     sys.exit(0)
 
 UNTRUSTED = ("user", "input", "tool", "query", "request", "payload", "output")
@@ -260,17 +267,62 @@ function collectFiles(rootDir: string, rel = ""): string[] {
   return results;
 }
 
-function scanPythonAst(source: string): Array<{ ruleId: string; line: number; col: number; message: string }> {
+type PythonAstOutcome =
+  | { ok: true; findings: Array<{ ruleId: string; line: number; col: number; message: string }> }
+  | { ok: false; kind: UnanalyzedFile["kind"]; reason: string };
+
+function scanPythonAst(
+  source: string,
+  pythonCmd = process.env.AIDE_PYTHON || "python3",
+  timeoutMs = 5000
+): PythonAstOutcome {
   try {
-    const out = execFileSync("python3", ["-c", PYTHON_AST_SCRIPT], {
+    const out = execFileSync(pythonCmd, ["-c", PYTHON_AST_SCRIPT], {
       input: source,
       encoding: "utf8",
-      timeout: 5000,
-      stdio: ["pipe", "pipe", "ignore"],
+      timeout: timeoutMs,
+      stdio: ["pipe", "pipe", "pipe"],
     });
-    return JSON.parse(out) as Array<{ ruleId: string; line: number; col: number; message: string }>;
-  } catch {
-    return [];
+    const parsed = JSON.parse(out) as
+      | Array<{ ruleId: string; line: number; col: number; message: string }>
+      | { error?: string; message?: string };
+    if (Array.isArray(parsed)) {
+      return { ok: true, findings: parsed };
+    }
+    return {
+      ok: false,
+      kind: parsed?.error === "syntax_error" ? "syntax_error" : "execution_error",
+      reason: parsed?.message || "Python AST analysis returned an error",
+    };
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { killed?: boolean; signal?: string; stderr?: string };
+    if (e.code === "ENOENT") {
+      return {
+        ok: false,
+        kind: "missing_interpreter",
+        reason: `Python interpreter "${pythonCmd}" not found on PATH (set AIDE_PYTHON or install Python 3)`,
+      };
+    }
+    if (e.code === "ETIMEDOUT" || e.killed || e.signal === "SIGTERM") {
+      return {
+        ok: false,
+        kind: "timeout",
+        reason: `Python AST analysis timed out after ${timeoutMs}ms`,
+      };
+    }
+    const stderr = typeof e.stderr === "string" ? e.stderr.trim() : "";
+    if (/SyntaxError/i.test(stderr)) {
+      return {
+        ok: false,
+        kind: "syntax_error",
+        reason: stderr.split(/\r?\n/).slice(-1)[0] || "Python syntax error",
+      };
+    }
+    return {
+      ok: false,
+      kind: "execution_error",
+      reason: stderr || e.message || "Python AST analysis failed",
+    };
   }
 }
 
@@ -317,13 +369,15 @@ function makeFinding(ruleId: string, file: string, line: number, column: number,
  */
 export function runSecurityScan(
   project: LoadedAideProject,
-  options: { failOn?: SecuritySeverity } = {}
+  options: { failOn?: SecuritySeverity; pythonCommand?: string; pythonTimeoutMs?: number } = {}
 ): SecurityScanResult {
   const started = Date.now();
   const failOn = options.failOn ?? "high";
   const files = collectFiles(project.rootDir);
   const findings: SecurityFinding[] = [];
   const suppressions: SecuritySuppression[] = [];
+  const unanalyzedFiles: UnanalyzedFile[] = [];
+  let scannedFiles = 0;
 
   const pushWithSuppression = (
     rawLines: string[],
@@ -365,10 +419,18 @@ export function runSecurityScan(
       }
     });
 
+    let fileFullyAnalyzed = true;
+
     // 2. Python AST scan
     if (ext === ".py") {
-      for (const hit of scanPythonAst(content)) {
-        pushWithSuppression(rawLines, hit.ruleId, rel, hit.line, hit.col, hit.message);
+      const pyRes = scanPythonAst(content, options.pythonCommand, options.pythonTimeoutMs);
+      if (!pyRes.ok) {
+        unanalyzedFiles.push({ file: rel, kind: pyRes.kind, reason: pyRes.reason });
+        fileFullyAnalyzed = false;
+      } else {
+        for (const hit of pyRes.findings) {
+          pushWithSuppression(rawLines, hit.ruleId, rel, hit.line, hit.col, hit.message);
+        }
       }
     }
 
@@ -379,8 +441,14 @@ export function runSecurityScan(
         (nb.cells ?? []).forEach((cell, cIdx) => {
           if (cell.cell_type !== "code") return;
           const src = Array.isArray(cell.source) ? cell.source.join("") : cell.source ?? "";
-          for (const hit of scanPythonAst(src)) {
-            pushWithSuppression(src.split(/\r?\n/), hit.ruleId, `${rel}#cell${cIdx + 1}`, hit.line, hit.col, hit.message);
+          const pyRes = scanPythonAst(src, options.pythonCommand, options.pythonTimeoutMs);
+          if (!pyRes.ok) {
+            unanalyzedFiles.push({ file: `${rel}#cell${cIdx + 1}`, kind: pyRes.kind, reason: pyRes.reason });
+            fileFullyAnalyzed = false;
+          } else {
+            for (const hit of pyRes.findings) {
+              pushWithSuppression(src.split(/\r?\n/), hit.ruleId, `${rel}#cell${cIdx + 1}`, hit.line, hit.col, hit.message);
+            }
           }
         });
       } catch {
@@ -420,6 +488,9 @@ export function runSecurityScan(
         }
       });
     }
+    if (fileFullyAnalyzed) {
+      scannedFiles++;
+    }
   }
 
   const summaryBySeverity: Record<SecuritySeverity, number> = {
@@ -441,9 +512,11 @@ export function runSecurityScan(
   const blockingCount = findings.filter((f) => SEVERITY_RANK[f.severity] >= thresholdRank).length;
 
   return {
-    passed: blockingCount === 0,
+    // Fail closed if any Python file/cell could not be analyzed (#327).
+    passed: blockingCount === 0 && unanalyzedFiles.length === 0,
     failOn,
-    scannedFiles: files.length,
+    scannedFiles,
+    unanalyzedFiles,
     durationMs: Date.now() - started,
     findings,
     suppressions,

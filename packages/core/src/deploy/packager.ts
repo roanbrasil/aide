@@ -38,8 +38,84 @@ export function loadDeployApprovals(rootDir: string): DeployApproval[] {
   }
 }
 
+const BUNDLE_TOP_DIRS = ["agents", "contracts", "policies", "prompts", "datasets", "wheels"];
+const BUNDLE_DEP_FILES = ["aide.yaml", "requirements.txt", "pyproject.toml", "package.json", "package-lock.json"];
+
 /**
- * Records a human release approval for a deploy target bound to the current commit SHA.
+ * Returns modified or untracked files that affect the release bundle (ignoring `.aide/` and build caches).
+ */
+export function collectDirtyBundleFiles(rootDir: string): string[] {
+  try {
+    const out = execFileSync("git", ["--no-pager", "status", "--porcelain=v1", "-uall", "--", "."], {
+      cwd: rootDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const dirty = new Set<string>();
+    for (const rawLine of out.split(/\r?\n/)) {
+      if (rawLine.length < 4) continue;
+      let file = rawLine.slice(3).trim();
+      const arrow = file.indexOf(" -> ");
+      if (arrow !== -1) file = file.slice(arrow + 4);
+      file = file.replace(/^"|"$/g, "").replace(/\\/g, "/");
+      if (
+        !file ||
+        file.startsWith(".aide/") ||
+        file === ".aide" ||
+        file.startsWith("deploy/bundles/") ||
+        file.includes("/node_modules/") ||
+        file.startsWith("node_modules/") ||
+        file.includes("/__pycache__/") ||
+        file.startsWith("__pycache__/")
+      ) {
+        continue;
+      }
+      dirty.add(file);
+    }
+    return [...dirty].sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Computes a deterministic SHA-256 content digest across bundle-relevant files.
+ * Used to bind human release approvals when the project is outside Git (#324).
+ */
+export function computeProjectContentDigest(rootDir: string): string {
+  const hash = crypto.createHash("sha256");
+  const relFiles: string[] = [];
+  const walk = (absDir: string, relPrefix: string): void => {
+    if (!fs.existsSync(absDir)) return;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "__pycache__" || entry.name === "bundles") {
+        continue;
+      }
+      const childAbs = path.join(absDir, entry.name);
+      const childRel = `${relPrefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(childAbs, childRel);
+      else if (entry.isFile()) relFiles.push(childRel);
+    }
+  };
+  for (const f of BUNDLE_DEP_FILES) {
+    if (fs.existsSync(path.join(rootDir, f))) relFiles.push(f);
+  }
+  for (const d of BUNDLE_TOP_DIRS) {
+    walk(path.join(rootDir, d), d);
+  }
+  relFiles.sort();
+  for (const rel of relFiles) {
+    hash.update(rel);
+    hash.update("\0");
+    hash.update(fs.readFileSync(path.join(rootDir, rel)));
+    hash.update("\0");
+  }
+  return `sha256:${hash.digest("hex")}`;
+}
+
+/**
+ * Records a human release approval for a deploy target bound to the current commit SHA
+ * (or a SHA-256 content digest when outside Git).
  */
 export function recordDeployApproval(
   project: LoadedAideProject,
@@ -55,7 +131,7 @@ export function recordDeployApproval(
   if (!cleanApprover) {
     throw new Error("Approver identity is required (use --by <name-or-email>).");
   }
-  const commitSha = resolveProjectCommitSha(project.rootDir) ?? "no-git";
+  const commitSha = resolveProjectCommitSha(project.rootDir) ?? computeProjectContentDigest(project.rootDir);
   const approval: DeployApproval = {
     targetId,
     approver: cleanApprover,
@@ -81,7 +157,7 @@ export function findValidDeployApproval(
   commitSha: string | null
 ): DeployApproval | undefined {
   const approvals = loadDeployApprovals(rootDir);
-  const expectedSha = commitSha ?? "no-git";
+  const expectedSha = commitSha ?? computeProjectContentDigest(rootDir);
   for (let i = approvals.length - 1; i >= 0; i--) {
     const a = approvals[i];
     if (a.targetId === targetId && a.commitSha === expectedSha) {
@@ -153,17 +229,22 @@ export async function packDeployBundle(
     }
   }
 
-  // Gate 3: Human approval bound to targetId + current commit SHA
+  // Gate 3: Human approval bound to targetId + current commit SHA (or content digest outside Git)
+  // AND clean working tree for bundle-relevant files (#324).
+  const dirtyFiles = commitSha ? collectDirtyBundleFiles(project.rootDir) : [];
   let approval: DeployApproval | undefined;
   if (target.gates?.requireHumanApproval === true) {
     approval = findValidDeployApproval(project.rootDir, target.id, commitSha);
-    const shaLabel = commitSha ? commitSha.slice(0, 12) : "no-git";
+    const shaLabel = commitSha ? commitSha.slice(0, 12) : computeProjectContentDigest(project.rootDir).slice(0, 19);
+    const dirtyBlocked = Boolean(approval && dirtyFiles.length > 0);
     gates.push({
       name: "human_approval",
-      passed: Boolean(approval),
-      detail: approval
-        ? `Approved by ${approval.approver} at ${approval.timestamp} for commit ${shaLabel}`
-        : `Missing human approval for target "${target.id}" at commit ${shaLabel} (run: aide deploy approve --target ${target.id} --by <name>)`,
+      passed: Boolean(approval) && !dirtyBlocked,
+      detail: dirtyBlocked
+        ? `Working tree differs from approved commit ${shaLabel}: ${dirtyFiles.slice(0, 10).join(", ")}${dirtyFiles.length > 10 ? ", ..." : ""}`
+        : approval
+        ? `Approved by ${approval.approver} at ${approval.timestamp} for ${commitSha ? "commit" : "digest"} ${shaLabel}`
+        : `Missing human approval for target "${target.id}" at ${commitSha ? "commit" : "digest"} ${shaLabel} (run: aide deploy approve --target ${target.id} --by <name>)`,
     });
   }
 
@@ -439,6 +520,8 @@ spec:
     approval: approval ?? undefined,
     forced,
     ...(forceReason ? { forceReason } : {}),
+    workingTreeDirty: dirtyFiles.length > 0,
+    ...(dirtyFiles.length > 0 ? { dirtyFiles } : {}),
     evalsSimulated: gates.some((g) => g.simulated),
     sbomComponents: sbomComponents.length,
     gates,
