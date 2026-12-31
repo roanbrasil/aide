@@ -264,6 +264,8 @@ export interface EvalRunResult {
   passRate: number;
   passThreshold: number;
   status: "passed" | "failed";
+  /** Why the run failed as a whole, when no single case explains it. */
+  statusReason?: string;
   totalLatencyMs: number;
   totalCostUsd: number;
   failuresByNode: Record<string, number>;

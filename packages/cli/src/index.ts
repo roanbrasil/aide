@@ -12,6 +12,7 @@ import {
   saveEvalBaseline,
   checkAgainstEvalBaseline,
   diffEvalRuns,
+  type EvalDiffReport,
   evalRunToJUnit,
   evalRunToSarif,
   evalRunToMarkdown,
@@ -523,6 +524,21 @@ Global flags:
 `);
 }
 
+function evalDiffLabel(diff: EvalDiffReport): string {
+  if (diff.passedGate) return "PASS";
+  return diff.regressedCases.length ? "REGRESSION" : "NOT COMPARABLE";
+}
+
+function printEvalDiffProblems(diff: EvalDiffReport): void {
+  if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+  if (diff.removedCases.length) console.log(`  Removed:   ${diff.removedCases.join(", ")}`);
+  if (diff.duplicateCaseIds.length) console.log(`  Duplicate: ${diff.duplicateCaseIds.join(", ")}`);
+  if (diff.addedCases.length) console.log(`  Added:     ${diff.addedCases.join(", ")}`);
+  if (!diff.passedGate && diff.removedCases.length) {
+    console.log("  Restore the removed cases, or use --allow-removed-cases if you removed them on purpose.");
+  }
+}
+
 async function main(): Promise<void> {
   const { positionals, flags, unknownFlags } = parseArgs(process.argv.slice(2));
   const [cmd, sub, arg3] = positionals;
@@ -668,6 +684,7 @@ async function main(): Promise<void> {
           res.passThreshold * 100
         )}%) — ${res.status.toUpperCase()}`
       );
+      if (res.statusReason) console.log(`  ! ${res.statusReason}`);
       if (res.simulated) console.log("SIMULATED (--simulate): the agent was not executed; outputs come from the dataset. Deploy gates reject this run.");
       console.log(`Latency: ${res.totalLatencyMs}ms | Est. Cost: $${res.totalCostUsd}`);
       for (const [node, count] of Object.entries(res.failuresByNode)) {
@@ -683,20 +700,20 @@ async function main(): Promise<void> {
     const runAId = arg3;
     const runBId = positionals[3];
     if (!runAId || !runBId) {
-      throw new Error("Usage: aide eval diff <runA> <runB> [--json] [--markdown]");
+      throw new Error("Usage: aide eval diff <runA> <runB> [--json] [--markdown] [--allow-removed-cases]");
     }
     const base = loadEvalRunById(projectDir, runAId);
     const cand = loadEvalRunById(projectDir, runBId);
-    const diff = diffEvalRuns(base, cand, { failOnRegression: true });
+    const diff = diffEvalRuns(base, cand, { failOnRegression: true, allowRemovedCases: flags["allow-removed-cases"] === true });
     if (flags.markdown === true || flags.format === "markdown") {
       console.log(evalRunToMarkdown(cand, diff));
     } else if (asJson) {
       console.log(JSON.stringify(diff, null, 2));
     } else {
       console.log(
-        `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) — ${diff.passedGate ? "PASS" : "REGRESSION"}`
+        `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) — ${evalDiffLabel(diff)}`
       );
-      if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+      printEvalDiffProblems(diff);
       if (diff.improvedCases.length) console.log(`  Improved:  ${diff.improvedCases.join(", ")}`);
     }
     if (!diff.passedGate) process.exitCode = 1;
@@ -716,21 +733,21 @@ async function main(): Promise<void> {
       return;
     }
     if (action === "check") {
-      const { baselinePath, diff } = checkAgainstEvalBaseline(projectDir, resolvedSuite, run);
+      const { baselinePath, diff } = checkAgainstEvalBaseline(projectDir, resolvedSuite, run, { allowRemovedCases: flags["allow-removed-cases"] === true });
       if (flags.format === "junit") console.log(evalRunToJUnit(run, diff));
       else if (flags.format === "sarif") console.log(JSON.stringify(evalRunToSarif(run, diff), null, 2));
       else if (flags.format === "markdown" || flags.markdown === true) console.log(evalRunToMarkdown(run, diff));
       else if (asJson) console.log(JSON.stringify({ baselinePath, ...diff }, null, 2));
       else {
         console.log(
-          `Baseline Check (${resolvedSuite}): ${diff.passedGate ? "PASS" : "REGRESSION"} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%)`
+          `Baseline Check (${resolvedSuite}): ${evalDiffLabel(diff)} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%)`
         );
-        if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+        printEvalDiffProblems(diff);
       }
       if (!diff.passedGate) process.exitCode = 1;
       return;
     }
-    throw new Error("Usage: aide eval baseline <save|check> [--suite <id>] [--run <runId>] [--format junit|sarif|markdown]");
+    throw new Error("Usage: aide eval baseline <save|check> [--suite <id>] [--run <runId>] [--format junit|sarif|markdown] [--allow-removed-cases]");
   }
 
   if (cmd === "eval" && sub === "report") {

@@ -272,7 +272,7 @@ export async function runEvalSuite(
 
   const passed = cases.filter((c) => c.passed).length;
   const failed = cases.length - passed;
-  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 1;
+  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 0;
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
@@ -287,7 +287,9 @@ export async function runEvalSuite(
     failed,
     passRate,
     passThreshold,
-    status: passRate >= passThreshold ? "passed" : "failed",
+    // A suite without cases checked nothing, so it fails even with a threshold of 0.
+    status: cases.length > 0 && passRate >= passThreshold ? "passed" : "failed",
+    ...(cases.length === 0 ? { statusReason: `The dataset ${suite.dataset} has no cases. Add at least one case.` } : {}),
     totalLatencyMs,
     totalCostUsd: Number(totalCostUsd.toFixed(5)),
     failuresByNode,

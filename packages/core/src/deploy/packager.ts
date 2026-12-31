@@ -142,11 +142,11 @@ export async function packDeployBundle(
       gates.push({
         name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
         // A simulated run never executed the agent, so it cannot release anything.
-        passed: !evalRes.simulated && evalRes.passRate >= minRate,
+        passed: !evalRes.simulated && evalRes.total > 0 && evalRes.passRate >= minRate,
         simulated: evalRes.simulated,
         detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
           evalRes.passRate * 100
-        )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}`,
+        )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}${evalRes.statusReason ? ` — ${evalRes.statusReason}` : ""}`,
       });
     }
   }

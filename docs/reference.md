@@ -14,9 +14,9 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide deploy approve --target <id> --by <name>` | — | Record human release approval bound to current Git commit SHA |
 | `aide deploy pack [--target <id>] [--force --force-reason <text>]` | `POST /api/deploy/pack` | Enforce gates and build hardened air-gap bundle (`app/`, Dockerfile, Helm/Terraform/binary, CycloneDX SBOM, checksums, optional Ed25519 signature) |
 | `aide deploy verify --bundle <dir> [--public-key <pem>]` | — | Verify bundle SHA-256 checksums, SBOM/manifest presence, and Ed25519 signature |
-| `aide eval run [--suite <id>]` | `POST /api/evals/run` | Execute real agent eval suites (`json_contract`, scoped `node`/`field`, `tool_args`, `trajectory`, `semantic_similarity`) |
-| `aide eval diff <runA> <runB> [--markdown]` | — | Compare two eval runs and fail CI on case-level regressions |
-| `aide eval baseline <save|check> [--suite <id>] [--format junit\|sarif\|markdown]` | — | Save/enforce committed baselines in `evals/baselines/` |
+| `aide eval run [--suite <id>]` | `POST /api/evals/run` | Execute real agent eval suites (`json_contract`, scoped `node`/`field`, `tool_args`, `trajectory`, `semantic_similarity`). A suite with no cases fails and blocks a deploy |
+| `aide eval diff <runA> <runB> [--markdown] [--allow-removed-cases]` | — | Compare two eval runs and fail CI on case-level regressions, removed cases and repeated case IDs |
+| `aide eval baseline <save|check> [--suite <id>] [--format junit\|sarif\|markdown] [--allow-removed-cases]` | — | Save/enforce committed baselines in `evals/baselines/`. `check` fails when a baseline case is missing from the run; save the baseline again, or use `--allow-removed-cases`, if you removed it on purpose |
 | `aide eval report [--run <id>] [--format junit\|sarif\|markdown]` | — | Export eval run reports with Wilson 95% confidence intervals |
 | `aide flow approve <approvalId> --by <name> [--decision approve\|reject]` | — | Decide a pending flow human-approval gate before `aide flow resume` |
 | `aide hooks trigger <event> [--payload '<json>'] [--dry-run]` | — | Evaluate `when:` filters, deduplicate tickets, run real `aide.run_evals`, and queue offline outbox |
