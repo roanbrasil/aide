@@ -680,3 +680,84 @@ export function createBpmnTemplateXml(
     'xmlns:aide="urn:aide:bpmn:v1"'
   );
 }
+
+function mermaidLabel(raw: string): string {
+  return String(raw ?? "")
+    .replace(/"/g, "'")
+    .replace(/\r?\n/g, " ")
+    .trim();
+}
+
+/**
+ * Converts a BPMN 2.0 XML diagram into a GitHub/MkDocs-ready Mermaid `flowchart LR` snippet.
+ * Preserves `adHocSubProcess` boundaries as subgraphs and `exclusiveGateway` diamonds.
+ */
+export function bpmnXmlToMermaid(xml: string): string {
+  const lines: string[] = ["flowchart LR"];
+  const innerIds = new Set<string>();
+  const subgraphs: Array<{ id: string; name: string; inner: Array<{ id: string; label: string }> }> = [];
+
+  const adHocRe = /<bpmn:adHocSubProcess\b([^>]*)>([\s\S]*?)<\/bpmn:adHocSubProcess>/gi;
+  let sg: RegExpExecArray | null;
+  while ((sg = adHocRe.exec(xml))) {
+    const sgAttrs = parseAttrs(sg[1]);
+    if (!sgAttrs.id) continue;
+    const items: Array<{ id: string; label: string }> = [];
+    const innerRe = /<bpmn:(serviceTask|userTask|task|scriptTask)\b([^>]*?)(?:\/>|>)/g;
+    let inn: RegExpExecArray | null;
+    while ((inn = innerRe.exec(sg[2]))) {
+      const a = parseAttrs(inn[2]);
+      if (!a.id) continue;
+      innerIds.add(a.id);
+      items.push({ id: safeId(a.id), label: mermaidLabel(a.name || a.id) });
+    }
+    subgraphs.push({
+      id: safeId(sgAttrs.id),
+      name: mermaidLabel(sgAttrs.name || sgAttrs.id),
+      inner: items,
+    });
+  }
+
+  const nodeRe =
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|exclusiveGateway|inclusiveGateway|intermediateThrowEvent)\b([^>]*?)(?:\/>|>)/g;
+  let m: RegExpExecArray | null;
+  while ((m = nodeRe.exec(xml))) {
+    const tag = m[1];
+    const attrs = parseAttrs(m[2]);
+    if (!attrs.id || innerIds.has(attrs.id)) continue;
+    const id = safeId(attrs.id);
+    const label = mermaidLabel(attrs.name || attrs.id);
+    const agentRef = attrs["aide:agentRef"] ? ` (${mermaidLabel(attrs["aide:agentRef"])})` : "";
+    if (tag === "startEvent" || tag === "endEvent" || tag === "intermediateThrowEvent") {
+      lines.push(`  ${id}(("${label}"))`);
+    } else if (tag === "exclusiveGateway" || tag === "inclusiveGateway") {
+      lines.push(`  ${id}{"${label}"}`);
+    } else if (tag === "userTask") {
+      lines.push(`  ${id}[/"${label} (HITL)"/]`);
+    } else {
+      lines.push(`  ${id}["${label}${agentRef}"]`);
+    }
+  }
+
+  for (const s of subgraphs) {
+    lines.push(`  subgraph ${s.id}["${s.name} (~)"]`);
+    if (s.inner.length === 0) {
+      lines.push(`    ${s.id}_empty["(no tools)"]`);
+    } else {
+      for (const item of s.inner) lines.push(`    ${item.id}["${item.label}"]`);
+    }
+    lines.push(`  end`);
+  }
+
+  const edgeRe = /<bpmn:sequenceFlow\b([^>]*?)(?:\/>|>)/g;
+  while ((m = edgeRe.exec(xml))) {
+    const attrs = parseAttrs(m[1]);
+    if (!attrs.sourceRef || !attrs.targetRef) continue;
+    const s = safeId(attrs.sourceRef);
+    const t = safeId(attrs.targetRef);
+    const lbl = mermaidLabel(attrs.name ?? "");
+    lines.push(lbl ? `  ${s} -->|"${lbl}"| ${t}` : `  ${s} --> ${t}`);
+  }
+
+  return `${lines.join("\n")}\n`;
+}

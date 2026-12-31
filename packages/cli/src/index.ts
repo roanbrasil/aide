@@ -391,6 +391,7 @@ import {
   flowToBpmnXml,
   agentGraphToBpmnXml,
   bpmnXmlToFlow,
+  bpmnXmlToMermaid,
   lintBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
@@ -1295,7 +1296,25 @@ async function main(): Promise<void> {
       else console.log(`Created BPMN template "${tpl}" -> ${outRel} (agent=${agentId})`);
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|templates|new <tpl>> [--out <path>]");
+    if (sub === "mermaid") {
+      if (!arg3) throw new Error("Usage: aide bpmn mermaid <file.bpmn> [--out <diagram.mmd>]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const mmd = bpmnXmlToMermaid(xml);
+      if (typeof flags.out === "string") {
+        const outAbs = path.resolve(projectDir, flags.out);
+        fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+        fs.writeFileSync(outAbs, mmd, "utf8");
+        if (asJson) console.log(JSON.stringify({ out: flags.out, bytes: mmd.length }, null, 2));
+        else console.log(`Exported Mermaid diagram -> ${flags.out}`);
+      } else if (asJson) {
+        console.log(JSON.stringify({ mermaid: mmd }, null, 2));
+      } else {
+        process.stdout.write(mmd);
+      }
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|lint <file.bpmn>|mermaid <file.bpmn>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {

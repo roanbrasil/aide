@@ -261,6 +261,54 @@ window.loadProcess = async (path, agents, close, models) => {
       }
     };
   }
+  if ($("export-mermaid")) {
+    $("export-mermaid").onclick = async () => {
+      try {
+        const { xml } = await modeler.saveXML({ format: true });
+        const res = await api("/api/bpmn/convert", { mode: "mermaid", xml });
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(res.mermaid);
+          status("Copied Mermaid flowchart to clipboard.");
+        } else {
+          status(res.mermaid);
+        }
+      } catch (error) {
+        status("Mermaid export failed: " + error.message);
+      }
+    };
+  }
+  if ($("template-select")) {
+    api("/api/bpmn/templates")
+      .then((res) => {
+        for (const t of res.templates ?? []) {
+          $("template-select").append(new Option(t.name, t.id));
+        }
+      })
+      .catch(() => {});
+    $("template-select").onchange = async () => {
+      const id = $("template-select").value;
+      $("template-select").value = "";
+      if (!id || busy) return;
+      if (changed && !window.confirm("Replace current unsaved diagram with template?")) {
+        return;
+      }
+      try {
+        const res = await api("/api/bpmn/convert", {
+          mode: "template",
+          id,
+          agentId: agents[0] || "primary-agent",
+        });
+        await modeler.importXML(res.xml);
+        changed = true;
+        version++;
+        canvas.zoom("fit-viewport", "auto");
+        runLint();
+        status(`Loaded template "${id}". Save BPMN to persist.`);
+      } catch (error) {
+        status("Template load failed: " + error.message);
+      }
+    };
+  }
   if ($("export-flow")) {
     $("export-flow").onclick = async () => {
       if (busy) return;
