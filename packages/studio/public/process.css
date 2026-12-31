@@ -338,3 +338,34 @@ main.testing {
   width: 100%;
   text-align: left;
 }
+.process-sim-active .djs-visual > :first-child {
+  stroke: #38bdf8 !important;
+  stroke-width: 4px !important;
+  fill: #e0f2fe !important;
+}
+.process-sim-visited .djs-visual > :first-child {
+  stroke: #0d9488 !important;
+  stroke-width: 2.5px !important;
+  fill: #ccfbf1 !important;
+}
+#sim-log {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #c2cbdc;
+  max-height: 180px;
+  overflow: auto;
+}
+.lint-fix-btn {
+  margin-top: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid #2dd4bf;
+  background: #0f2a2a;
+  color: #5eead4;
+  cursor: pointer;
+}
+.lint-fix-btn:hover {
+  background: #134e4a;
+}

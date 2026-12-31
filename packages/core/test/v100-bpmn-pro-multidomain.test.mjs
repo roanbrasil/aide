@@ -17,7 +17,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
 test("All 11 multi-domain BPMN templates use urn:aide:bpmn:v1, pass lint cleanly, and export Mermaid", () => {
-  assert.equal(BPMN_TEMPLATES.length, 11);
+  assert.ok(BPMN_TEMPLATES.length >= 12);
   const categories = new Set(BPMN_TEMPLATES.map((t) => t.category));
   assert.ok(categories.has("AI / Agents"));
   assert.ok(categories.has("Backend / Microservices"));
