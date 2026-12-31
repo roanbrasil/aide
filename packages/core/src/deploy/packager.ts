@@ -138,14 +138,16 @@ export async function packDeployBundle(
     for (const suite of project.evals) {
       const evalRes = await runEvalSuite(project, suite.id);
       evalRunIds.push(evalRes.runId);
-      const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
+      const minRate = Math.max(evalRes.passThreshold, target.gates?.minEvalPassRate ?? 0);
+      const rawRate = evalRes.total > 0 ? evalRes.passed / evalRes.total : 0;
       gates.push({
         name: project.evals.length > 1 ? `evals:${suite.id}` : "evals",
         // A simulated run never executed the agent, so it cannot release anything.
-        passed: !evalRes.simulated && evalRes.total > 0 && evalRes.passRate >= minRate,
+        // Enforce the stricter of suite & deploy thresholds using raw unrounded counts (#329).
+        passed: !evalRes.simulated && evalRes.total > 0 && rawRate >= minRate,
         simulated: evalRes.simulated,
         detail: `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
-          evalRes.passRate * 100
+          rawRate * 100
         )}%, required >= ${Math.round(minRate * 100)}%)${evalRes.simulated ? " — SIMULATED, the agent was not executed" : ""}${evalRes.statusReason ? ` — ${evalRes.statusReason}` : ""}`,
       });
     }
