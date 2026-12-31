@@ -1857,7 +1857,8 @@ async function main(): Promise<void> {
       });
       if (asJson) console.log(JSON.stringify(report, null, 2));
       else console.log(`Event Replay (${report.source} -> ${report.agentId}): ${report.passed}/${report.total} passed (${Math.round(report.passRate * 100)}%, avg ${report.avgLatencyMs}ms, policyViolations=${report.policyViolations})`);
-      if (report.failed > 0) process.exitCode = 1;
+      if (report.total === 0) console.error(`No events to replay in ${report.source}.`);
+      if (report.failed > 0 || report.total === 0) process.exitCode = 1;
       return;
     }
     throw new Error("Usage: aide events topics | publish <topic> '<json>' | tail <topic> | dispatch <topic> '<json>' [--contract <id>] | replay <topic-or-jsonl>");
