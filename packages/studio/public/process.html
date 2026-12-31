@@ -51,6 +51,85 @@
             ></label
           >
           <button id="convert" hidden>Convert to agent task</button>
+          <div id="ext-props" hidden>
+            <label id="endpoint-field" hidden
+              >HTTP / API endpoint<input
+                id="ext-endpoint"
+                placeholder="POST /orders/charge"
+            /></label>
+            <label id="method-field" hidden
+              >HTTP method<select id="ext-method">
+                <option value="">Default</option>
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+              </select></label
+            >
+            <label id="runtime-field" hidden
+              >Script runtime<select id="ext-runtime">
+                <option value="">Select…</option>
+                <option value="node">node</option>
+                <option value="python">python</option>
+                <option value="rust">rust</option>
+                <option value="bash">bash</option>
+              </select></label
+            >
+            <label id="command-field" hidden
+              >Command<input
+                id="ext-command"
+                placeholder="npm test"
+            /></label>
+            <label id="topic-field" hidden
+              >Event topic / queue<input
+                id="ext-topic"
+                placeholder="orders.created"
+            /></label>
+            <label id="event-type-field" hidden
+              >Event type<input
+                id="ext-event-type"
+                placeholder="OrderCreated.v1"
+            /></label>
+            <label id="dlq-field" hidden
+              >Dead-letter queue (DLQ)<input
+                id="ext-dlq"
+                placeholder="orders.dlq"
+            /></label>
+            <label id="approval-role-field" hidden
+              >Approval role<input
+                id="ext-approval-role"
+                placeholder="release-manager"
+            /></label>
+            <label id="pii-field" hidden
+              >PII policy<select id="ext-pii">
+                <option value="">Default</option>
+                <option value="strict">strict</option>
+                <option value="redact">redact</option>
+                <option value="allow">allow</option>
+              </select></label
+            >
+            <label id="retries-field" hidden
+              >Max retries<input
+                id="ext-retries"
+                type="number"
+                min="0"
+                max="10"
+                placeholder="3"
+            /></label>
+            <label id="timeout-field" hidden
+              >Timeout (ms)<input
+                id="ext-timeout"
+                type="number"
+                min="0"
+                placeholder="5000"
+            /></label>
+            <label id="schema-field" hidden
+              >Output schema path<input
+                id="ext-output-schema"
+                placeholder="schemas/output.json"
+            /></label>
+          </div>
         </section>
         <section>
           <h2>Process check <span id="lint-summary" class="lint-pill" hidden></span></h2>

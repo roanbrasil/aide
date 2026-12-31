@@ -14,6 +14,49 @@ const extension = {
       properties: [
         { name: "prompt", type: "String", isAttr: true },
         { name: "agentRef", type: "String", isAttr: true },
+        { name: "endpoint", type: "String", isAttr: true },
+        { name: "method", type: "String", isAttr: true },
+        { name: "timeoutMs", type: "String", isAttr: true },
+        { name: "maxRetries", type: "String", isAttr: true },
+        { name: "backoffMs", type: "String", isAttr: true },
+        { name: "fallbackRef", type: "String", isAttr: true },
+        { name: "piiPolicy", type: "String", isAttr: true },
+        { name: "inputSchema", type: "String", isAttr: true },
+        { name: "outputSchema", type: "String", isAttr: true },
+      ],
+    },
+    {
+      name: "ScriptBinding",
+      extends: ["bpmn:ScriptTask"],
+      properties: [
+        { name: "runtime", type: "String", isAttr: true },
+        { name: "command", type: "String", isAttr: true },
+        { name: "timeoutMs", type: "String", isAttr: true },
+        { name: "maxRetries", type: "String", isAttr: true },
+        { name: "piiPolicy", type: "String", isAttr: true },
+        { name: "outputSchema", type: "String", isAttr: true },
+      ],
+    },
+    {
+      name: "EventBinding",
+      extends: ["bpmn:SendTask", "bpmn:ReceiveTask"],
+      properties: [
+        { name: "topic", type: "String", isAttr: true },
+        { name: "eventType", type: "String", isAttr: true },
+        { name: "dlq", type: "String", isAttr: true },
+        { name: "correlationKey", type: "String", isAttr: true },
+        { name: "maxRetries", type: "String", isAttr: true },
+        { name: "backoffMs", type: "String", isAttr: true },
+      ],
+    },
+    {
+      name: "GovernanceBinding",
+      extends: ["bpmn:UserTask", "bpmn:CallActivity"],
+      properties: [
+        { name: "approvalRole", type: "String", isAttr: true },
+        { name: "slaMs", type: "String", isAttr: true },
+        { name: "piiPolicy", type: "String", isAttr: true },
+        { name: "outputSchema", type: "String", isAttr: true },
       ],
     },
   ],
@@ -227,6 +270,32 @@ window.loadProcess = async (path, agents, close, models) => {
     $("agent").value = $("agent").disabled
       ? ""
       : (selected.businessObject.get("aide:agentRef") ?? "");
+
+    const isSvc = type === "bpmn:ServiceTask";
+    const isScript = type === "bpmn:ScriptTask";
+    const isMsg = type === "bpmn:SendTask" || type === "bpmn:ReceiveTask";
+    const isUser = type === "bpmn:UserTask";
+    const isCall = type === "bpmn:CallActivity";
+    const showAny = isSvc || isScript || isMsg || isUser || isCall;
+    if ($("ext-props")) $("ext-props").hidden = !showAny;
+    const setField = (wrapId, inputId, visible, attr) => {
+      const wrap = $(wrapId);
+      const input = $(inputId);
+      if (wrap) wrap.hidden = !visible;
+      if (input) input.value = visible && selected ? (selected.businessObject.get(attr) ?? "") : "";
+    };
+    setField("endpoint-field", "ext-endpoint", isSvc, "aide:endpoint");
+    setField("method-field", "ext-method", isSvc, "aide:method");
+    setField("runtime-field", "ext-runtime", isScript, "aide:runtime");
+    setField("command-field", "ext-command", isScript, "aide:command");
+    setField("topic-field", "ext-topic", isMsg, "aide:topic");
+    setField("event-type-field", "ext-event-type", isMsg, "aide:eventType");
+    setField("dlq-field", "ext-dlq", isMsg, "aide:dlq");
+    setField("approval-role-field", "ext-approval-role", isUser, "aide:approvalRole");
+    setField("pii-field", "ext-pii", isSvc || isScript || isUser || isCall, "aide:piiPolicy");
+    setField("retries-field", "ext-retries", isSvc || isScript || isMsg, "aide:maxRetries");
+    setField("timeout-field", "ext-timeout", isSvc || isScript, "aide:timeoutMs");
+    setField("schema-field", "ext-output-schema", isSvc || isScript || isCall, "aide:outputSchema");
   }
   modeler.on("selection.changed", ({ newSelection }) =>
     inspect(newSelection.length === 1 ? newSelection[0] : null),
@@ -262,6 +331,29 @@ window.loadProcess = async (path, agents, close, models) => {
       "aide:agentRef": $("agent").value || undefined,
       ...($("agent").value ? { "aide:prompt": undefined } : {}),
     });
+  const extBindings = [
+    ["ext-endpoint", "aide:endpoint"],
+    ["ext-method", "aide:method"],
+    ["ext-runtime", "aide:runtime"],
+    ["ext-command", "aide:command"],
+    ["ext-topic", "aide:topic"],
+    ["ext-event-type", "aide:eventType"],
+    ["ext-dlq", "aide:dlq"],
+    ["ext-approval-role", "aide:approvalRole"],
+    ["ext-pii", "aide:piiPolicy"],
+    ["ext-retries", "aide:maxRetries"],
+    ["ext-timeout", "aide:timeoutMs"],
+    ["ext-output-schema", "aide:outputSchema"],
+  ];
+  for (const [elId, attr] of extBindings) {
+    const el = $(elId);
+    if (!el) continue;
+    el.onchange = () => {
+      if (!selected) return;
+      const val = el.value.trim();
+      modeling.updateProperties(selected, { [attr]: val || undefined });
+    };
+  }
   $("preview").disabled = false;
   if ($("export-svg")) {
     $("export-svg").onclick = async () => {
@@ -299,8 +391,15 @@ window.loadProcess = async (path, agents, close, models) => {
   if ($("template-select")) {
     api("/api/bpmn/templates")
       .then((res) => {
+        const groups = new Map();
         for (const t of res.templates ?? []) {
-          $("template-select").append(new Option(t.name, t.id));
+          const cat = t.category || "General";
+          if (!groups.has(cat)) {
+            const og = h("optgroup", { label: cat });
+            groups.set(cat, og);
+            $("template-select").append(og);
+          }
+          groups.get(cat).append(new Option(t.name, t.id));
         }
       })
       .catch(() => {});

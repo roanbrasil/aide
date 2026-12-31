@@ -6,8 +6,18 @@ const SUPPORTED_NODE_TYPES = new Set([
   "EndEvent",
   "ServiceTask",
   "UserTask",
+  "ScriptTask",
+  "SendTask",
+  "ReceiveTask",
   "ExclusiveGateway",
+  "ParallelGateway",
+  "InclusiveGateway",
+  "IntermediateThrowEvent",
+  "IntermediateCatchEvent",
+  "BoundaryEvent",
+  "SubProcess",
   "AdHocSubProcess",
+  "CallActivity",
 ]);
 
 /**
@@ -53,7 +63,20 @@ export function lintProcessDefinitions(definitions, agents = []) {
     }
 
     if (
-      ["ServiceTask", "UserTask", "Task", "ExclusiveGateway", "AdHocSubProcess"].includes(type) &&
+      [
+        "ServiceTask",
+        "UserTask",
+        "Task",
+        "ScriptTask",
+        "SendTask",
+        "ReceiveTask",
+        "ExclusiveGateway",
+        "ParallelGateway",
+        "InclusiveGateway",
+        "AdHocSubProcess",
+        "SubProcess",
+        "CallActivity",
+      ].includes(type) &&
       !String(el.name ?? "").trim()
     ) {
       issues.push({
@@ -81,6 +104,7 @@ export function lintProcessDefinitions(definitions, agents = []) {
     if (type === "ServiceTask") {
       const agentRef = String(el.get?.("aide:agentRef") ?? "").trim();
       const prompt = String(el.get?.("aide:prompt") ?? "").trim();
+      const endpoint = String(el.get?.("aide:endpoint") ?? "").trim();
       if (agentRef && prompt) {
         issues.push({
           elementId: el.id,
@@ -88,12 +112,12 @@ export function lintProcessDefinitions(definitions, agents = []) {
           rule: "ambiguous-agent-binding",
           message: `"${el.name || el.id}" sets both aide:agentRef and aide:prompt; keep only one.`,
         });
-      } else if (!agentRef && !prompt) {
+      } else if (!agentRef && !prompt && !endpoint) {
         issues.push({
           elementId: el.id,
           severity: "error",
           rule: "unassigned-agent-task",
-          message: `Agent task "${el.name || el.id}" needs a project agent or model prompt.`,
+          message: `Agent task "${el.name || el.id}" needs a project agent, model prompt, or HTTP endpoint.`,
         });
       } else if (agentRef && agents.length > 0 && !agents.includes(agentRef)) {
         issues.push({
@@ -161,7 +185,17 @@ export function lintProcessDefinitions(definitions, agents = []) {
     if (n.type === "ServiceTask") serviceTasks++;
     if (n.type === "UserTask") userTasks++;
 
-    if (n.type !== "StartEvent" && n.incoming === 0) {
+    if (n.type === "BoundaryEvent") {
+      const attachedId = n.el.attachedToRef?.id ?? n.el.attachedToRef ?? "";
+      if (!attachedId || !nodes.has(attachedId)) {
+        issues.push({
+          elementId: n.el.id,
+          severity: "error",
+          rule: "unattached-boundary-event",
+          message: `BoundaryEvent "${n.el.name || n.el.id}" must attach to an existing task or subprocess.`,
+        });
+      }
+    } else if (n.type !== "StartEvent" && n.incoming === 0) {
       issues.push({
         elementId: n.el.id,
         severity: "error",
