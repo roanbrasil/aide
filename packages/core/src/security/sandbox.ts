@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
+// This is a command filter, not isolation. An allowed interpreter such as python3 or node can still
+// start other programs, read files and use the network. Run untrusted code in a container instead
+// (see container-sandbox.ts).
+
 export interface SandboxPolicy {
   allowedBinaries: string[];
   deniedBinaries?: string[];
@@ -17,6 +21,8 @@ export interface SandboxCheckResult {
 
 export interface SandboxExecResult {
   allowed: boolean;
+  /** The command runs directly on the host with the user's permissions. */
+  isolation: "none";
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -28,7 +34,7 @@ const DEFAULT_DENIED = ["rm", "sudo", "su", "mkfs", "dd", "shutdown", "reboot", 
 const SHELL_META_REGEX = /[;&|`$<>]/;
 
 /**
- * Evaluates a command array against a strict sandbox policy, blocking shell metacharacters
+ * Checks a command array against an allowlist, blocking shell metacharacters
  * and non-allowlisted binaries before spawning any process.
  */
 export function evaluateSandboxCommand(argv: string[], policy: SandboxPolicy): SandboxCheckResult {
@@ -37,12 +43,17 @@ export function evaluateSandboxCommand(argv: string[], policy: SandboxPolicy): S
   }
   const binary = path.basename(argv[0]);
   const args = argv.slice(1);
+  const hasPath = /[\\/]/.test(argv[0]);
   const denied = new Set([...DEFAULT_DENIED, ...(policy.deniedBinaries ?? [])]);
 
   if (denied.has(binary)) {
     return { allowed: false, binary, args, reason: `Binary "${binary}" is explicitly denied by sandbox policy` };
   }
-  if (!policy.allowedBinaries.includes(binary)) {
+  // Otherwise ./python3 inside an untrusted project would pass as python3.
+  if (hasPath && !policy.allowedBinaries.includes(argv[0])) {
+    return { allowed: false, binary, args, reason: `Path "${argv[0]}" is not in allowedBinaries; use the bare name or allow this exact path` };
+  }
+  if (!hasPath && !policy.allowedBinaries.includes(binary)) {
     return { allowed: false, binary, args, reason: `Binary "${binary}" is not in allowedBinaries` };
   }
   for (const arg of args) {
@@ -54,7 +65,7 @@ export function evaluateSandboxCommand(argv: string[], policy: SandboxPolicy): S
 }
 
 /**
- * Executes an allowlisted command directly (shell: false) inside `cwd` with timeout and output capping.
+ * Executes an allowlisted command directly on the host (shell: false) from `cwd` with timeout and output capping.
  */
 export function runSandboxedCommand(
   cwd: string,
@@ -63,7 +74,7 @@ export function runSandboxedCommand(
 ): SandboxExecResult {
   const check = evaluateSandboxCommand(argv, policy);
   if (!check.allowed) {
-    return { allowed: false, exitCode: null, stdout: "", stderr: "", durationMs: 0, reason: check.reason };
+    return { allowed: false, isolation: "none", exitCode: null, stdout: "", stderr: "", durationMs: 0, reason: check.reason };
   }
   const started = Date.now();
   const maxBytes = policy.maxOutputBytes ?? 32_768;
@@ -76,6 +87,7 @@ export function runSandboxedCommand(
   });
   return {
     allowed: true,
+    isolation: "none",
     exitCode: res.status,
     stdout: (res.stdout ?? "").slice(0, maxBytes),
     stderr: (res.stderr ?? "").slice(0, maxBytes),

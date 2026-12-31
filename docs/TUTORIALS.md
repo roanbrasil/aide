@@ -298,6 +298,7 @@ aide backup create --project examples/fastapi-squad
 # Sandbox, Health, Licenses, Secret Rotation, Environments, Webhook Sign & OpenAPI Tools
 aide health --project examples/fastapi-squad
 aide licenses --project .
+# This filters commands; it does not isolate them. An allowed interpreter can still start other programs.
 aide sandbox check node --version --allow node,python3
 aide env set prod --network closed --model qwen3:32b --project examples/fastapi-squad
 aide secret-audit record GITHUB_TOKEN --owner fde-team --max-age 90 --project examples/fastapi-squad
