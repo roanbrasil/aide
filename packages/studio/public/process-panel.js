@@ -263,6 +263,17 @@ export function installRunner(
         box.checked = saved.models.includes(box.value);
         box.disabled = true;
       }
+      const fork = h("button", { id: "fork-run" }, "Fork state");
+      fork.disabled = uncertain;
+      fork.onclick = () => {
+        $("run-input").readOnly = false;
+        fork.disabled = true;
+        show(
+          "Forked from " +
+            saved.nodeId +
+            " · Edit state JSON below and click Resume run.",
+        );
+      };
       const discard = h("button", {}, "Discard checkpoint");
       discard.onclick = () => {
         controls.replaceChildren(
@@ -284,7 +295,7 @@ export function installRunner(
           exit,
         );
       };
-      controls.replaceChildren(start, discard, exit);
+      controls.replaceChildren(start, fork, discard, exit);
     } else controls.replaceChildren(start, exit);
     const checkpoint = async (nodeId, state, nextPhase) => {
       const response = await request("write", {

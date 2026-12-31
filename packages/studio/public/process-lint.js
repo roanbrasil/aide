@@ -7,6 +7,7 @@ const SUPPORTED_NODE_TYPES = new Set([
   "ServiceTask",
   "UserTask",
   "ExclusiveGateway",
+  "AdHocSubProcess",
 ]);
 
 /**
@@ -52,7 +53,7 @@ export function lintProcessDefinitions(definitions, agents = []) {
     }
 
     if (
-      ["ServiceTask", "UserTask", "Task", "ExclusiveGateway"].includes(type) &&
+      ["ServiceTask", "UserTask", "Task", "ExclusiveGateway", "AdHocSubProcess"].includes(type) &&
       !String(el.name ?? "").trim()
     ) {
       issues.push({
@@ -61,6 +62,20 @@ export function lintProcessDefinitions(definitions, agents = []) {
         rule: "missing-label",
         message: `${type} "${el.id}" has no label (explicit names improve LLM & human auditability).`,
       });
+    }
+
+    if (type === "AdHocSubProcess") {
+      for (const inner of el.flowElements ?? []) {
+        const innerType = inner.$type?.slice(5) ?? "";
+        if (["ServiceTask", "UserTask", "Task", "ScriptTask"].includes(innerType) && !String(inner.name ?? "").trim()) {
+          issues.push({
+            elementId: inner.id,
+            severity: "warning",
+            rule: "missing-label",
+            message: `Tool "${inner.id}" inside "${el.name || el.id}" has no label (explicit descriptions guide the LLM).`,
+          });
+        }
+      }
     }
 
     if (type === "ServiceTask") {

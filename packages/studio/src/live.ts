@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { runCodexAppServer, type CodexApprovalRequest } from "./codex-app-server.js";
+import { runAcpTurn } from "./acp-client.js";
 
 type Agent = "ollama" | "codex" | "antigravity";
 type Step = {
@@ -132,6 +133,23 @@ async function execute(
           requestApproval ? requestApproval(req) : Promise.resolve("decline"),
       });
       s.tokens = res.tokens;
+      return;
+    }
+    if (!codex && process.env.AIDE_LIVE_AGY_TRANSPORT === "acp") {
+      await runAcpTurn({
+        cwd,
+        prompt: input,
+        command: process.env.AIDE_LIVE_AGY_COMMAND || "agy",
+        args: (process.env.AIDE_LIVE_AGY_ACP_ARGS || "acp").split(/\s+/).filter(Boolean),
+        signal,
+        onDelta: (text) => {
+          append(text);
+          for (const fn of listeners) fn();
+        },
+        onTool: () => emit(r, "tool"),
+        onApprovalRequired: (req) =>
+          requestApproval ? requestApproval(req) : Promise.resolve("decline"),
+      });
       return;
     }
     const model = s.model ? ["--model", s.model] : [];
