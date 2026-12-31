@@ -440,6 +440,8 @@ const BOOLEAN_FLAGS = new Set([
   "regulated",
   "skip-evals",
   "allow-high-remote",
+  "allow-missing",
+  "fail-on-missing",
   "show-all",
   "revoke",
   "save",
@@ -449,7 +451,7 @@ const BOOLEAN_FLAGS = new Set([
 ]);
 
 const KNOWN_FLAGS = new Set([
-  "account","ack","action","actor","against","agent","allow","allow-high-remote","api-key","approver","args","artifact","at","audio","base-url","bastion","body","branch","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","max-steps","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","trigger-error","type","url","usd","user","value","vars","version","video","watch","write","yes",
+  "account","ack","action","actor","against","agent","allow","allow-high-remote","allow-missing","api-key","approver","args","artifact","at","audio","base-url","bastion","body","branch","break","budget","bundle","by","case-sensitive","category","chars","chunk-size","clear","cloud","col","collection","column","command","comment","complexity","concurrency","contract","cron","ctx","current","dataset","days","db","db-name","decision","depends","desc","detail","driver","dry-run","duration","email","endpoint","env","epochs","events","exclude","expires","export","fail-on","fail-on-missing","file","files","flow","force","force-reason","format","framework","from","from-session","gcp-project","gcp-zone","gpu","group","handoff","help","host","hunks","id","image","in","include","input","instance","instruction","json","k8s-target","kind","label","lang","limit","line","local","local-port","logline","logs","markdown","max","max-age","max-chars","max-p95-pct","max-steps","method","mode","model","models","name","namespace","narration","network","next","no-approval","no-open","note","notes","ollama","out","output","overwrite","owner","payload","pgvector","platform","policy","port","prefix","profile","project","prompt","public-key","quant","query","ramp","rate-limit","reason","regex","region","registry","regulated","replicas","requests","require","response","reviewer","revoke","role","rule","run","sarif","save","secret","seed","sensitivity","session","sha","show-all","simulate","since","skip-evals","source","specs","squad","stage","suffix","suite","tag","tags","target","task","template","tier","title","to","to-session","token","tools","top","top-k","trigger-error","type","url","usd","user","value","vars","version","video","watch","write","yes",
 ]);
 
 function parseArgs(argv: string[]) {
@@ -505,6 +507,8 @@ Usage:
   aide discover list [--project <dir>]   List client systems, datasets, and permissions
   aide graph inspect [--project <dir>]   Inspect the Agent Graph parsed from code
   aide eval run [--suite <id>] [--json]  Run an eval suite and record traces in .aide/runs/
+  aide eval diff <runA> <runB> [--json] [--allow-missing]
+                                         Compare two eval runs (fails on regressions or missing baseline cases by default)
   aide policy check [--json]             Check guardrails, PII, contracts & eval coverage
   aide flow run <flowId> [--payload <json>] [--simulate]
   aide flow resume <approvalId>
@@ -683,21 +687,37 @@ async function main(): Promise<void> {
     const runAId = arg3;
     const runBId = positionals[3];
     if (!runAId || !runBId) {
-      throw new Error("Usage: aide eval diff <runA> <runB> [--json] [--markdown]");
+      throw new Error(
+        "Usage: aide eval diff <runA> <runB> [--json] [--markdown] [--allow-missing] (missing baseline cases fail the gate by default)"
+      );
     }
+    const failOnMissing =
+      flags["allow-missing"] === true || flags["fail-on-missing"] === "false" ? false : true;
     const base = loadEvalRunById(projectDir, runAId);
     const cand = loadEvalRunById(projectDir, runBId);
-    const diff = diffEvalRuns(base, cand, { failOnRegression: true });
+    const diff = diffEvalRuns(base, cand, { failOnRegression: true, failOnMissing });
     if (flags.markdown === true || flags.format === "markdown") {
       console.log(evalRunToMarkdown(cand, diff));
     } else if (asJson) {
       console.log(JSON.stringify(diff, null, 2));
     } else {
+      const gateLabel = diff.passedGate
+        ? "PASS"
+        : diff.regressedCases.length > 0 && diff.removedCases.length > 0
+        ? "REGRESSION & MISSING COVERAGE"
+        : diff.removedCases.length > 0
+        ? "MISSING COVERAGE"
+        : "REGRESSION";
       console.log(
-        `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) — ${diff.passedGate ? "PASS" : "REGRESSION"}`
+        `Eval Diff (${runAId} -> ${runBId}): ${(diff.baselinePassRate * 100).toFixed(1)}% -> ${(diff.candidatePassRate * 100).toFixed(1)}% (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) | Coverage: ${diff.baselineCases} -> ${diff.candidateCases} cases — ${gateLabel}`
+      );
+      console.log(
+        `  Summary: unchanged=${diff.unchangedCases}, regressed=${diff.regressedCases.length}, improved=${diff.improvedCases.length}, removed=${diff.removedCases.length}, added=${diff.addedCases.length}`
       );
       if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
       if (diff.improvedCases.length) console.log(`  Improved:  ${diff.improvedCases.join(", ")}`);
+      if (diff.removedCases.length) console.log(`  Removed:   ${diff.removedCases.join(", ")}`);
+      if (diff.addedCases.length) console.log(`  Added:     ${diff.addedCases.join(", ")}`);
     }
     if (!diff.passedGate) process.exitCode = 1;
     return;
@@ -716,21 +736,38 @@ async function main(): Promise<void> {
       return;
     }
     if (action === "check") {
-      const { baselinePath, diff } = checkAgainstEvalBaseline(projectDir, resolvedSuite, run);
+      const failOnMissing =
+        flags["allow-missing"] === true || flags["fail-on-missing"] === "false" ? false : true;
+      const { baselinePath, diff } = checkAgainstEvalBaseline(projectDir, resolvedSuite, run, { failOnMissing });
       if (flags.format === "junit") console.log(evalRunToJUnit(run, diff));
       else if (flags.format === "sarif") console.log(JSON.stringify(evalRunToSarif(run, diff), null, 2));
       else if (flags.format === "markdown" || flags.markdown === true) console.log(evalRunToMarkdown(run, diff));
       else if (asJson) console.log(JSON.stringify({ baselinePath, ...diff }, null, 2));
       else {
+        const gateLabel = diff.passedGate
+          ? "PASS"
+          : diff.regressedCases.length > 0 && diff.removedCases.length > 0
+          ? "REGRESSION & MISSING COVERAGE"
+          : diff.removedCases.length > 0
+          ? "MISSING COVERAGE"
+          : "REGRESSION";
         console.log(
-          `Baseline Check (${resolvedSuite}): ${diff.passedGate ? "PASS" : "REGRESSION"} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%)`
+          `Baseline Check (${resolvedSuite}): ${gateLabel} (${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%) | Coverage: ${diff.baselineCases} -> ${diff.candidateCases} cases`
+        );
+        console.log(
+          `  Summary: unchanged=${diff.unchangedCases}, regressed=${diff.regressedCases.length}, improved=${diff.improvedCases.length}, removed=${diff.removedCases.length}, added=${diff.addedCases.length}`
         );
         if (diff.regressedCases.length) console.log(`  Regressed: ${diff.regressedCases.join(", ")}`);
+        if (diff.improvedCases.length) console.log(`  Improved:  ${diff.improvedCases.join(", ")}`);
+        if (diff.removedCases.length) console.log(`  Removed:   ${diff.removedCases.join(", ")}`);
+        if (diff.addedCases.length) console.log(`  Added:     ${diff.addedCases.join(", ")}`);
       }
       if (!diff.passedGate) process.exitCode = 1;
       return;
     }
-    throw new Error("Usage: aide eval baseline <save|check> [--suite <id>] [--run <runId>] [--format junit|sarif|markdown]");
+    throw new Error(
+      "Usage: aide eval baseline <save|check> [--suite <id>] [--run <runId>] [--format junit|sarif|markdown] [--allow-missing]"
+    );
   }
 
   if (cmd === "eval" && sub === "report") {
@@ -3721,8 +3758,12 @@ async function main(): Promise<void> {
 
   if (cmd === "eval-diff") {
     const [base, cand] = [positionals[1], positionals[2]];
-    if (!base || !cand) throw new Error("Usage: aide eval-diff <baselineTrace.json> <candidateTrace.json>");
-    const diff = diffEvalTraceFiles(base, cand);
+    if (!base || !cand) {
+      throw new Error("Usage: aide eval-diff <baselineTrace.json> <candidateTrace.json> [--allow-missing]");
+    }
+    const failOnMissing =
+      flags["allow-missing"] === true || flags["fail-on-missing"] === "false" ? false : true;
+    const diff = diffEvalTraceFiles(base, cand, { failOnMissing });
     console.log(JSON.stringify(diff, null, 2));
     if (!diff.passedGate) process.exitCode = 1;
     return;

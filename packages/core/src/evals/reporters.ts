@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { EvalRunResult } from "../types.js";
-import { diffEvalRuns, type EvalDiffReport } from "./diff.js";
+import { diffEvalRuns, type EvalDiffOptions, type EvalDiffReport } from "./diff.js";
 
 export interface ConfidenceInterval {
   lower: number;
@@ -67,11 +67,13 @@ export function loadEvalBaseline(rootDir: string, suiteId: string): EvalRunResul
 
 /**
  * Compares a candidate eval run against the committed baseline for its suite.
+ * By default, both regressions and missing baseline cases fail the gate (`failOnRegression: true`, `failOnMissing: true`).
  */
 export function checkAgainstEvalBaseline(
   rootDir: string,
   suiteId: string,
-  candidate: EvalRunResult
+  candidate: EvalRunResult,
+  opts: EvalDiffOptions = {}
 ): { baselinePath: string; diff: EvalDiffReport } {
   const baseline = loadEvalBaseline(rootDir, suiteId);
   if (!baseline) {
@@ -81,7 +83,10 @@ export function checkAgainstEvalBaseline(
   }
   return {
     baselinePath: path.join(rootDir, "evals", "baselines", `${suiteId}.json`),
-    diff: diffEvalRuns(baseline, candidate, { failOnRegression: true }),
+    diff: diffEvalRuns(baseline, candidate, {
+      failOnRegression: opts.failOnRegression ?? true,
+      failOnMissing: opts.failOnMissing ?? true,
+    }),
   };
 }
 
@@ -214,8 +219,11 @@ export function evalRunToMarkdown(run: EvalRunResult, diff?: EvalDiffReport): st
       "",
       `### Baseline Diff (${diff.passedGate ? "PASS" : "REGRESSION DETECTED"})`,
       `- Delta: **${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%** (${(diff.baselinePassRate * 100).toFixed(1)}% → ${(diff.candidatePassRate * 100).toFixed(1)}%)`,
+      `- Coverage: ${diff.baselineCases} → ${diff.candidateCases} cases (unchanged: ${diff.unchangedCases}, removed: ${diff.removedCases.length}, added: ${diff.addedCases.length})`,
       `- Regressed cases (${diff.regressedCases.length}): ${diff.regressedCases.length ? diff.regressedCases.map((x) => `\`${x}\``).join(", ") : "none"}`,
-      `- Improved cases (${diff.improvedCases.length}): ${diff.improvedCases.length ? diff.improvedCases.map((x) => `\`${x}\``).join(", ") : "none"}`
+      `- Improved cases (${diff.improvedCases.length}): ${diff.improvedCases.length ? diff.improvedCases.map((x) => `\`${x}\``).join(", ") : "none"}`,
+      `- Removed cases (${diff.removedCases.length}): ${diff.removedCases.length ? diff.removedCases.map((x) => `\`${x}\``).join(", ") : "none"}`,
+      `- Added cases (${diff.addedCases.length}): ${diff.addedCases.length ? diff.addedCases.map((x) => `\`${x}\``).join(", ") : "none"}`
     );
   }
   const failedCases = run.cases.filter((c) => !c.passed);
