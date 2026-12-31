@@ -13,7 +13,7 @@ import { createDefaultPluginRegistry } from "../plugins/builtins.js";
 import { runAgentGraph } from "../harness/run-graph.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 
-function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetCase[] {
+function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: string): EvalDatasetCase[] {
   const abs = path.resolve(rootDir, datasetRelPath);
   if (!fs.existsSync(abs)) {
     throw new Error(`Eval dataset not found: ${abs}`);
@@ -21,9 +21,25 @@ function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetC
   const lines = fs
     .readFileSync(abs, "utf8")
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  return lines.map((line) => JSON.parse(line) as EvalDatasetCase);
+    .map((l, idx) => ({ text: l.trim(), lineNo: idx + 1 }))
+    .filter((l) => l.text.length > 0);
+  const seen = new Set<string>();
+  return lines.map(({ text, lineNo }) => {
+    const parsed = JSON.parse(text) as EvalDatasetCase;
+    const id = typeof parsed?.id === "string" ? parsed.id.trim() : "";
+    if (!id) {
+      throw new Error(
+        `Invalid eval dataset "${datasetRelPath}" in suite "${suiteId}" (line ${lineNo}): missing or blank case "id".`
+      );
+    }
+    if (seen.has(id)) {
+      throw new Error(
+        `Invalid eval dataset "${datasetRelPath}" in suite "${suiteId}" (line ${lineNo}): duplicate case id "${id}".`
+      );
+    }
+    seen.add(id);
+    return { ...parsed, id };
+  });
 }
 
 export interface EvalRunOptions {
@@ -148,7 +164,7 @@ export async function runEvalSuite(
 
   const graph = project.graphs.find((g) => g.agentId === suite.agent);
   const nodes = graph?.nodes ?? [];
-  const dataset = loadJsonlDataset(project.rootDir, suite.dataset);
+  const dataset = loadJsonlDataset(project.rootDir, suite.dataset, suite.id);
   const runId = `eval_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const simulate = options.simulate === true;
 
@@ -272,7 +288,8 @@ export async function runEvalSuite(
 
   const passed = cases.filter((c) => c.passed).length;
   const failed = cases.length - passed;
-  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 0;
+  const rawPassRate = cases.length > 0 ? passed / cases.length : 0;
+  const passRate = cases.length > 0 ? Number(rawPassRate.toFixed(4)) : 0;
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
@@ -288,7 +305,8 @@ export async function runEvalSuite(
     passRate,
     passThreshold,
     // A suite without cases checked nothing, so it fails even with a threshold of 0.
-    status: cases.length > 0 && passRate >= passThreshold ? "passed" : "failed",
+    // Compare using raw counts so rounding never turns a failing rate into a pass (#329).
+    status: cases.length > 0 && rawPassRate >= passThreshold ? "passed" : "failed",
     ...(cases.length === 0 ? { statusReason: `The dataset ${suite.dataset} has no cases. Add at least one case.` } : {}),
     totalLatencyMs,
     totalCostUsd: Number(totalCostUsd.toFixed(5)),
