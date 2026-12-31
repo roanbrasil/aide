@@ -1,3 +1,4 @@
+import { meetsEvalThreshold } from "./threshold.js";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -292,7 +293,7 @@ export async function runEvalSuite(
     failed,
     passRate,
     passThreshold,
-    status: cases.length > 0 && passRate >= passThreshold ? "passed" : "failed",
+    status: meetsEvalThreshold(passed, cases.length, passThreshold) ? "passed" : "failed",
     totalLatencyMs,
     totalCostUsd: Number(totalCostUsd.toFixed(5)),
     failuresByNode,

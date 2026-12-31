@@ -1,3 +1,4 @@
+import { meetsEvalThreshold } from "../evals/threshold.js";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -140,12 +141,12 @@ export async function packDeployBundle(
       try {
         const evalRes = await runEvalSuite(project, suite.id);
         evalRunIds.push(evalRes.runId);
-        const minRate = target.gates?.minEvalPassRate ?? evalRes.passThreshold;
+        const minRate = Math.max(evalRes.passThreshold, target.gates?.minEvalPassRate ?? 0);
         const hasCases = evalRes.total > 0;
         gates.push({
           name: gateName,
           // A simulated run never executed the agent and an empty dataset never tested it, so neither can release anything.
-          passed: !evalRes.simulated && hasCases && evalRes.passRate >= minRate,
+          passed: !evalRes.simulated && meetsEvalThreshold(evalRes.passed, evalRes.total, minRate),
           simulated: evalRes.simulated,
           detail: hasCases
             ? `Suite "${evalRes.suiteId}": ${evalRes.passed}/${evalRes.total} passed (${Math.round(
