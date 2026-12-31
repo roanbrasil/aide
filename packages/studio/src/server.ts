@@ -1,6 +1,7 @@
 import { liveStudio } from "./live.js";
 import { processCheckpoint } from "./process-checkpoint.js";
 import { gitPanel } from "./git.js";
+import { readKalmarRuns, summarizeKalmarRuns } from "./kalmar.js";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -652,6 +653,10 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
       if (pathname === "/api/coworker/run" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}") as { goal?: string };
         return sendJson(res, 200, runCoworkerPipeline(loadAideProject(projectDir), body.goal));
+      }
+      if (pathname === "/api/kalmar/runs" && req.method === "GET") {
+        const runs = readKalmarRuns(projectDir);
+        return sendJson(res, 200, { runs, summary: summarizeKalmarRuns(runs) });
       }
       if (pathname === "/api/integrations/hub" && req.method === "GET") {
         return sendJson(res, 200, auditEnterpriseConnectorHub(loadAideProject(projectDir)));

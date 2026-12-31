@@ -1281,7 +1281,7 @@ async function main(): Promise<void> {
       return;
     }
     if (sub === "new") {
-      const tpl = (arg3 ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback";
+      const tpl = (arg3 ?? "hitl-review") as "hitl-review" | "model-compare" | "error-fallback" | "agent-toolbox";
       if (!BPMN_TEMPLATES.some((t) => t.id === tpl)) {
         throw new Error(`Unknown BPMN template "${tpl}". Choose: ${BPMN_TEMPLATES.map((t) => t.id).join(", ")}`);
       }

@@ -17,7 +17,14 @@ function safeId(raw: string): string {
 interface DiagramNode {
   id: string;
   name: string;
-  tag: "startEvent" | "endEvent" | "serviceTask" | "userTask" | "exclusiveGateway" | "intermediateThrowEvent";
+  tag:
+    | "startEvent"
+    | "endEvent"
+    | "serviceTask"
+    | "userTask"
+    | "exclusiveGateway"
+    | "intermediateThrowEvent"
+    | "adHocSubProcess";
   x: number;
   y: number;
   width: number;
@@ -317,8 +324,21 @@ export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintRe
     };
   }
 
+  const innerToolIds = new Set<string>();
+  const adHocRe = /<bpmn:adHocSubProcess\b[^>]*>([\s\S]*?)<\/bpmn:adHocSubProcess>/gi;
+  let adHocMatch: RegExpExecArray | null;
+  while ((adHocMatch = adHocRe.exec(xml))) {
+    const body = adHocMatch[1];
+    const innerRe = /<bpmn:(serviceTask|userTask|task|scriptTask)\b([^>]*?)(?:\/>|>)/g;
+    let inner: RegExpExecArray | null;
+    while ((inner = innerRe.exec(body))) {
+      const attrs = parseAttrs(inner[2]);
+      if (attrs.id) innerToolIds.add(attrs.id);
+    }
+  }
+
   const nodeRe =
-    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|exclusiveGateway|inclusiveGateway|intermediateThrowEvent)\b([^>]*?)(?:\/>|>)/g;
+    /<bpmn:(startEvent|endEvent|serviceTask|userTask|task|scriptTask|exclusiveGateway|inclusiveGateway|intermediateThrowEvent|adHocSubProcess)\b([^>]*?)(?:\/>|>)/g;
   const nodes = new Map<
     string,
     { id: string; tag: string; name: string; attrs: Record<string, string>; incoming: number; outgoing: string[] }
@@ -328,10 +348,13 @@ export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintRe
     const tag = m[1];
     const attrs = parseAttrs(m[2]);
     if (!attrs.id) continue;
+    const isAdHocTool = innerToolIds.has(attrs.id);
     const name = (attrs.name ?? "").trim();
-    nodes.set(attrs.id, { id: attrs.id, tag, name, attrs, incoming: 0, outgoing: [] });
+    if (!isAdHocTool) {
+      nodes.set(attrs.id, { id: attrs.id, tag, name, attrs, incoming: 0, outgoing: [] });
+    }
 
-    if (["serviceTask", "userTask", "task", "exclusiveGateway"].includes(tag) && !name) {
+    if (["serviceTask", "userTask", "task", "exclusiveGateway", "adHocSubProcess"].includes(tag) && !name) {
       issues.push({
         elementId: attrs.id,
         severity: "warning",
@@ -340,7 +363,7 @@ export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintRe
       });
     }
 
-    if (tag === "serviceTask") {
+    if (tag === "serviceTask" && !isAdHocTool) {
       const agentRef = (attrs["aide:agentRef"] ?? "").trim();
       const prompt = (attrs["aide:prompt"] ?? "").trim();
       if (agentRef && prompt) {
@@ -503,7 +526,7 @@ export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintRe
 }
 
 export interface BpmnTemplateInfo {
-  id: "hitl-review" | "model-compare" | "error-fallback";
+  id: "hitl-review" | "model-compare" | "error-fallback" | "agent-toolbox";
   name: string;
   description: string;
 }
@@ -523,6 +546,11 @@ export const BPMN_TEMPLATES: BpmnTemplateInfo[] = [
     id: "error-fallback",
     name: "Primary + Escalation Agent",
     description: "Two-agent orchestration with ExclusiveGateway escalation and human review",
+  },
+  {
+    id: "agent-toolbox",
+    name: "Agent Toolbox (Ad-hoc Subprocess)",
+    description: "Camunda 8-style adHocSubProcess (~) bounding the tools an AI agent may invoke before HITL review",
   },
 ];
 
@@ -593,6 +621,32 @@ export function createBpmnTemplateXml(
       { id: "Flow_3", source: "Gw_Check", target: "End_1", name: "yes" },
       { id: "Flow_4", source: "Gw_Check", target: "Task_Escalate", name: "needs review" },
       { id: "Flow_5", source: "Task_Escalate", target: "End_1" },
+    ];
+  } else if (templateId === "agent-toolbox") {
+    name = "Agent Toolbox (Ad-hoc Subprocess)";
+    nodes = [
+      { id: "Start_1", name: "User Request", tag: "startEvent", x: 100, y: 202, width: 36, height: 36 },
+      {
+        id: "Sub_Toolbox",
+        name: `Agent Toolbox (${safeAgent})`,
+        tag: "adHocSubProcess",
+        x: 190,
+        y: 120,
+        width: 340,
+        height: 200,
+        attrs: { "aide:agentRef": safeAgent },
+        childXml: [
+          `<bpmn:serviceTask id="Tool_Lookup" name="Lookup Policy Record" />`,
+          `<bpmn:serviceTask id="Tool_Fraud" name="Check Fraud Signals" />`,
+        ].join(""),
+      },
+      { id: "Task_Review", name: "Approve Final Action", tag: "userTask", x: 590, y: 180, width: 120, height: 80 },
+      { id: "End_1", name: "Done", tag: "endEvent", x: 770, y: 202, width: 36, height: 36 },
+    ];
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Sub_Toolbox" },
+      { id: "Flow_2", source: "Sub_Toolbox", target: "Task_Review" },
+      { id: "Flow_3", source: "Task_Review", target: "End_1" },
     ];
   } else {
     name = "HITL Agent Review";
