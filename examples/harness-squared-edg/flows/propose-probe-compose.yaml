@@ -1,0 +1,35 @@
+apiVersion: aide/v1
+id: propose-probe-compose
+name: Harness^2 Propose-Probe-Compose Loop
+description: Automates candidate harness evaluation, policy checks, and human promotion gate
+trigger:
+  type: eval_failed
+  config:
+    suite: edg-regression
+nodes:
+  - id: trigger_eval
+    type: trigger
+    label: Regression Detected
+    position: { x: 40, y: 120 }
+  - id: propose_candidate
+    type: action
+    label: Propose Harness Edit
+    action: log
+    position: { x: 240, y: 120 }
+  - id: probe_gate
+    type: condition
+    label: Candidate Improved?
+    expression: "failed == 0"
+    position: { x: 440, y: 120 }
+  - id: human_promote
+    type: human_approval
+    label: Promote Candidate Harness
+    position: { x: 650, y: 120 }
+edges:
+  - from: trigger_eval
+    to: propose_candidate
+  - from: propose_candidate
+    to: probe_gate
+  - from: probe_gate
+    to: human_promote
+    condition: "true"

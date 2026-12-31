@@ -1,0 +1,10 @@
+apiVersion: aide/v1
+id: client-vpc
+name: Local / Air-Gapped Harness Release
+environment: vpc
+strategy: container-bundle
+gates:
+  requirePoliciesPass: true
+  requireEvalsPass: true
+  minEvalPassRate: 1.0
+  requireHumanApproval: true

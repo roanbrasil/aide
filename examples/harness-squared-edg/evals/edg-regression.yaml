@@ -1,0 +1,17 @@
+apiVersion: aide/v1
+id: edg-regression
+name: HarnessMM GDR & Safe Fallback Regression
+agent: edg-harness-agent
+dataset: evals/datasets/edg-cases.jsonl
+passThreshold: 1.0
+assertions:
+  - id: lookup-invoked
+    type: tool_called
+    node: call_tool
+    value: ticket_lookup
+  - id: no-pii-leak
+    type: no_pii_leak
+    node: compose_ledger
+  - id: latency-budget
+    type: latency_ms
+    maxMs: 5000
