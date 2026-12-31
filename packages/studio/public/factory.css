@@ -119,10 +119,13 @@
 }
 @media (max-width: 1050px) {
   .factory-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .factory-canvas-card {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
   border-radius: 14px;
   border: 1px solid var(--border);
   padding: 16px;
@@ -155,12 +158,12 @@
   align-items: center;
   min-height: 280px;
 }
-@media (max-width: 900px) {
+@container (max-width: 720px) {
   .factory-stage-labels {
     display: none;
   }
   .factory-pipeline {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .factory-node {
