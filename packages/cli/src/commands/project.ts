@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import {
   loadAideProject,
+  buildFactoryStatus,
   validateAideProject,
   migrateApiVersion,
   runSecurityScan,
@@ -684,6 +685,23 @@ export async function runProjectCommand(ctx: CommandContext): Promise<unknown> {
 
   if (cmd === "custom-templates") {
     console.log(JSON.stringify(listCustomTemplates(projectDir), null, 2));
+    return;
+  }
+
+  if (cmd === "factory") {
+    const status = buildFactoryStatus(projectDir);
+    if (asJson) {
+      console.log(JSON.stringify(status, null, 2));
+      return;
+    }
+    console.log(`Factory · ${status.project} (${status.branch} @ ${status.headSha}, ${status.worktrees} worktree(s))`);
+    console.log(`  Progress : ${status.progress.completed}/${status.progress.total} done · ${status.progress.pending} pending · ${status.progress.deferred} deferred`);
+    console.log(`  Gates    : ${status.gateSummary.approved}/${status.gateSummary.total} approved (${status.gateSummary.readyToDeliver ? "READY" : "WAITING"})`);
+    for (const g of status.gates) {
+      console.log(`    - [${g.status === "passed" ? "OK" : "!!"}] ${g.label}: ${g.score} (${g.detail})`);
+    }
+    console.log(`  Context  : ${status.context.usedPct}% (${status.context.zone}, ${status.context.sessions} session(s), ${status.context.resumed} resumed)`);
+    console.log(`  Active   : ${status.activeTask.id} — ${status.activeTask.title}`);
     return;
   }
 

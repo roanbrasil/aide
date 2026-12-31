@@ -13,6 +13,7 @@ export * from "./schedule/scheduler.js";
 export * from "./perf/load-test.js";
 export * from "./policies/engine.js";
 export * from "./flows/engine.js";
+export * from "./ops/factory-status.js";
 export * from "./flows/bpmn.js";
 export * from "./flows/bpmn-codegen.js";
 export * from "./flows/bpmn-importers.js";
