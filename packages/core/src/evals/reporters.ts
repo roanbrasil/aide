@@ -215,6 +215,8 @@ export function evalRunToMarkdown(run: EvalRunResult, diff?: EvalDiffReport): st
       `### Baseline Diff (${diff.passedGate ? "PASS" : "REGRESSION DETECTED"})`,
       `- Delta: **${diff.passRateDeltaPct >= 0 ? "+" : ""}${diff.passRateDeltaPct}%** (${(diff.baselinePassRate * 100).toFixed(1)}% → ${(diff.candidatePassRate * 100).toFixed(1)}%)`,
       `- Regressed cases (${diff.regressedCases.length}): ${diff.regressedCases.length ? diff.regressedCases.map((x) => `\`${x}\``).join(", ") : "none"}`,
+      `- Removed cases: ${diff.removedCases.join(", ") || "none"}`,
+      `- Added cases: ${diff.addedCases.join(", ") || "none"}`,
       `- Improved cases (${diff.improvedCases.length}): ${diff.improvedCases.length ? diff.improvedCases.map((x) => `\`${x}\``).join(", ") : "none"}`
     );
   }

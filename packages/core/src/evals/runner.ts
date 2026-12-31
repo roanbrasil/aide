@@ -13,7 +13,7 @@ import { createDefaultPluginRegistry } from "../plugins/builtins.js";
 import { runAgentGraph } from "../harness/run-graph.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 
-function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetCase[] {
+function loadJsonlDataset(rootDir: string, datasetRelPath: string, suiteId: string): EvalDatasetCase[] {
   const abs = path.resolve(rootDir, datasetRelPath);
   if (!fs.existsSync(abs)) {
     throw new Error(`Eval dataset not found: ${abs}`);
@@ -23,7 +23,18 @@ function loadJsonlDataset(rootDir: string, datasetRelPath: string): EvalDatasetC
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
-  return lines.map((line) => JSON.parse(line) as EvalDatasetCase);
+  const context = `Eval suite ${suiteId} (${datasetRelPath})`;
+  if (!lines.length) throw new Error(`${context}: empty dataset`);
+  const ids = new Set<string>();
+  return lines.map((line, index) => {
+    const item = JSON.parse(line) as EvalDatasetCase;
+    if (typeof item?.id !== "string" || !item.id.trim()) {
+      throw new Error(`${context}: missing case ID at record ${index + 1}`);
+    }
+    if (ids.has(item.id)) throw new Error(`${context}: duplicate case ID ${item.id}`);
+    ids.add(item.id);
+    return item;
+  });
 }
 
 export interface EvalRunOptions {
@@ -148,7 +159,7 @@ export async function runEvalSuite(
 
   const graph = project.graphs.find((g) => g.agentId === suite.agent);
   const nodes = graph?.nodes ?? [];
-  const dataset = loadJsonlDataset(project.rootDir, suite.dataset);
+  const dataset = loadJsonlDataset(project.rootDir, suite.dataset, suite.id);
   const runId = `eval_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const simulate = options.simulate === true;
 
@@ -272,7 +283,7 @@ export async function runEvalSuite(
 
   const passed = cases.filter((c) => c.passed).length;
   const failed = cases.length - passed;
-  const passRate = cases.length > 0 ? Number((passed / cases.length).toFixed(4)) : 1;
+  const passRate = Number((passed / cases.length).toFixed(4));
   const passThreshold = suite.passThreshold ?? 0.95;
 
   const result: EvalRunResult = {
