@@ -20,7 +20,7 @@ function fmtTime(iso) {
   }
 }
 
-export async function factoryPage() {
+export async function factoryPage(ctx) {
   let tab = "fluxo";
   let data = null;
   let selectedTaskId = null;
@@ -28,6 +28,28 @@ export async function factoryPage() {
   let timer = null;
   let observer = null;
   const root = h("div", { class: "factory-shell" }, h("div", { class: "dim small" }, "Loading Agentic Software Factory..."));
+
+  const runGateAction = async (gateId) => {
+    if (gateId === "code") {
+      window.open("/process.html", "_blank");
+      return;
+    }
+    if (gateId === "security" && ctx?.actions?.runPolicy) {
+      await ctx.actions.runPolicy();
+      void load();
+      return;
+    }
+    if (gateId === "quality" && ctx?.actions?.runEval) {
+      await ctx.actions.runEval();
+      void load();
+      return;
+    }
+    void load();
+    toast("Status atualizado.");
+  };
+
+  const gateActionLabel = (gateId) =>
+    gateId === "code" ? "BPMN" : gateId === "security" ? "Policy" : gateId === "quality" ? "Eval" : "Revalidar";
 
   const stopLive = () => {
     if (timer) {
@@ -196,7 +218,12 @@ export async function factoryPage() {
               "div",
               { class: `factory-gate-card ${g.status === "passed" ? "passed" : "attention"}` },
               h("div", {}, h("strong", { class: "small" }, g.label), h("div", { class: "small dim" }, g.detail)),
-              h("span", { class: `badge ${g.status === "passed" ? "ok" : "warn"}` }, g.score)
+              h(
+                "div",
+                { class: "row", style: "gap:6px;align-items:center;" },
+                h("span", { class: `badge ${g.status === "passed" ? "ok" : "warn"}` }, g.score),
+                button(gateActionLabel(g.id), () => runGateAction(g.id))
+              )
             )
           )
         )
@@ -254,7 +281,10 @@ export async function factoryPage() {
       "div",
       { class: `factory-node ${allPass ? "active" : ""}`.trim() },
       h("div", { class: "factory-node-title" }, "Entrega / PR"),
-      h("div", { class: "factory-node-sub" }, allPass ? "Pronto p/ PR" : "Aguardando gates")
+      h("div", { class: "factory-node-sub" }, allPass ? "Pronto p/ PR" : "Aguardando gates"),
+      allPass && ctx?.actions?.pack
+        ? h("div", { style: "margin-top:8px;" }, button("Pack / Ship", () => ctx.actions.pack()))
+        : null
     );
     const svg = svgEl("svg", { class: "factory-connectors", "aria-hidden": "true" });
     const wrap = h(

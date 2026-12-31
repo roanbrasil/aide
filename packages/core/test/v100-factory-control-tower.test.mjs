@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 const SAMPLE_PROJECT = path.join(REPO_ROOT, "examples/insurance-claims-agent");
+const CLI_BIN = path.join(REPO_ROOT, "packages/cli/dist/index.js");
 
 test("Studio GET /api/factory/status returns real Git, 4/4 gates, context window, and activity", async () => {
   const { startStudioServer } = await import(
@@ -50,7 +52,24 @@ test("Factory Control Tower UI stays pure-DOM and wired in app.js", () => {
   assert.match(factoryJs, /isConnected/);
   assert.match(factoryJs, /Ver fila/);
   assert.match(factoryJs, /Atual/);
+  assert.match(factoryJs, /runGateAction/);
+  assert.match(factoryJs, /Pack \/ Ship/);
   assert.doesNotMatch(factoryJs, /innerHTML|outerHTML|document\.write/);
   assert.match(appJs, /factoryPage/);
   assert.match(html, /factory\.css/);
+});
+
+test("CLI aide factory status --json matches Studio snapshot", () => {
+  const res = spawnSync(
+    process.execPath,
+    [CLI_BIN, "factory", "status", "--project", SAMPLE_PROJECT, "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(res.status, 0, res.stderr);
+  const data = JSON.parse(res.stdout);
+  assert.equal(data.gates.length, 4);
+  assert.equal(data.gateSummary.total, 4);
+  assert.ok(data.branch);
+  assert.ok(data.worktrees >= 1);
+  assert.ok(Array.isArray(data.activity));
 });
