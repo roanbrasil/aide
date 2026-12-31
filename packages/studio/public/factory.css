@@ -119,10 +119,11 @@
 }
 @media (max-width: 1050px) {
   .factory-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .factory-canvas-card {
+  container-type: inline-size;
   border-radius: 14px;
   border: 1px solid var(--border);
   padding: 16px;
@@ -140,7 +141,7 @@
 }
 .factory-stage-labels {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.65fr 0.7fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr) minmax(74px, 0.7fr) minmax(0, 1fr);
   gap: 12px;
   margin-bottom: 8px;
   font: 700 10px/1 ui-monospace, monospace;
@@ -150,23 +151,25 @@
 }
 .factory-pipeline {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.65fr 0.7fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr) minmax(74px, 0.7fr) minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   min-height: 280px;
 }
-@media (max-width: 900px) {
+/* The side panels take space too, so this depends on the card width and not on the window. */
+@container (max-width: 570px) {
   .factory-stage-labels {
     display: none;
   }
   .factory-pipeline {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
   }
 }
 .factory-node {
   border-radius: 12px;
   border: 1.5px solid var(--border);
-  padding: 14px 12px;
+  padding: 14px 6px;
   background: rgba(15, 23, 42, 0.72);
   text-align: center;
   position: relative;
@@ -209,6 +212,9 @@
   border: 1.5px solid var(--border);
   background: rgba(15, 23, 42, 0.75);
 }
+.factory-gate-card .badge {
+  flex: none;
+}
 .factory-gate-card.passed {
   border-color: #10b981;
   background: rgba(16, 185, 129, 0.12);
@@ -218,6 +224,7 @@
   background: rgba(245, 158, 11, 0.12);
 }
 .factory-diamond-wrap {
+  padding: 16px 0;
   display: flex;
   justify-content: center;
   align-items: center;
