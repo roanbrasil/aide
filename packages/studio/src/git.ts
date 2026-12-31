@@ -69,6 +69,19 @@ export async function gitPanel(cwd: string, request: Record<string, unknown>) {
         : [];
       return { file, history: out };
     }
+    if (action === "showAtRef") {
+      if (typeof file !== "string" || !file || file.includes("\uFFFD") || path.isAbsolute(file) || file.split(/[/\\]/).includes("..")) {
+        throw new Error("Choose a project-relative file");
+      }
+      const ref = typeof request.ref === "string" ? request.ref.trim() : "HEAD";
+      if (!ref || ref.startsWith("-") || ref.includes("..") || ref.includes("@{") || !/^[A-Za-z0-9._/~^-]+$/.test(ref)) {
+        throw new Error("Invalid Git ref");
+      }
+      const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "");
+      const repoPath = prefix ? `${prefix}${normalized}` : normalized;
+      const content = await git("show", `${ref}:${repoPath}`);
+      return { file: normalized, ref, content };
+    }
     if (request.revision !== revision) throw new Error("Repository changed. Refresh Git before continuing.");
     const entry = files.find(f => f.path === file);
     if (action === "restore") {

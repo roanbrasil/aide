@@ -281,3 +281,60 @@ main.testing {
   max-height: 110px;
   overflow: auto;
 }
+.process-diff-added .djs-visual > :first-child {
+  stroke: #10b981 !important;
+  stroke-width: 3.5px !important;
+  fill: #d1fae5 !important;
+}
+.process-diff-modified .djs-visual > :first-child {
+  stroke: #f59e0b !important;
+  stroke-width: 3.5px !important;
+  fill: #fef3c7 !important;
+}
+.bpmn-overlay-diff-added {
+  background: #10b981;
+  color: #06201c;
+}
+.bpmn-overlay-diff-modified {
+  background: #f59e0b;
+  color: #1f1402;
+}
+.diff-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+#diff-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#diff-list li {
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #303747;
+  background: #10151e;
+}
+#diff-list li.added {
+  border-color: #065f46;
+  color: #6ee7b7;
+}
+#diff-list li.removed {
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+#diff-list li.modified {
+  border-color: #92400e;
+  color: #fde68a;
+}
+#diff-list li button {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  text-align: left;
+}

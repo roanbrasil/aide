@@ -39,7 +39,26 @@ window.loadProcess = async (path, agents, close, models) => {
   const overlays = modeler.get("overlays");
   const elementRegistry = modeler.get("elementRegistry");
   const lintOverlayIds = [];
+  const diffOverlayIds = [];
+  const diffMarkedIds = [];
   let lintTimer = null;
+
+  function clearDiffOverlays() {
+    for (const id of diffOverlayIds.splice(0)) {
+      try {
+        overlays.remove(id);
+      } catch {
+        // Element may have been deleted
+      }
+    }
+    for (const [elId, cls] of diffMarkedIds.splice(0)) {
+      try {
+        canvas.removeMarker(elId, cls);
+      } catch {
+        // Element may have been deleted
+      }
+    }
+  }
 
   function clearLintOverlays() {
     for (const id of lintOverlayIds.splice(0)) {
@@ -306,6 +325,140 @@ window.loadProcess = async (path, agents, close, models) => {
         status(`Loaded template "${id}". Save BPMN to persist.`);
       } catch (error) {
         status("Template load failed: " + error.message);
+      }
+    };
+  }
+  if ($("diff-toggle") && $("diff-panel")) {
+    let historyLoaded = false;
+    const loadDiffHistory = async () => {
+      if (historyLoaded) return;
+      historyLoaded = true;
+      try {
+        const res = await api("/api/git/panel", {
+          action: "fileHistory",
+          file: path,
+        });
+        const sel = $("diff-ref");
+        for (const [hash, author, when, subject] of res.history ?? []) {
+          if (!hash) continue;
+          const label = `${hash} · ${subject || "(no message)"} (${when || author || ""})`;
+          sel.append(new Option(label, hash));
+        }
+      } catch {
+        // Keep default HEAD option when repo has no commits or is outside git
+      }
+    };
+    const clearDiff = () => {
+      clearDiffOverlays();
+      const pill = $("diff-summary");
+      if (pill) pill.hidden = true;
+      if ($("diff-list")) $("diff-list").replaceChildren();
+      if ($("diff-status")) {
+        $("diff-status").textContent =
+          "Select a commit to compare against the current canvas.";
+      }
+    };
+    $("diff-toggle").onclick = async () => {
+      const panel = $("diff-panel");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        await loadDiffHistory();
+      }
+    };
+    $("diff-clear").onclick = clearDiff;
+    $("diff-run").onclick = async () => {
+      clearDiffOverlays();
+      const ref = $("diff-ref")?.value || "HEAD";
+      const statusEl = $("diff-status");
+      const list = $("diff-list");
+      const pill = $("diff-summary");
+      try {
+        const { xml } = await modeler.saveXML({ format: true });
+        const diff = await api("/api/bpmn/diff", {
+          filePath: path,
+          ref,
+          xml,
+        });
+        const s = diff.summary;
+        if (diff.equal) {
+          pill.hidden = false;
+          pill.className = "lint-pill ok";
+          pill.textContent = "Equal";
+          statusEl.textContent = `No semantic changes vs ${diff.ref}.`;
+          list.replaceChildren();
+          return;
+        }
+        pill.hidden = false;
+        pill.className = "lint-pill warn";
+        pill.textContent = `+${s.addedNodes + s.addedEdges} / -${s.removedNodes + s.removedEdges} / ~${s.modifiedNodes + s.modifiedEdges}`;
+        statusEl.textContent = `Compared current diagram against ${diff.ref}.`;
+        const items = [];
+        for (const n of diff.nodes ?? []) {
+          if (n.change === "added" || n.change === "modified") {
+            const el = elementRegistry.get(n.id);
+            if (el) {
+              const cls =
+                n.change === "added"
+                  ? "process-diff-added"
+                  : "process-diff-modified";
+              canvas.addMarker(n.id, cls);
+              diffMarkedIds.push([n.id, cls]);
+              const badge = h(
+                "span",
+                {
+                  class:
+                    "bpmn-overlay-badge " +
+                    (n.change === "added"
+                      ? "bpmn-overlay-diff-added"
+                      : "bpmn-overlay-diff-modified"),
+                  title: n.details?.join("; ") || n.change,
+                },
+                n.change === "added" ? "+" : "~",
+              );
+              diffOverlayIds.push(
+                overlays.add(n.id, "aide-diff", {
+                  position: { top: -10, left: -10 },
+                  html: badge,
+                }),
+              );
+            }
+          }
+          const sym = n.change === "added" ? "+" : n.change === "removed" ? "-" : "~";
+          const extra = n.details?.length ? ` (${n.details.join("; ")})` : "";
+          const label = `${sym} [${n.tag}] ${n.name || n.id}${extra}`;
+          items.push(
+            h(
+              "li",
+              { class: n.change },
+              n.change === "removed"
+                ? h("span", {}, label)
+                : h(
+                    "button",
+                    { onclick: () => focusElement(n.id) },
+                    label,
+                  ),
+            ),
+          );
+        }
+        for (const e of diff.edges ?? []) {
+          const sym = e.change === "added" ? "+" : e.change === "removed" ? "-" : "~";
+          const extra = e.details?.length ? ` (${e.details.join("; ")})` : "";
+          items.push(
+            h(
+              "li",
+              { class: e.change },
+              h(
+                "span",
+                {},
+                `${sym} [sequenceFlow] ${e.source}→${e.target}${e.name ? ` "${e.name}"` : ""}${extra}`,
+              ),
+            ),
+          );
+        }
+        list.replaceChildren(...items);
+      } catch (error) {
+        statusEl.textContent = "Diff failed: " + error.message;
+        pill.hidden = true;
       }
     };
   }

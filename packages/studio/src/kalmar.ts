@@ -53,3 +53,64 @@ export function summarizeKalmarRuns(runs: KalmarRun[]): Record<string, { count: 
   }
   return summary;
 }
+
+export interface KalmarMetricDiff {
+  key: string;
+  base: number | null;
+  candidate: number | null;
+  delta: number | null;
+  pct: number | null;
+}
+
+export interface KalmarKvDiff {
+  key: string;
+  base: string | null;
+  candidate: string | null;
+  changed: boolean;
+}
+
+export interface KalmarRunDiff {
+  baseId: string;
+  candidateId: string;
+  baseExperiment: string;
+  candidateExperiment: string;
+  metrics: KalmarMetricDiff[];
+  params: KalmarKvDiff[];
+  tags: KalmarKvDiff[];
+}
+
+function diffStringRecord(
+  base: Record<string, string>,
+  candidate: Record<string, string>
+): KalmarKvDiff[] {
+  const keys = Array.from(new Set([...Object.keys(base), ...Object.keys(candidate)])).sort();
+  return keys.map((key) => {
+    const b = key in base ? base[key] : null;
+    const c = key in candidate ? candidate[key] : null;
+    return { key, base: b, candidate: c, changed: b !== c };
+  });
+}
+
+/** Computes metric, param, and tag deltas between two Kalmar runs. */
+export function diffKalmarRuns(base: KalmarRun, candidate: KalmarRun): KalmarRunDiff {
+  const metricKeys = Array.from(
+    new Set([...Object.keys(base.metrics ?? {}), ...Object.keys(candidate.metrics ?? {})])
+  ).sort();
+  const metrics: KalmarMetricDiff[] = metricKeys.map((key) => {
+    const b = typeof base.metrics?.[key] === "number" ? base.metrics[key] : null;
+    const c = typeof candidate.metrics?.[key] === "number" ? candidate.metrics[key] : null;
+    const delta = b !== null && c !== null ? Number((c - b).toFixed(6)) : null;
+    const pct =
+      b !== null && c !== null && b !== 0 ? Number((((c - b) / Math.abs(b)) * 100).toFixed(2)) : null;
+    return { key, base: b, candidate: c, delta, pct };
+  });
+  return {
+    baseId: base.id,
+    candidateId: candidate.id,
+    baseExperiment: base.experiment,
+    candidateExperiment: candidate.experiment,
+    metrics,
+    params: diffStringRecord(base.params ?? {}, candidate.params ?? {}),
+    tags: diffStringRecord(base.tags ?? {}, candidate.tags ?? {}),
+  };
+}

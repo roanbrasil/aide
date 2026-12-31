@@ -24,9 +24,9 @@ Every capability in AIDE has **100% headless CLI parity** and a corresponding lo
 | `aide plugin add <path-or-pkg> \| list \| load` | — | Declare and load offline third-party plugins (including `custom:*` evaluators) |
 | `aide coworker plan\|run [--prompt "<goal>"]` | `POST /api/coworker/run` | Multi-agent FDE Coworker readiness audit & approval checkpoints |
 | `aide integrations list\|audit` | `GET /api/integrations/hub` | Universal Enterprise Connector Hub catalog (18 connectors) & network/env audit |
-| `aide bpmn export-flow\|export-agent\|import\|lint\|mermaid\|templates\|new [--out <path>]` | `GET /api/bpmn/templates`, `POST /api/bpmn/convert` | Bidirectional Flow/Agent ↔ BPMN 2.0 XML converter, headless `bpmnlint` + AI-governance linter, Mermaid export, and starter templates (`hitl-review`, `model-compare`, `error-fallback`, `agent-toolbox`) |
+| `aide bpmn export-flow\|export-agent\|import\|lint\|mermaid\|diff\|templates\|new [--out <path>] [--against <file\|ref>]` | `GET /api/bpmn/templates`, `POST /api/bpmn/convert`, `POST /api/bpmn/diff` | Bidirectional Flow/Agent ↔ BPMN 2.0 XML converter, headless `bpmnlint` + AI-governance linter, Mermaid export, semantic BPMN/Git diff, and starter templates (`hitl-review`, `model-compare`, `error-fallback`, `agent-toolbox`) |
 | `aide toolbox [--json]` | — | Dev Swiss-army cheat sheet with project counts, runtime status & copy-paste commands |
-| — | `GET /api/kalmar/runs` | Read `.kalmar/runs.jsonl` experiment tracking runs and per-experiment summaries |
+| — | `GET /api/kalmar/runs`, `GET /api/kalmar/diff` | Read `.kalmar/runs.jsonl` experiment tracking runs, summaries, and pairwise run metric/param/tag deltas |
 | `aide multiturn list\|run` | `GET /api/multiturn/suites`, `POST /api/multiturn/run` | Run multi-turn conversational evaluations with history |
 | `aide redteam probes\|run` | `GET /api/redteam/probes`, `POST /api/redteam/run` | Run automated OWASP LLM Top 10 Red-Teaming suite |
 | `aide compliance list\|check\|export` | `/api/compliance/*` | Check EU AI Act, NIST AI RMF, ISO 42001 & Canada DADM packs |
