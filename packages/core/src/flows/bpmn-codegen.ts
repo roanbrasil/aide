@@ -1,3 +1,4 @@
+import { normalizeBpmnXml } from "./bpmn-xml.js";
 import { stringify as stringifyYaml } from "yaml";
 
 export type BpmnCodegenTarget =
@@ -49,6 +50,7 @@ function parseBpmnGraph(xml: string): {
   incoming: Map<string, string[]>;
   outgoing: Map<string, string[]>;
 } {
+  xml = normalizeBpmnXml(xml);
   const procMatch = /<bpmn:process\b([^>]*)/i.exec(xml);
   const procAttrs = procMatch ? parseAttrs(procMatch[1]) : {};
   const nodes = new Map<string, ParsedEl>();

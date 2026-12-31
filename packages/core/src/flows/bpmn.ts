@@ -1,3 +1,4 @@
+import { normalizeBpmnXml } from "./bpmn-xml.js";
 import type { AgentGraph, FlowNode, FlowNodeType, FlowSpec } from "../types.js";
 
 function xmlEscape(raw: string): string {
@@ -425,6 +426,7 @@ function parseAttrs(attrText: string): Record<string, string> {
  * Imports a BPMN 2.0 XML file into an executable AIDE `FlowSpec` skeleton (`flows/*.yaml`).
  */
 export function bpmnXmlToFlow(xml: string, flowId = "imported-process", flowName?: string): FlowSpec {
+  xml = normalizeBpmnXml(xml);
   const tagMap: Record<string, FlowNodeType> = {
     startEvent: "trigger",
     serviceTask: "action",
@@ -516,6 +518,7 @@ export interface BpmnLintResult {
  * with Camunda 8 AI-agent governance rules. Never evaluates expressions or runs agents.
  */
 export function lintBpmnXml(xml: string, knownAgents: string[] = []): BpmnLintResult {
+  xml = normalizeBpmnXml(xml);
   const issues: BpmnLintIssue[] = [];
   if (!/<bpmn:process\b/i.test(xml)) {
     return {
@@ -1484,6 +1487,7 @@ function mermaidLabel(raw: string): string {
  * Preserves `adHocSubProcess` boundaries as subgraphs and `exclusiveGateway` diamonds.
  */
 export function bpmnXmlToMermaid(xml: string): string {
+  xml = normalizeBpmnXml(xml);
   const lines: string[] = ["flowchart LR"];
   const innerIds = new Set<string>();
   const subgraphs: Array<{ id: string; name: string; inner: Array<{ id: string; label: string }> }> = [];
@@ -1632,6 +1636,7 @@ function parseBpmnSnapshot(xml: string): {
   nodes: Map<string, ParsedBpmnSnapshotNode>;
   edges: Map<string, ParsedBpmnSnapshotEdge>;
 } {
+  xml = normalizeBpmnXml(xml);
   const nodes = new Map<string, ParsedBpmnSnapshotNode>();
   const edges = new Map<string, ParsedBpmnSnapshotEdge>();
   const innerParents = new Map<string, string>();
@@ -1783,6 +1788,7 @@ export function simulateBpmnXml(
   xml: string,
   options: BpmnSimulationOptions = {}
 ): BpmnSimulationResult {
+  xml = normalizeBpmnXml(xml);
   const maxSteps = Math.max(1, Math.min(200, options.maxSteps ?? 50));
   const branchIndex = options.branchIndex ?? 0;
   let errorConsumed = false;
@@ -1919,6 +1925,7 @@ export function bpmnXmlToRunbookMarkdown(
   title?: string,
   knownAgents: string[] = []
 ): string {
+  xml = normalizeBpmnXml(xml);
   const procMatch = /<bpmn:process\b([^>]*)/i.exec(xml);
   const procAttrs = procMatch ? parseAttrs(procMatch[1]) : {};
   const docTitle = title || procAttrs.name || procAttrs.id || "BPMN Process Runbook";
