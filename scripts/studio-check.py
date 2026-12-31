@@ -22,9 +22,26 @@ EXPECTED_TABS = [
 ]
 
 
+APPROVAL_FLOW = """apiVersion: aide/v1
+id: approval-check
+name: Approval check
+trigger:
+  type: manual
+nodes:
+  - {id: start, type: trigger, label: Start, position: {x: 0, y: 0}}
+  - {id: review, type: human_approval, label: Review the claim, position: {x: 200, y: 0}}
+  - {id: record, type: action, label: Record, action: log, position: {x: 400, y: 0}}
+edges:
+  - {from: start, to: review}
+  - {from: review, to: record}
+"""
+
+
 def check_approvals(page, project):
-    """Pause the sample flow, then approve and resume it from the Guard page."""
-    run = subprocess.run(["node", "packages/cli/dist/index.js", "flow", "run", "claim-escalation", "--project",
+    """Pause a flow, then approve and resume it from the Guard page."""
+    flow_file = project / "flows" / "approval-check.yaml"
+    flow_file.write_text(APPROVAL_FLOW)
+    run = subprocess.run(["node", "packages/cli/dist/index.js", "flow", "run", "approval-check", "--project",
                           str(project), "--payload", '{"failed":2}', "--simulate", "--json"], capture_output=True, text=True)
     assert run.returncode == 2, run.stdout + run.stderr
     page.locator("#rail").get_by_text("Evals", exact=True).click()
@@ -32,12 +49,14 @@ def check_approvals(page, project):
     item = page.locator("[data-approval]").first
     item.get_by_text("Approve", exact=True).click()
     page.locator("#toasts").get_by_text("Enter your name", exact=False).wait_for()
+    page.screenshot(path=Path(os.environ.get("AIDE_SCREENSHOTS", "studio-checks")) / "guard-approval.png")
     page.locator("#approvals-reviewer").fill("fixture-reviewer")
     item.get_by_text("Approve", exact=True).click()
     with page.expect_response(lambda r: r.url.endswith("/api/flow/resume")) as resumed:
         page.locator("[data-approval]").first.get_by_text("Resume flow", exact=True).click()
     assert resumed.value.json()["status"] == "completed", resumed.value.json()
     page.get_by_text("No approvals waiting.", exact=True).wait_for()
+    flow_file.unlink()
 
 
 def check(browser, url, project, output, width, height):
