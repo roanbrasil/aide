@@ -435,6 +435,7 @@ import {
   bpmnXmlToRunbookMarkdown,
   simulateBpmnXml,
   bpmnCodegen,
+  specToBpmnXml,
   diffBpmnXml,
   BPMN_TEMPLATES,
   createBpmnTemplateXml,
@@ -615,6 +616,26 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
         return sendJson(res, 200, await run(projectDir, body.path));
       }
 
+      if (pathname === "/api/bpmn/import-spec" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}") as {
+          content?: string;
+          filePath?: string;
+          outPath?: string;
+        };
+        const raw = body.content
+          ? body.content
+          : body.filePath
+          ? fs.readFileSync(resolveInProject(projectDir, body.filePath), "utf8")
+          : "";
+        if (!raw) return sendJson(res, 400, { error: "Provide content or filePath" });
+        const imported = specToBpmnXml(raw);
+        if (body.outPath) {
+          const outAbs = resolveInProject(projectDir, body.outPath);
+          fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+          fs.writeFileSync(outAbs, imported.xml, "utf8");
+        }
+        return sendJson(res, 200, { ok: true, outPath: body.outPath ?? null, ...imported });
+      }
       if (pathname === "/api/bpmn/templates" && req.method === "GET") {
         return sendJson(res, 200, { templates: BPMN_TEMPLATES });
       }
@@ -658,13 +679,14 @@ export function startStudioServer(options: StudioServerOptions): Promise<{
           branchIndex?: number;
           triggerError?: boolean;
           maxSteps?: number;
-          target?: "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski";
+          target?: "gha" | "asyncapi" | "openapi" | "langgraph" | "k8s" | "chaski" | "terraform" | "crewai" | "temporal";
         };
         const project = loadAideProject(projectDir);
         if (body.mode === "codegen") {
+          const validTargets = ["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski", "terraform", "crewai", "temporal"];
           const target = body.target;
-          if (!target || !["gha", "asyncapi", "openapi", "langgraph", "k8s", "chaski"].includes(target)) {
-            return sendJson(res, 400, { error: "Provide target: gha | asyncapi | openapi | langgraph | k8s | chaski" });
+          if (!target || !validTargets.includes(target)) {
+            return sendJson(res, 400, { error: `Provide target: ${validTargets.join(" | ")}` });
           }
           const xml = body.xml
             ? body.xml

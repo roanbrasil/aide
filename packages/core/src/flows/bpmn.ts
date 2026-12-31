@@ -773,7 +773,8 @@ export type BpmnTemplateId =
   | "rag-multi-agent"
   | "sre-runbook"
   | "compliance-audit"
-  | "swimlanes-fullstack";
+  | "swimlanes-fullstack"
+  | "factory-delivery";
 
 export type BpmnTemplateCategory =
   | "AI / Agents"
@@ -863,6 +864,12 @@ export const BPMN_TEMPLATES: BpmnTemplateInfo[] = [
     category: "Backend / Microservices",
     name: "Multi-Lane Fullstack + AI + Ops",
     description: "Three horizontal swimlanes separating API Gateway, AI/Messaging, and Human Ops review",
+  },
+  {
+    id: "factory-delivery",
+    category: "AI / Agents",
+    name: "Agentic Software Factory (4/4 Gate)",
+    description: "4-stage delivery pipeline: Isolar (Worktree) → Construir (TDD) → Provar (4 parallel gates) → Entregar (PR)",
   },
 ];
 
@@ -1306,6 +1313,74 @@ export function createBpmnTemplateXml(
           attrs: { "aide:outputSchema": "schemas/audit-bundle.json" },
         },
         { id: "End_1", name: "Compliant", tag: "endEvent" },
+      ],
+      edges
+    );
+  } else if (templateId === "factory-delivery") {
+    name = "Agentic Software Factory (4/4 Gate)";
+    edges = [
+      { id: "Flow_1", source: "Start_1", target: "Task_Worktree" },
+      { id: "Flow_2", source: "Task_Worktree", target: "Task_Implement" },
+      { id: "Flow_3", source: "Task_Implement", target: "Gw_ProveSplit" },
+      { id: "Flow_4", source: "Gw_ProveSplit", target: "Task_Verify" },
+      { id: "Flow_5", source: "Gw_ProveSplit", target: "Task_Code" },
+      { id: "Flow_6", source: "Gw_ProveSplit", target: "Task_Security" },
+      { id: "Flow_7", source: "Gw_ProveSplit", target: "Task_Clean" },
+      { id: "Flow_8", source: "Task_Verify", target: "Gw_ProveJoin" },
+      { id: "Flow_9", source: "Task_Code", target: "Gw_ProveJoin" },
+      { id: "Flow_10", source: "Task_Security", target: "Gw_ProveJoin" },
+      { id: "Flow_11", source: "Task_Clean", target: "Gw_ProveJoin" },
+      { id: "Flow_12", source: "Gw_ProveJoin", target: "Task_Deliver" },
+      { id: "Flow_13", source: "Task_Deliver", target: "End_1" },
+    ];
+    nodes = layoutBpmnNodes(
+      [
+        { id: "Start_1", name: "Task Claimed", tag: "startEvent" },
+        {
+          id: "Task_Worktree",
+          name: "01 Isolar · Worktree",
+          tag: "scriptTask",
+          attrs: { "aide:runtime": "bash", "aide:command": "git worktree add -b feat/task .worktrees/task" },
+        },
+        {
+          id: "Task_Implement",
+          name: "02 Construir · TDD",
+          tag: "serviceTask",
+          attrs: { "aide:agentRef": safeAgent },
+        },
+        { id: "Gw_ProveSplit", name: "Prove Split", tag: "parallelGateway" },
+        {
+          id: "Task_Verify",
+          name: "Verificação",
+          tag: "scriptTask",
+          attrs: { "aide:runtime": "node", "aide:command": "npm test" },
+        },
+        {
+          id: "Task_Code",
+          name: "Código",
+          tag: "scriptTask",
+          attrs: { "aide:runtime": "node", "aide:command": "npm run build" },
+        },
+        {
+          id: "Task_Security",
+          name: "Segurança",
+          tag: "scriptTask",
+          attrs: { "aide:runtime": "bash", "aide:command": "aide policy check" },
+        },
+        {
+          id: "Task_Clean",
+          name: "Clean Code",
+          tag: "scriptTask",
+          attrs: { "aide:runtime": "bash", "aide:command": "aide eval" },
+        },
+        { id: "Gw_ProveJoin", name: "4/4 A FAVOR", tag: "parallelGateway" },
+        {
+          id: "Task_Deliver",
+          name: "04 Entregar · PR",
+          tag: "userTask",
+          attrs: { "aide:approvalRole": "maintainer" },
+        },
+        { id: "End_1", name: "Merged", tag: "endEvent" },
       ],
       edges
     );
