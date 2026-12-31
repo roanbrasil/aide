@@ -45,6 +45,11 @@ test("Factory Control Tower UI stays pure-DOM and wired in app.js", () => {
   assert.match(factoryJs, /\/api\/factory\/status/);
   assert.match(factoryJs, /Janela de contexto/);
   assert.match(factoryJs, /A FAVOR/);
+  assert.match(factoryJs, /createElementNS/);
+  assert.match(factoryJs, /Live 5s/);
+  assert.match(factoryJs, /isConnected/);
+  assert.match(factoryJs, /Ver fila/);
+  assert.match(factoryJs, /Atual/);
   assert.doesNotMatch(factoryJs, /innerHTML|outerHTML|document\.write/);
   assert.match(appJs, /factoryPage/);
   assert.match(html, /factory\.css/);

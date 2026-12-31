@@ -71,6 +71,62 @@
   border: 1px solid var(--border);
   font: 600 12px/1 ui-monospace, monospace;
   opacity: 0.72;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.factory-pill:hover {
+  opacity: 1;
+  border-color: #7c3aed;
+}
+.factory-pill.selected {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+  opacity: 1;
+}
+.factory-queue-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft, rgba(255, 255, 255, 0.03));
+  flex-wrap: wrap;
+}
+.factory-queue-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.factory-live-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.factory-live-btn.on {
+  border-color: #10b981;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+}
+.factory-pipeline-wrap {
+  position: relative;
+}
+.factory-connectors {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
 }
 .factory-pill.done {
   border-color: #10b981;
@@ -150,6 +206,8 @@
   text-align: center;
 }
 .factory-pipeline {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.65fr) minmax(74px, 0.7fr) minmax(0, 1fr);
   gap: 12px;
@@ -158,13 +216,36 @@
 }
 /* The side panels take space too, so this depends on the card width and not on the window. */
 @container (max-width: 570px) {
-  .factory-stage-labels {
+  .factory-stage-labels,
+  .factory-connectors {
     display: none;
   }
   .factory-pipeline {
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
   }
+}
+html[data-theme="light"] .factory-node,
+html[data-theme="light"] .factory-gate-card {
+  background: #ffffff;
+}
+html[data-theme="light"] .factory-node.passed,
+html[data-theme="light"] .factory-gate-card.passed {
+  background: #ecfdf5;
+}
+html[data-theme="light"] .factory-node.active {
+  background: #f5f3ff;
+}
+html[data-theme="light"] .factory-node.attention,
+html[data-theme="light"] .factory-gate-card.attention {
+  background: #fffbeb;
+}
+html[data-theme="light"] .factory-tab.active,
+html[data-theme="light"] .factory-pill.active {
+  color: #5b21b6;
+}
+html[data-theme="light"] .factory-pill.done {
+  color: #047857;
 }
 .factory-node {
   border-radius: 12px;
