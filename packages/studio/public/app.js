@@ -10,6 +10,7 @@ import { missionOfficePage } from "./office.js";
 import { arenaLabPage } from "./arena.js";
 import { ecosystemPage } from "./ecosystem.js";
 import { coworkerPage } from "./coworker.js";
+import { factoryPage } from "./factory.js";
 
 const INITIAL_WORKSPACE = new URLSearchParams(location.search).get("workspace");
 const GRAPH = "view:graph";
@@ -219,7 +220,7 @@ async function renderPage() {
       forcePack: guard(async () => (await confirmDialog("Force pack", "Package even if quality gates fail?", "Force pack")) && commands.deploy(true)),
     },
   };
-  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage, ayllu: aylluPage, ecosystem: ecosystemPage, coworker: coworkerPage, mission: missionOfficePage, arena: arenaLabPage }[workspace];
+  const page = { home: homePage, evals: evalsPage, guard: guardPage, ship: shipPage, board: boardPage, aistudio: aiStudioPage, plugins: pluginsPage, ayllu: aylluPage, ecosystem: ecosystemPage, coworker: coworkerPage, factory: factoryPage, mission: missionOfficePage, arena: arenaLabPage }[workspace];
   if (!page) return;
   const content = await page(ctx);
   if (seq !== pageSeq || workspace !== state.workspace) return;
@@ -621,6 +622,7 @@ function entryMenu(node) {
       ["Validate Project", guard(() => terminal("validate"))],
       ["Check Policies", guard(() => commands.policy())],
       ["Open Coworker & Hub", () => go("coworker")],
+      ["Open Agentic Factory Control Tower", () => go("factory")],
       "-",
       ["Collapse all", () => { state.expanded.clear(); renderLeft(); }],
       ["Reload from disk", guard(refresh)],
@@ -1757,7 +1759,7 @@ function renderToolbar() {
   );
 }
 
-const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], mission: ["assistant", "Mission 3D"], arena: ["flask", "Arena Lab"], ecosystem: ["plugins", "Ecosystem"], coworker: ["assistant", "Coworker"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], ayllu: ["plug", "Ayllu"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
+const WORKSPACES = { home: ["home", "Home"], build: ["build", "Build"], factory: ["rocket", "Factory"], mission: ["assistant", "Mission 3D"], arena: ["flask", "Arena Lab"], ecosystem: ["plugins", "Ecosystem"], coworker: ["assistant", "Coworker"], board: ["flow", "Board"], aistudio: ["film", "AI Studio"], plugins: ["plugins", "Plugins"], ayllu: ["plug", "Ayllu"], evals: ["flask", "Evals"], guard: ["shield", "Guard"], ship: ["rocket", "Ship"] };
 
 function renderRail() {
   $("rail").replaceChildren(
