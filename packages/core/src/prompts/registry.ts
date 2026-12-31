@@ -67,6 +67,7 @@ export function listPromptVersions(rootDir: string): PromptVersion[] {
     .filter((p) => Boolean(p && p.id && p.template));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function renderPromptTemplate(
   prompt: PromptVersion,
   values: Record<string, string | number | boolean>

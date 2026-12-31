@@ -105,6 +105,7 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function stratifiedSplit<T extends Record<string, unknown>>(
   rows: T[],
   labelKey: string,
@@ -187,6 +188,7 @@ export interface ColumnContract {
   max?: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function validateRowsAgainstContract(
   rows: Array<Record<string, unknown>>,
   contract: ColumnContract[]

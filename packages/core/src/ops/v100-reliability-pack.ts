@@ -39,6 +39,7 @@ function hashPluginDir(pluginDir: string): string {
   return hash.digest("hex");
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function trustPluginHash(
   rootDir: string,
   pluginId: string,
@@ -61,6 +62,7 @@ export function trustPluginHash(
   return entry;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function verifyPluginTrust(
   rootDir: string,
   pluginId: string,

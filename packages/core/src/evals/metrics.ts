@@ -91,6 +91,7 @@ export interface FormatComplianceResult {
   violations: string[];
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateResponseFormat(
   text: string,
   opts: { maxWords?: number; minWords?: number; requiredHeadings?: string[]; forbidPhrases?: string[] } = {}
@@ -135,6 +136,7 @@ function normalCdf(z: number): number {
   return z >= 0 ? 1 - p : p;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateAbSignificance(input: {
   successA: number;
   totalA: number;

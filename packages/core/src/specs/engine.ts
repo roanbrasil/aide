@@ -186,6 +186,7 @@ export function listFeatureSpecs(rootDir: string): FeatureSpec[] {
     .sort((a, b) => a.featureId.localeCompare(b.featureId));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function updateSpecTaskStatus(rootDir: string, featureId: string, taskId: string, done: boolean): FeatureSpec {
   const tasksPath = path.join(getSpecsRoot(rootDir), featureId, "tasks.md");
   if (!fs.existsSync(tasksPath)) throw new Error(`tasks.md not found for spec "${featureId}"`);

@@ -280,6 +280,7 @@ export const I18N_CATALOG: Record<AideLocale, Record<string, string>> = {
   },
 };
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function translateUi(locale: string, key: string): string {
   const loc = (locale in I18N_CATALOG ? locale : "en") as AideLocale;
   return I18N_CATALOG[loc][key] ?? I18N_CATALOG.en[key] ?? key;

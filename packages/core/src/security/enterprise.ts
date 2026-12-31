@@ -10,6 +10,7 @@ const PII_RULES: Array<{ label: string; regex: RegExp }> = [
   { label: "CARD", regex: /\b(?:4\d{15}|5[1-5]\d{14})\b/g },
 ];
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function pseudonymizeText(raw: string): { text: string; map: Record<string, string> } {
   let text = raw;
   const map: Record<string, string> = {};
@@ -31,6 +32,7 @@ export function pseudonymizeText(raw: string): { text: string; map: Record<strin
   return { text, map };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function restorePseudonyms(text: string, map: Record<string, string>): string {
   let out = text;
   for (const [token, original] of Object.entries(map)) {
@@ -82,6 +84,7 @@ function hashAuditFields(fields: Omit<ChainedAuditEntry, "entryHash">): string {
   return crypto.createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function appendChainedAuditEntry(
   logFilePath: string,
   input: { actor: string; action: string; detail: string }
@@ -104,6 +107,7 @@ export function appendChainedAuditEntry(
   return entry;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function verifyAuditChain(logFilePath: string): { valid: boolean; entriesChecked: number; brokenAtSeq?: number } {
   const abs = path.resolve(logFilePath);
   if (!fs.existsSync(abs)) return { valid: true, entriesChecked: 0 };

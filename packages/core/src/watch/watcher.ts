@@ -16,6 +16,7 @@ export interface ProjectWatcherHandle {
 /**
  * Watches a project directory with debounced change notifications (#84),
  * ignoring `.git`, `node_modules`, `dist`, and `.aide/runs`.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export function startProjectWatcher(
   rootDir: string,

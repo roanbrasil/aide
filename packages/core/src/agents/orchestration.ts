@@ -15,6 +15,7 @@ export interface HandoffValidationResult {
   errors: string[];
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function validateAgentHandoff(
   state: Record<string, unknown>,
   contract: HandoffContract
@@ -34,6 +35,7 @@ export function validateAgentHandoff(
 }
 
 // --- 42. Retry & Exponential Backoff with Jitter ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export async function retryWithBackoff<T>(
   fn: (attempt: number) => Promise<T>,
   opts: { maxAttempts?: number; baseDelayMs?: number; maxDelayMs?: number; shouldRetry?: (err: unknown) => boolean } = {}
@@ -60,6 +62,7 @@ export async function retryWithBackoff<T>(
 }
 
 // --- 43. Idempotency Key Deduplication Store ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createIdempotencyStore<T = unknown>(ttlMs = 60_000) {
   const cache = new Map<string, { value: T; expiresAt: number }>();
 
@@ -77,6 +80,7 @@ export function createIdempotencyStore<T = unknown>(ttlMs = 60_000) {
 }
 
 // --- 44. Agent Execution Guard & Loop Breaker ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createExecutionGuard(opts: { maxSteps?: number; maxRepeatedCalls?: number } = {}) {
   const maxSteps = Math.max(1, opts.maxSteps ?? 12);
   const maxRepeatedCalls = Math.max(2, opts.maxRepeatedCalls ?? 3);
@@ -115,6 +119,7 @@ export interface PlanStepItem {
   note?: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createPlanTracker(initialSteps: Array<{ id: string; title: string }>) {
   const steps: PlanStepItem[] = initialSteps.map((s) => ({ ...s, status: "pending" }));
 

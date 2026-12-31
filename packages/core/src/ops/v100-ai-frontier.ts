@@ -68,6 +68,7 @@ export interface RetrainPromotionDecision {
   reason: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateRetrainPromotionGate(input: {
   baselinePassRate: number;
   candidatePassRate: number;
@@ -154,6 +155,7 @@ export function validateBrowserActionPlan(
   return { valid: errors.length === 0, errors };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function recordBrowserStepToDvr(
   rootDir: string,
   sessionId: string,
@@ -186,6 +188,7 @@ export function probeLocalVoiceRuntimes(): VoiceRuntimeStatus {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function dispatchVoiceTranscript(transcript: string): {
   transcript: string;
   intent: VoiceCommandIntent;
@@ -220,6 +223,7 @@ export function signApprovalCallback(
   return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function verifyApprovalCallback(
   approvalId: string,
   decision: "approve" | "reject",

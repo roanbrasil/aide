@@ -72,6 +72,7 @@ export function listMultiTurnSuites(rootDir: string): MultiTurnConversationSuite
   return suites;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function saveMultiTurnSuite(rootDir: string, suite: MultiTurnConversationSuite): string {
   const dir = path.join(path.resolve(rootDir), "evals", "conversations");
   fs.mkdirSync(dir, { recursive: true });

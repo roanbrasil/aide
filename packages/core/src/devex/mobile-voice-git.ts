@@ -349,6 +349,7 @@ export function createMobilePairingToken(input: {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function verifyMobilePairingToken(
   token: string,
   secret: string

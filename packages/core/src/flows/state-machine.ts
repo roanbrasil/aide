@@ -10,6 +10,7 @@ export interface FsmTransition {
   guard?: (ctx: Record<string, unknown>) => boolean;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createStateMachine(initialState: string, transitions: FsmTransition[]) {
   let current = initialState;
   const history: Array<{ from: string; event: string; to: string; ts: string }> = [];
@@ -45,6 +46,7 @@ export interface DlqEntry {
   attempts: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createDeadLetterQueue(rootDir: string) {
   const file = path.join(path.resolve(rootDir), ".aide", "runs", "dlq.jsonl");
 
@@ -92,6 +94,7 @@ export function createDeadLetterQueue(rootDir: string) {
 }
 
 // --- 83. Event Deduplication Window ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function createEventDeduplicator(windowMs = 60_000) {
   const seen = new Map<string, number>();
 
@@ -112,6 +115,7 @@ export interface SagaStep<T = unknown> {
   compensate: (output: T) => Promise<void>;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export async function executeSaga(steps: SagaStep[]): Promise<{
   ok: boolean;
   completedSteps: string[];
@@ -148,6 +152,7 @@ export interface BatchedEventGroup<T = unknown> {
   items: T[];
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function batchEventsByWindow<T extends { topic: string }>(
   events: T[],
   maxBatchSize = 10

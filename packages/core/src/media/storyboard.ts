@@ -492,12 +492,3 @@ export function exportStoryboardRenderPlan(
 
   return { comfyWorkflowPath, ffmpegScriptPath, shotlistPath, totalDurationSec };
 }
-
-export function getStoryboardSummary(project: LoadedAideProject) {
-  const boards = listStoryboards(project.rootDir);
-  return {
-    count: boards.length,
-    storyboards: boards,
-    plugins: MEDIA_TOOL_PLUGINS,
-  };
-}

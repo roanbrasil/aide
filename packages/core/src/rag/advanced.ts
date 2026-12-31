@@ -11,6 +11,7 @@ export interface RrfResultItem {
   ranks: Record<string, number>;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function reciprocalRankFusion(
   rankings: Record<string, RankedDocItem[]>,
   k = 60
@@ -49,6 +50,7 @@ function jaccard(a: Set<string>, b: Set<string>): number {
   return union > 0 ? inter / union : 0;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function deduplicateDocuments<T extends { id: string; text: string }>(
   docs: T[],
   similarityThreshold = 0.85
@@ -133,6 +135,7 @@ export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function packContextWithinBudget(
   blocks: ContextBlock[],
   maxTokens: number
@@ -162,6 +165,7 @@ export interface DatasetDriftReport {
   driftDetected: boolean;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function profileDatasetDrift(
   baselineRows: Array<Record<string, unknown>>,
   currentRows: Array<Record<string, unknown>>,

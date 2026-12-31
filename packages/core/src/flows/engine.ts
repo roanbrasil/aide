@@ -325,6 +325,7 @@ function executeFlow(
 /**
  * Executes a flow by dispatching `agent` nodes to `runAgentGraph` and `action` nodes
  * to the registered `PluginRegistry` hook action handlers before calling `runFlow`.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function runFlowWithPlugins(
   project: LoadedAideProject,

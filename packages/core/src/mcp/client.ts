@@ -428,6 +428,7 @@ export async function callMcpTool(
 /**
  * Discovers MCP tools and registers them into a PluginRegistry as `mcp:<server>:<tool>`
  * assistant tools so Chat/Builder/Custom Assistants can invoke them seamlessly.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function registerMcpToolsAsAssistantTools(
   project: LoadedAideProject,

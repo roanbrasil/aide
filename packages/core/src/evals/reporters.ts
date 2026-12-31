@@ -98,6 +98,7 @@ export interface SideBySideComparisonRow {
   simulated: boolean;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function compareEvalRunsSideBySide(runs: EvalRunResult[]): SideBySideComparisonRow[] {
   return runs.map((r) => ({
     runId: r.runId,

@@ -13,6 +13,7 @@ export interface KnowledgeGraphResult {
   mermaid: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function buildKnowledgeGraph(triples: KnowledgeTriple[]): KnowledgeGraphResult {
   const nodes = [...new Set(triples.flatMap((t) => [t.subject.trim(), t.object.trim()]))].sort();
   const safe = (s: string) => s.replace(/[^a-zA-Z0-9_]/g, "_");
@@ -79,6 +80,7 @@ export interface MarkdownSectionChunk {
   content: string;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function splitMarkdownByHeadings(markdown: string): MarkdownSectionChunk[] {
   const lines = markdown.split(/\r?\n/);
   const stack: Array<{ level: number; title: string }> = [];
@@ -116,6 +118,7 @@ export function splitMarkdownByHeadings(markdown: string): MarkdownSectionChunk[
 }
 
 // --- 89. Query Expansion & Synonym Rewriter ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function expandSearchQuery(
   query: string,
   synonymMap: Record<string, string[]>
@@ -143,6 +146,7 @@ export interface RetrievalEvalMetrics {
   mrr: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function evaluateRetrievalMetrics(
   retrievedIds: string[],
   relevantIds: string[],

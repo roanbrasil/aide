@@ -278,6 +278,7 @@ export interface ParallelAgentJob {
 /**
  * Executes multiple agents in parallel inside isolated `git worktree`s,
  * each with its own branch, model, and workspace, then transitions the run to `review_ready`.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function runParallelWorktreeAgents(
   rootDir: string,

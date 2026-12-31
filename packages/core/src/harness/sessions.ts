@@ -74,6 +74,7 @@ export function listHarnessSessions(rootDir: string): HarnessSessionRecord[] {
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function checkOrRequestHarnessPermission(
   rootDir: string,
   sessionId: string,
@@ -89,6 +90,7 @@ export function checkOrRequestHarnessPermission(
   return { allowed: false, session: saveSession(rootDir, rec) };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function grantHarnessPermission(
   rootDir: string,
   sessionId: string,
@@ -105,6 +107,7 @@ export function grantHarnessPermission(
   return saveSession(rootDir, rec);
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function saveHarnessCheckpoint(
   rootDir: string,
   sessionId: string,
@@ -123,6 +126,7 @@ export function saveHarnessCheckpoint(
   return { checkpoint, session: saveSession(rootDir, rec) };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function resumeHarnessFromCheckpoint(
   rootDir: string,
   sessionId: string,

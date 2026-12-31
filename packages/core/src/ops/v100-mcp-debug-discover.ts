@@ -67,6 +67,7 @@ export function buildAideMcpServerManifest(): McpServerManifest {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function validateMcpManifest2026(manifest: Partial<McpServerManifest>): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
   if (manifest.protocolVersion !== MCP_SPEC_VERSION) {
@@ -170,6 +171,7 @@ export function clearPinnedStep(rootDir: string, nodeId: string): boolean {
 /**
  * Replays a sequence of named step handlers, substituting pinned outputs for frozen
  * upstream steps and executing real handlers from `fromStepId` onward (#38).
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function replayStepsWithPins(
   rootDir: string,
@@ -261,6 +263,7 @@ export function exportGovernanceSyncPayload(
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function importGovernanceAttestation(rootDir: string, att: ExternalGovernanceAttestation): string {
   const dir = path.join(path.resolve(rootDir), ".aide", "governance", "attestations");
   fs.mkdirSync(dir, { recursive: true });

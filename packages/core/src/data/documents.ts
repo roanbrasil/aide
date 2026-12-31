@@ -1,4 +1,5 @@
 // --- 56. Markdown Table Parser & JSON Converter ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function parseMarkdownTables(markdown: string): Array<Array<Record<string, string>>> {
   const lines = markdown.split(/\r?\n/);
   const tables: Array<Array<Record<string, string>>> = [];
@@ -77,6 +78,7 @@ export interface ExtractedCodeBlock {
   lineCount: number;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function extractFencedCodeBlocks(markdown: string): ExtractedCodeBlock[] {
   const blocks: ExtractedCodeBlock[] = [];
   for (const m of markdown.matchAll(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g)) {
@@ -126,6 +128,7 @@ export function analyzeTextReadability(text: string): ReadabilityReport {
 }
 
 // --- 60. Unified Diff Patch Generator ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function generateUnifiedDiff(filePath: string, before: string, after: string): string {
   const a = before.split(/\r?\n/);
   const b = after.split(/\r?\n/);

@@ -181,6 +181,7 @@ export interface AutoFixLoopResult {
 /**
  * Executes a real shell/binary test command, invokes `applyPatch` with the failing output,
  * and re-runs until tests pass or `maxIterations` is reached.
+ * @experimental Tested, but not used by the CLI or Studio yet.
  */
 export async function runAutoFixLoop(
   rootDir: string,

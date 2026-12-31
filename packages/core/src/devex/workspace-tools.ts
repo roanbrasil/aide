@@ -48,6 +48,7 @@ export function generateEnvExample(rootDir: string): { variables: string[]; cont
 }
 
 // --- 97. Agent Prompt Token & Monthly Cost Diff Preview ---
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function previewPromptBudgetImpact(input: {
   oldPrompt: string;
   newPrompt: string;

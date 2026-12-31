@@ -12,6 +12,7 @@ export interface ConsensusResult {
   unanimous: boolean;
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function resolveAgentConsensus(votes: AgentVote[]): ConsensusResult {
   if (votes.length === 0) throw new Error("Cannot compute consensus from zero votes");
   const tally = new Map<string, { count: number; weight: number; raw: string }>();
@@ -76,6 +77,7 @@ export interface RoutableTool {
   tags?: string[];
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function routeToolsForQuery(
   query: string,
   tools: RoutableTool[],
@@ -109,6 +111,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/** @experimental Tested, but not used by the CLI or Studio yet. */
 export function sampleEvalDataset<T>(items: T[], count: number, seed = 42): T[] {
   if (count >= items.length) return [...items];
   const rng = mulberry32(seed);
