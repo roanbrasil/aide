@@ -139,3 +139,50 @@ test("Perf load test aggregates block & model breakdowns and enforces remote saf
     cleanup();
   }
 });
+
+const perfRun = (p95Ms, cost, totals = {}) => ({
+  runId: `${p95Ms}-${cost}`,
+  latency: { p95Ms },
+  totals: { errorRate: 0, throughputRps: 10, avgCostPerRequestUsd: cost, ...totals },
+});
+
+test("Perf gate compares measured values with the limits before rounding", () => {
+  const limits = { maxP95RegressionPct: 20, maxCostRegressionPct: 10 };
+  const compare = (p95, cost) => comparePerfRuns(perfRun(100000, 1), perfRun(p95, cost), limits);
+  assert.equal(compare(120000, 1.1).passed, true, "exactly at both limits");
+
+  const latency = compare(120001, 1.1);
+  assert.equal(latency.passed, false);
+  assert.equal(latency.p95DeltaPct, 20);
+  assert.match(latency.reasons.join(), /p95 latency regressed by \+20\.001%/);
+
+  const cost = compare(120000, 1.10001);
+  assert.equal(cost.passed, false);
+  assert.match(cost.reasons.join(), /cost\/request regressed by \+10\.001%/);
+
+  // Decimal values have no exact binary form. Reaching the limit is still allowed.
+  for (const baseline of [0.1, 0.3, 0.7, 1.1, 2.3]) {
+    const candidate = Number((baseline * 1.1).toFixed(4));
+    const result = comparePerfRuns(perfRun(10, baseline), perfRun(10, candidate), limits);
+    assert.equal(result.passed, true, `${baseline} -> ${candidate}`);
+  }
+});
+
+test("Perf gate does not use the rounded averages of a report", () => {
+  const cheap = (totalCostUsd) => perfRun(10, 0, { requests: 1000, failed: 0, totalCostUsd });
+  const cost = comparePerfRuns(cheap(0.0001), cheap(0.0004), { maxCostRegressionPct: 10 });
+  assert.equal(cost.costDeltaPct, 300);
+  assert.equal(cost.passed, false);
+
+  const failing = perfRun(10, 0, { requests: 100000, failed: 5004, errorRate: 0.05 });
+  assert.equal(comparePerfRuns(perfRun(10, 0), failing, { maxErrorRate: 0.05 }).passed, false);
+});
+
+test("Perf gate detects a cost that starts from zero", () => {
+  const limit = { maxCostRegressionPct: 10 };
+  const result = comparePerfRuns(perfRun(10, 0), perfRun(10, 0.01), limit);
+  assert.equal(result.costDeltaPct, null);
+  assert.equal(result.passed, false);
+  assert.equal(comparePerfRuns(perfRun(10, 0), perfRun(10, 0.01)).passed, true);
+  assert.equal(comparePerfRuns(perfRun(10, 0), perfRun(10, 0), limit).passed, true);
+});
