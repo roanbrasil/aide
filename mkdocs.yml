@@ -87,6 +87,7 @@ nav:
   - CLI & API Reference: reference.md
   - Feature Status & Roadmap: status.md
   - Agent Live Studio: live-studio.md
+  - Harness² & HarnessMM Sample: harness-squared-edg.md
   - AI Assistant Design: design/ai-assistant.md
   - Ayllu Mission Control: design/ayllu-mission-control.md
   - Launch Article: launch-article.md
