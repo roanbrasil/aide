@@ -158,6 +158,8 @@ export * from "./flows/flow-editor.js";
 export * from "./mlops/automl-catalog.js";
 export * from "./rag/pipeline.js";
 export * from "./debug/debugger.js";
+export { computeStateDiff, evaluateWatchExpressions, buildForkedInput } from "./debugger/stateDiff.js";
+export type { StateDiff, StateDiffChange, WatchEvaluationResult, DebugTraceStep, ForkedExecutionInput } from "./debugger/stateDiff.js";
 export * from "./connectors/accounts.js";
 export * from "./cloud/tunnels.js";
 export * from "./auth/sso-rbac.js";
