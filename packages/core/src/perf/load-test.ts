@@ -357,12 +357,13 @@ export function comparePerfRuns(
 ): PerfComparisonResult {
   const maxP95Pct = thresholds.maxP95RegressionPct ?? 20;
   const p95DeltaMs = Number((candidate.latency.p95Ms - baseline.latency.p95Ms).toFixed(2));
-  const p95DeltaPct =
+  const rawP95DeltaPct =
     baseline.latency.p95Ms > 0
-      ? Number((((candidate.latency.p95Ms - baseline.latency.p95Ms) / baseline.latency.p95Ms) * 100).toFixed(2))
+      ? ((candidate.latency.p95Ms - baseline.latency.p95Ms) / baseline.latency.p95Ms) * 100
       : candidate.latency.p95Ms > 0
       ? 100
       : 0;
+  const p95DeltaPct = Number(rawP95DeltaPct.toFixed(2));
 
   const errorRateDelta = Number((candidate.totals.errorRate - baseline.totals.errorRate).toFixed(4));
   const throughputDeltaPct =
@@ -374,21 +375,23 @@ export function comparePerfRuns(
           ).toFixed(2)
         )
       : 0;
-  const costDeltaPct =
+  const rawCostDeltaPct =
     baseline.totals.avgCostPerRequestUsd > 0
-      ? Number(
-          (
-            ((candidate.totals.avgCostPerRequestUsd - baseline.totals.avgCostPerRequestUsd) /
-              baseline.totals.avgCostPerRequestUsd) *
-            100
-          ).toFixed(2)
-        )
+      ? ((candidate.totals.avgCostPerRequestUsd - baseline.totals.avgCostPerRequestUsd) /
+          baseline.totals.avgCostPerRequestUsd) *
+        100
       : 0;
+  const costDeltaPct = Number(rawCostDeltaPct.toFixed(2));
 
   const reasons: string[] = [];
-  if (p95DeltaPct > maxP95Pct) {
+  // Compare raw unrounded deltas with a tiny IEEE-754 epsilon so exact boundaries
+  // (e.g. 1.0 -> 1.1 = 10.000000000000009%) pass while real overages (20.001% vs 20%,
+  // 10.001% vs 10%) are never rounded down into a false pass.
+  const FLOAT_EPSILON = 1e-9;
+  if (rawP95DeltaPct > maxP95Pct + FLOAT_EPSILON) {
+    const shown = p95DeltaPct > maxP95Pct ? String(p95DeltaPct) : rawP95DeltaPct.toFixed(4);
     reasons.push(
-      `p95 latency regressed by +${p95DeltaPct}% (${baseline.latency.p95Ms}ms -> ${candidate.latency.p95Ms}ms, limit +${maxP95Pct}%)`
+      `p95 latency regressed by +${shown}% (${baseline.latency.p95Ms}ms -> ${candidate.latency.p95Ms}ms, limit +${maxP95Pct}%)`
     );
   }
   if (thresholds.maxP95Ms !== undefined && candidate.latency.p95Ms > thresholds.maxP95Ms) {
@@ -397,8 +400,13 @@ export function comparePerfRuns(
   if (thresholds.maxErrorRate !== undefined && candidate.totals.errorRate > thresholds.maxErrorRate) {
     reasons.push(`error rate ${(candidate.totals.errorRate * 100).toFixed(1)}% exceeded cap ${(thresholds.maxErrorRate * 100).toFixed(1)}%`);
   }
-  if (thresholds.maxCostRegressionPct !== undefined && costDeltaPct > thresholds.maxCostRegressionPct) {
-    reasons.push(`avg cost/request regressed by +${costDeltaPct}% (limit +${thresholds.maxCostRegressionPct}%)`);
+  if (
+    thresholds.maxCostRegressionPct !== undefined &&
+    rawCostDeltaPct > thresholds.maxCostRegressionPct + FLOAT_EPSILON
+  ) {
+    const shown =
+      costDeltaPct > thresholds.maxCostRegressionPct ? String(costDeltaPct) : rawCostDeltaPct.toFixed(4);
+    reasons.push(`avg cost/request regressed by +${shown}% (limit +${thresholds.maxCostRegressionPct}%)`);
   }
 
   return {
