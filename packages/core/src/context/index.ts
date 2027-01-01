@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { AidePlugin, ContextProviderResult, LoadedAideProject } from "../types.js";
@@ -38,6 +39,18 @@ export interface IndexQueryHit {
 
 const IGNORED_DIRS = new Set([".git", "node_modules", ".aide", "dist", "target", "__pycache__", "bundles", "release", "vendor"]);
 const INDEXABLE_EXTS = new Set([".py", ".ts", ".js", ".mjs", ".rs", ".yaml", ".yml", ".md", ".json", ".toml"]);
+const RETRYABLE_FS_CODES = new Set(["EBUSY", "EPERM"]);
+const SAVE_MAX_RETRIES = 5;
+const SAVE_BASE_DELAY_MS = 15;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function isRetryableFsError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return typeof code === "string" && RETRYABLE_FS_CODES.has(code);
+}
 
 function tokenize(text: string): string[] {
   return text
@@ -109,8 +122,58 @@ export class CodebaseIndex {
   }
 
   private save(data: CodebaseIndexData): void {
-    fs.mkdirSync(path.dirname(this.indexPath), { recursive: true });
-    fs.writeFileSync(this.indexPath, JSON.stringify(data), "utf8");
+    const dir = path.dirname(this.indexPath);
+    fs.mkdirSync(dir, { recursive: true });
+    const payload = JSON.stringify(data);
+    const tmpPath = `${this.indexPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+
+    try {
+      fs.writeFileSync(tmpPath, payload, "utf8");
+    } catch (err) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw err;
+    }
+
+    for (let attempt = 0; attempt <= SAVE_MAX_RETRIES; attempt++) {
+      try {
+        fs.renameSync(tmpPath, this.indexPath);
+        return;
+      } catch (err) {
+        if (!isRetryableFsError(err)) {
+          try {
+            fs.unlinkSync(tmpPath);
+          } catch {
+            // Ignore cleanup errors
+          }
+          throw err;
+        }
+        if (attempt < SAVE_MAX_RETRIES) {
+          sleepSync(SAVE_BASE_DELAY_MS * (attempt + 1));
+        }
+      }
+    }
+
+    // All atomic rename attempts hit EBUSY/EPERM (e.g. transient Windows lock):
+    // clean up the temp file and fall back to a direct write.
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup errors
+    }
+
+    try {
+      fs.writeFileSync(this.indexPath, payload, "utf8");
+    } catch (fallbackErr) {
+      if (isRetryableFsError(fallbackErr)) {
+        // Index is an incremental cache; avoid failing callers on persistent Windows locks.
+        return;
+      }
+      throw fallbackErr;
+    }
   }
 
   /** Incrementally updates only changed/added/deleted files. */
