@@ -142,3 +142,105 @@ test("a replay comparison names the events that the candidate never replayed", (
   assert.deepEqual(diffReplayRuns(replay("e1", "e2"), replay("e2")).missingEvents, ["e1"]);
   assert.deepEqual(diffReplayRuns(replay("e1"), replay("e1", "e2")).missingEvents, []);
 });
+
+test("diffEvalRuns computes P95 latency delta from case latencies and traces, defaulting to 0", () => {
+  const absent = diffEvalRuns(run(["A", true]), run(["A", true]));
+  assert.equal(absent.baselineP95LatencyMs, 0);
+  assert.equal(absent.candidateP95LatencyMs, 0);
+  assert.equal(absent.p95LatencyDeltaPct, 0);
+
+  const baseline = {
+    cases: [
+      { id: "c1", passed: true, latencyMs: 100 },
+      { id: "c2", passed: true, latencyMs: 200 },
+      { id: "c3", passed: true, latencyMs: 300 },
+      { id: "c4", passed: true, latencyMs: 400 },
+      { id: "c5", passed: true, latencyMs: 500 },
+    ],
+  };
+  const slower = {
+    cases: [
+      { id: "c1", passed: true, latencyMs: 120 },
+      { id: "c2", passed: true, latencyMs: 240 },
+      { id: "c3", passed: true, latencyMs: 360 },
+      { id: "c4", passed: true, latencyMs: 480 },
+      { id: "c5", passed: true, latencyMs: 600 },
+    ],
+  };
+  const diff = diffEvalRuns(baseline, slower);
+  assert.equal(diff.baselineP95LatencyMs, 480);
+  assert.equal(diff.candidateP95LatencyMs, 576);
+  assert.equal(diff.p95LatencyDeltaPct, 20);
+  assert.equal(diff.passedGate, true);
+
+  const fromTraces = diffEvalRuns(
+    { cases: [{ id: "t1", passed: true, trace: [{ durationMs: 40 }, { durationMs: 60 }] }] },
+    { cases: [{ id: "t1", passed: true, trace: [{ durationMs: 25 }, { durationMs: 50 }] }] }
+  );
+  assert.equal(fromTraces.baselineP95LatencyMs, 100);
+  assert.equal(fromTraces.candidateP95LatencyMs, 75);
+  assert.equal(fromTraces.p95LatencyDeltaPct, -25);
+});
+
+test("diffEvalRuns computes cost delta from case costs and summary fallback", () => {
+  const fromCases = diffEvalRuns(
+    {
+      cases: [
+        { id: "c1", passed: true, costUsd: 0.04 },
+        { id: "c2", passed: true, costUsd: 0.06 },
+      ],
+    },
+    {
+      cases: [
+        { id: "c1", passed: true, costUsd: 0.05 },
+        { id: "c2", passed: true, costUsd: 0.1 },
+      ],
+    }
+  );
+  assert.equal(fromCases.baselineCostUsd, 0.1);
+  assert.equal(fromCases.candidateCostUsd, 0.15);
+  assert.equal(fromCases.costDeltaPct, 50);
+
+  const fromSummary = diffEvalRuns(
+    { totalCostUsd: 0.2, cases: [{ id: "c1", passed: true }] },
+    { totalCostUsd: 0.16, cases: [{ id: "c1", passed: true }] }
+  );
+  assert.equal(fromSummary.baselineCostUsd, 0.2);
+  assert.equal(fromSummary.candidateCostUsd, 0.16);
+  assert.equal(fromSummary.costDeltaPct, -20);
+
+  const fromZero = diffEvalRuns(
+    { cases: [{ id: "c1", passed: true }] },
+    { cases: [{ id: "c1", passed: true, costUsd: 0.02 }] }
+  );
+  assert.equal(fromZero.baselineCostUsd, 0);
+  assert.equal(fromZero.candidateCostUsd, 0.02);
+  assert.equal(fromZero.costDeltaPct, 100);
+});
+
+test("diffEvalRuns enforces minCoverageRatio gating", () => {
+  const base = run(["A", true], ["B", true], ["C", true], ["D", true]);
+  const threeCases = run(["A", true], ["B", true], ["C", true]);
+
+  // 3 < 4 * 0.8 (3.2) -> blocked even when allowRemovedCases is true
+  assert.equal(
+    diffEvalRuns(base, threeCases, { allowRemovedCases: true, minCoverageRatio: 0.8 }).passedGate,
+    false
+  );
+  // 3 >= 4 * 0.75 (3.0) -> allowed when allowRemovedCases is true
+  assert.equal(
+    diffEvalRuns(base, threeCases, { allowRemovedCases: true, minCoverageRatio: 0.75 }).passedGate,
+    true
+  );
+  // Without allowRemovedCases, removed cases still fail even if minCoverageRatio is met
+  assert.equal(
+    diffEvalRuns(base, threeCases, { minCoverageRatio: 0.5 }).passedGate,
+    false
+  );
+  // Expanding coverage passes minCoverageRatio = 1.0
+  const fiveCases = run(["A", true], ["B", true], ["C", true], ["D", true], ["E", true]);
+  assert.equal(
+    diffEvalRuns(base, fiveCases, { minCoverageRatio: 1.0 }).passedGate,
+    true
+  );
+});

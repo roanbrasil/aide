@@ -72,7 +72,7 @@ export function checkAgainstEvalBaseline(
   rootDir: string,
   suiteId: string,
   candidate: EvalRunResult,
-  opts: Pick<EvalDiffOptions, "allowRemovedCases"> = {}
+  opts: Pick<EvalDiffOptions, "allowRemovedCases" | "minCoverageRatio"> = {}
 ): { baselinePath: string; diff: EvalDiffReport } {
   const baseline = loadEvalBaseline(rootDir, suiteId);
   if (!baseline) {
