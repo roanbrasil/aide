@@ -95,7 +95,8 @@ export interface PerfComparisonResult {
   p95DeltaPct: number;
   errorRateDelta: number;
   throughputDeltaPct: number;
-  costDeltaPct: number;
+  /** Null when the baseline cost nothing and the candidate did: there is no percentage. */
+  costDeltaPct: number | null;
   reasons: string[];
 }
 
@@ -346,6 +347,22 @@ export async function runPerfLoadTest(
   return report;
 }
 
+/** True when `candidate` is above `baseline` plus `limitPct` percent. Tolerates only floating-point noise. */
+function exceedsRegressionLimit(baseline: number, candidate: number, limitPct: number): boolean {
+  const limit = baseline * (1 + limitPct / 100);
+  return candidate - limit > Math.abs(limit) * 1e-12;
+}
+
+/** A change in percent for a message: enough digits to show why it is above the limit. */
+function preciseDeltaPct(baseline: number, candidate: number): number {
+  return Number((((candidate - baseline) / baseline) * 100).toPrecision(8));
+}
+
+/** The reported averages are rounded for display. The gate uses the counts and the total instead. */
+function perRequest(total: number | undefined, requests: number | undefined, rounded: number): number {
+  return Number.isFinite(total) && requests ? total! / requests : rounded;
+}
+
 /**
  * Compares two load-test runs and fails the release gate on p95 latency,
  * error rate, or cost regressions.
@@ -374,31 +391,41 @@ export function comparePerfRuns(
           ).toFixed(2)
         )
       : 0;
+  const baselineP95 = baseline.latency.p95Ms;
+  const candidateP95 = candidate.latency.p95Ms;
+  const [baselineCost, candidateCost] = [baseline.totals, candidate.totals].map((t) =>
+    perRequest(t.totalCostUsd, t.requests, t.avgCostPerRequestUsd)
+  );
+  const errorRate = perRequest(candidate.totals.failed, candidate.totals.requests, candidate.totals.errorRate);
   const costDeltaPct =
-    baseline.totals.avgCostPerRequestUsd > 0
-      ? Number(
-          (
-            ((candidate.totals.avgCostPerRequestUsd - baseline.totals.avgCostPerRequestUsd) /
-              baseline.totals.avgCostPerRequestUsd) *
-            100
-          ).toFixed(2)
-        )
+    baselineCost > 0
+      ? Number((((candidateCost - baselineCost) / baselineCost) * 100).toFixed(2))
+      : candidateCost > 0
+      ? null
       : 0;
 
+  // Compare the measured values with the limits. Rounded percentages are only for display.
   const reasons: string[] = [];
-  if (p95DeltaPct > maxP95Pct) {
+  if (baselineP95 > 0 ? exceedsRegressionLimit(baselineP95, candidateP95, maxP95Pct) : p95DeltaPct > maxP95Pct) {
+    const delta = baselineP95 > 0 ? preciseDeltaPct(baselineP95, candidateP95) : p95DeltaPct;
     reasons.push(
-      `p95 latency regressed by +${p95DeltaPct}% (${baseline.latency.p95Ms}ms -> ${candidate.latency.p95Ms}ms, limit +${maxP95Pct}%)`
+      `p95 latency regressed by +${delta}% (${baseline.latency.p95Ms}ms -> ${candidate.latency.p95Ms}ms, limit +${maxP95Pct}%)`
     );
   }
   if (thresholds.maxP95Ms !== undefined && candidate.latency.p95Ms > thresholds.maxP95Ms) {
     reasons.push(`p95 latency ${candidate.latency.p95Ms}ms exceeded absolute cap ${thresholds.maxP95Ms}ms`);
   }
-  if (thresholds.maxErrorRate !== undefined && candidate.totals.errorRate > thresholds.maxErrorRate) {
-    reasons.push(`error rate ${(candidate.totals.errorRate * 100).toFixed(1)}% exceeded cap ${(thresholds.maxErrorRate * 100).toFixed(1)}%`);
+  if (thresholds.maxErrorRate !== undefined && errorRate > thresholds.maxErrorRate) {
+    const percent = (rate: number) => Number((rate * 100).toPrecision(6));
+    reasons.push(`error rate ${percent(errorRate)}% exceeded cap ${percent(thresholds.maxErrorRate)}%`);
   }
-  if (thresholds.maxCostRegressionPct !== undefined && costDeltaPct > thresholds.maxCostRegressionPct) {
-    reasons.push(`avg cost/request regressed by +${costDeltaPct}% (limit +${thresholds.maxCostRegressionPct}%)`);
+  const maxCostPct = thresholds.maxCostRegressionPct;
+  if (maxCostPct !== undefined && costDeltaPct === null) {
+    reasons.push(`avg cost/request rose from zero to ${candidateCost} USD (limit +${maxCostPct}%)`);
+  } else if (maxCostPct !== undefined && exceedsRegressionLimit(baselineCost, candidateCost, maxCostPct)) {
+    reasons.push(
+      `avg cost/request regressed by +${preciseDeltaPct(baselineCost, candidateCost)}% (limit +${maxCostPct}%)`
+    );
   }
 
   return {
