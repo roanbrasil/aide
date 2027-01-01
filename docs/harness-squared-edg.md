@@ -43,13 +43,15 @@ aide agent run --project examples/harness-squared-edg \
 # 3. Run the 6-case regression suite (hits + misses + PII + latency budget)
 aide eval run --suite edg-regression --project examples/harness-squared-edg
 
-# 4. Inspect BPMN, dry-run token simulation, runbook, and codegen
+# 4. Measure real HarnessMM GDR / CCS call savings over the 6-case dataset
+python3 examples/harness-squared-edg/scripts/benchmark_gdr.py
+
+# 5. Inspect BPMN, simulate dry-run tokens, or export all 13 artifacts in one bundle
 aide bpmn lint processes/harness-mm-squared.bpmn --project examples/harness-squared-edg
 aide bpmn simulate processes/harness-mm-squared.bpmn --project examples/harness-squared-edg
-aide bpmn runbook processes/harness-mm-squared.bpmn --project examples/harness-squared-edg
-aide bpmn codegen processes/harness-mm-squared.bpmn --target langgraph --project examples/harness-squared-edg
+aide bpmn bundle processes/harness-mm-squared.bpmn --out /tmp/h2-bundle --project examples/harness-squared-edg
 
-# 5. Open the Agentic Software Factory control tower & Studio UI
+# 6. Open the Agentic Software Factory control tower & Studio UI
 aide factory status --project examples/harness-squared-edg
 aide studio --project examples/harness-squared-edg
 ```
