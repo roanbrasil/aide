@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import {
   loadAideProject,
   buildFactoryStatus,
+  createBpmnTemplateXml,
   validateAideProject,
   migrateApiVersion,
   runSecurityScan,
@@ -695,6 +696,57 @@ export async function runProjectCommand(ctx: CommandContext): Promise<unknown> {
   }
 
   if (cmd === "factory") {
+    if (sub === "init") {
+      const project = loadAideProject(projectDir);
+      const overwrite = Boolean(flags.force);
+      const created: string[] = [];
+      const skipped: string[] = [];
+      const boardPath = path.join(projectDir, "board.yaml");
+      if (!fs.existsSync(boardPath) || overwrite) {
+        const agentId = project.manifest.agents[0]?.id ?? "primary-agent";
+        const boardYaml = [
+          "apiVersion: aide/v1",
+          "cards:",
+          `  - id: T01`,
+          `    title: "Isolate worktree & validate specs"`,
+          `    column: done`,
+          `    owner: ${agentId}`,
+          `  - id: T02`,
+          `    title: "Implement feature with TDD"`,
+          `    column: in_progress`,
+          `    owner: ${agentId}`,
+          `  - id: T03`,
+          `    title: "Verify 4/4 gates (verify, BPMN, security, evals)"`,
+          `    column: pending`,
+          `    owner: reviewer`,
+          `  - id: T04`,
+          `    title: "Human approval & release pack"`,
+          `    column: deferred`,
+          `    owner: release-manager`,
+          "",
+        ].join("\n");
+        fs.writeFileSync(boardPath, boardYaml, "utf8");
+        created.push("board.yaml");
+      } else {
+        skipped.push("board.yaml");
+      }
+      const bpmnRel = "processes/factory-delivery.bpmn";
+      const bpmnPath = path.join(projectDir, bpmnRel);
+      if (!fs.existsSync(bpmnPath) || overwrite) {
+        const agentId = project.manifest.agents[0]?.id ?? "primary-agent";
+        fs.mkdirSync(path.dirname(bpmnPath), { recursive: true });
+        fs.writeFileSync(bpmnPath, createBpmnTemplateXml("factory-delivery", agentId), "utf8");
+        created.push(bpmnRel);
+      } else {
+        skipped.push(bpmnRel);
+      }
+      if (asJson) {
+        console.log(JSON.stringify({ ok: true, created, skipped }, null, 2));
+      } else {
+        console.log(`Factory init: ${created.length} created (${created.join(", ") || "none"}), ${skipped.length} skipped (${skipped.join(", ") || "none"})`);
+      }
+      return;
+    }
     const status = buildFactoryStatus(projectDir);
     if (asJson) {
       console.log(JSON.stringify(status, null, 2));

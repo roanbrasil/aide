@@ -415,7 +415,50 @@ export async function runFlowsCommand(ctx: CommandContext): Promise<unknown> {
       else console.log(`Imported ${imported.kind.toUpperCase()} spec -> ${outRel} (valid=${imported.lint.valid})`);
       return;
     }
-    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|import-spec <spec.yaml>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <target>|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
+    if (sub === "bundle") {
+      if (!arg3) throw new Error("Usage: aide bpmn bundle <file.bpmn> [--out <dir>] [--json]");
+      const srcAbs = path.resolve(projectDir, arg3);
+      const xml = fs.readFileSync(srcAbs, "utf8");
+      const baseName = path.basename(srcAbs, path.extname(srcAbs));
+      const outRel = typeof flags.out === "string" ? flags.out : `dist/bpmn-bundle/${baseName}`;
+      const outAbs = path.resolve(projectDir, outRel);
+      const specsDir = path.join(outAbs, "specs");
+      fs.mkdirSync(specsDir, { recursive: true });
+
+      const knownAgents = project.manifest.agents.map((a) => a.id);
+      const lint = lintBpmnXml(xml, knownAgents);
+      const simulation = simulateBpmnXml(xml);
+      const mermaid = bpmnXmlToMermaid(xml);
+      const runbook = bpmnXmlToRunbookMarkdown(xml, undefined, knownAgents);
+
+      const filesWritten: string[] = [];
+      const write = (rel: string, content: string) => {
+        const dest = path.join(outAbs, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content, "utf8");
+        filesWritten.push(rel);
+      };
+
+      write("diagram.mmd", mermaid);
+      write("runbook.md", runbook);
+      write("lint.json", JSON.stringify(lint, null, 2) + "\n");
+      write("simulation.json", JSON.stringify(simulation, null, 2) + "\n");
+
+      const targets = ["gha", "k8s", "terraform", "openapi", "asyncapi", "chaski", "langgraph", "crewai", "temporal"] as const;
+      for (const target of targets) {
+        const gen = bpmnCodegen(xml, target);
+        write(`specs/${gen.filename}`, gen.yaml);
+      }
+
+      if (asJson) {
+        console.log(JSON.stringify({ out: outRel, count: filesWritten.length, files: filesWritten, lintValid: lint.valid, simCompleted: simulation.completed }, null, 2));
+      } else {
+        console.log(`Generated BPMN bundle (${filesWritten.length} artifacts) -> ${outRel}`);
+        for (const f of filesWritten) console.log(`  - ${f}`);
+      }
+      return;
+    }
+    throw new Error("Usage: aide bpmn <export-flow [id]|export-agent [id]|import <file.bpmn>|import-spec <spec.yaml>|lint <file.bpmn>|mermaid <file.bpmn>|runbook <file.bpmn>|simulate <file.bpmn>|codegen <file.bpmn> --target <target>|bundle <file.bpmn> [--out <dir>]|diff <file.bpmn> --against <file|ref>|templates|new <tpl>> [--out <path>]");
   }
 
   if (cmd === "toolbox") {
